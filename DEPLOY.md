@@ -1,76 +1,33 @@
-# Naughty or not — Deployment & Installation Guide
+# Deployment & Verification Guide — Clearance Check v1.2.3
 
-## Staff Deployment (Company Laptop)
+Clearance Check is packaged as a standalone Windows desktop application (per-user installer recommended for regular use; portable ZIP archive also available for isolated testing).
 
-### Prerequisites & Approval
-- **Corporate Policy Notice:** Install only after IT Compliance and Information Security have approved software deployment on your corporate workstation.
-- **Operating System:** Windows 10 or Windows 11 (64-bit).
-- **Permissions:** Standard User account. **No local administrator rights are required.**
-
-### Option A: Windows Installer (.exe)
-1. Navigate to the GitHub repository Releases page:
-   `https://github.com/sounitkarttikaydetha-code/naughty-or-not/releases`
-2. Download:
-   - `NaughtyOrNot_Setup_v1.0.2.exe`
-   - `SHA256.txt`
-3. Verify the cryptographic SHA-256 integrity hash:
+## 1. Per-User Windows Installer (Recommended)
+1. Download `ClearanceCheck_Setup_v1.2.3.exe` and `SHA256.txt` from the GitHub Releases page.
+2. Verify the SHA-256 checksum in PowerShell before running:
    ```powershell
-   Get-FileHash .\NaughtyOrNot_Setup_v1.0.2.exe -Algorithm SHA256
+   Get-FileHash .\ClearanceCheck_Setup_v1.2.3.exe -Algorithm SHA256
    ```
-4. Run `NaughtyOrNot_Setup_v1.0.2.exe`:
-   - Installs per-user to `%LOCALAPPDATA%\Programs\NaughtyOrNot` (no admin rights required).
-5. Launch from the Desktop or Start Menu shortcut.
+3. Run `ClearanceCheck_Setup_v1.2.3.exe`. It installs to `%LOCALAPPDATA%\Programs\ClearanceCheck` without administrator rights.
+4. During setup, **OpenSanctions integration is optional and unchecked by default**. Leave it unchecked unless your compliance team requires OpenSanctions enrichment.
+5. Runtime data, downloaded lists, audit logs (`screening.db`), and reports are stored per user under `%LOCALAPPDATA%\ClearanceCheck\`.
 
-### Option B: Zero-Install Portable Version (.zip)
-1. Download `NaughtyOrNot_v1.0.2_Portable.zip` from Releases.
-2. Verify SHA-256 checksum against `SHA256.txt`:
-   ```powershell
-   Get-FileHash .\NaughtyOrNot_v1.0.2_Portable.zip -Algorithm SHA256
-   ```
-3. Extract the `.zip` archive to any location (Desktop, Downloads, or a USB drive).
-4. Double-click `Naughty or not.exe` to run immediately.
-5. **Zero-Trace USB Mode:** To keep all audit logs, databases, and lists contained on your USB stick without leaving any files on the host computer, create an empty file named `.portable` inside the unzipped folder alongside `Naughty or not.exe`.
+## 2. Portable ZIP Archive (For Evaluation)
+1. Download `ClearanceCheck_v1.2.3_Portable.zip` and verify its SHA-256 checksum against `SHA256.txt`.
+2. Extract the archive and launch `ClearanceCheck.exe`.
+3. To keep logs and reports inside the extracted folder instead of `%LOCALAPPDATA%\ClearanceCheck`, create an empty `.portable` file next to `ClearanceCheck.exe`.
 
-### Uninstallation
-- To uninstall, use Windows Settings > Apps > Installed apps > "Naughty or not" > Uninstall.
-- The uninstaller will ask whether to keep your local screening audit logs and generated PDF reports in `%LOCALAPPDATA%\NaughtyOrNot`. Choosing "Yes" preserves audit compliance records.
+## 3. Running from Source (Developers)
+- Requires **Python 3.14** (64-bit) on Windows 10/11.
+- Install hash-pinned dependencies in a virtual environment:
+  ```powershell
+  python -m venv .venv314
+  .\.venv314\Scripts\pip.exe install --require-hashes -r requirements.lock
+  ```
+- Initialize data and FTS5 index: `.\.venv314\Scripts\python.exe scripts/init_data.py`
+- Launch desktop app: `.\.venv314\Scripts\python.exe desktop_launcher.py`
 
----
-
-## Developer Setup (Cross-Platform / Development)
-
-*Note: The native Windows `.exe` installer is Windows-only, but the screening engine and Streamlit web interface run cross-platform on Windows, macOS, and Linux.*
-
-### Steps
-1. **Clone Repository:**
-   ```bash
-   git clone git@github.com:<org>/naughty-or-not.git
-   cd naughty-or-not
-   ```
-2. **Create and Activate Virtual Environment:**
-   ```bash
-   python -m venv .venv
-   # Windows (PowerShell):
-   .venv\Scripts\Activate.ps1
-   # Linux / macOS:
-   source .venv/bin/activate
-   ```
-3. **Install Dependencies:**
-   ```bash
-   pip install --upgrade pip
-   pip install -r requirements.txt -r requirements-dev.txt
-   ```
-4. **Initialize Bundled & Downloaded Sanctions Data:**
-   ```bash
-   python scripts/init_data.py
-   ```
-5. **Run Test Suite:**
-   ```bash
-   pytest
-   ```
-6. **Launch Application:**
-   ```bash
-   streamlit run app.py
-   # Or via wrapper:
-   python app/main.py
-   ```
+## 4. Network & Freshness Policy
+- Screening queries, beneficial ownership calculations, and PDF/Excel exports run locally on your workstation.
+- The application checks official regulatory publisher endpoints on the configured allow-list (`config/sources.yaml`) daily and on manual **Update lists** clicks.
+- Honest `ClearanceCheck/1.2.3 (+compliance contact)` User-Agent is sent first; if an allow-listed publisher returns HTTP 403, one fallback retry with a standard browser User-Agent is logged. Bot challenges/CAPTCHAs are never bypassed and instead prompt user-assisted import.

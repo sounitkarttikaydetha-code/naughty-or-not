@@ -38,7 +38,7 @@ datas = [
     ('data/india', 'data/india'),
     ('USER_GUIDE.pdf', '.'),
     ('THIRD_PARTY_NOTICES.md', '.'),
-    ('LICENSE', '.'),
+    ('LICENSE.md', '.'),
 ] + streamlit_datas + streamlit_metadata + webview_datas + reportlab_datas + reportlab_metadata + anyascii_datas
 
 hidden_imports = (

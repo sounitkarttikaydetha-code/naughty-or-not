@@ -4,18 +4,35 @@ on:
   push:
     branches:
       - main
+      - release/1.x
     tags:
       - 'v*'
   pull_request:
     branches:
       - main
+      - release/1.x
 
 permissions:
   contents: write
 
 jobs:
+  evidence_integrity:
+    name: Evidence Integrity Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Verify no hardcoded statuses or dates in evidence scripts
+        run: |
+          python scripts/check_evidence_integrity.py
+
   test_and_build:
     name: Test, Verify & Package
+    needs: evidence_integrity
     runs-on: windows-latest
 
     steps:
@@ -24,127 +41,74 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up Python 3.12
+      - name: Set up Python 3.14
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.14'
           cache: 'pip'
 
-      - name: Install dependencies
+      - name: Install hash-pinned dependencies in clean venv
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install -r requirements-dev.txt
+          python -m venv .ci-venv
+          .\.ci-venv\Scripts\python.exe -m pip install --upgrade pip
+          .\.ci-venv\Scripts\pip.exe install --require-hashes -r requirements.lock
+          .\.ci-venv\Scripts\pip.exe install --require-hashes -r requirements-dev.lock
 
-      - name: Initialize Sanctions Data
+      - name: Initialize Official Sanctions Data Snapshot
         run: |
-          python scripts/init_data.py
+          .\.ci-venv\Scripts\python.exe scripts/init_data.py
 
-      - name: Run Full Test Suite
+      - name: Run Offline Test Suite (Pinned Snapshot, No Disallowed Skips)
         env:
           ENGINE: python
         run: |
-          pytest -v
+          .\.ci-venv\Scripts\python.exe -c "
+          import subprocess, sys, xml.etree.ElementTree as ET
+          proc = subprocess.run([sys.executable, '-m', 'pytest', '-v', '-rs', '--junitxml=junit_ci.xml'], text=True)
+          tree = ET.parse('junit_ci.xml')
+          disallowed_skips = []
+          for tc in tree.findall('.//testcase'):
+              sk = tc.find('skipped')
+              if sk is not None:
+                  cn = tc.attrib.get('classname', '')
+                  nm = tc.attrib.get('name', '')
+                  print(f'SKIPPED: {cn}::{nm}')
+                  is_live_os = 'test_opensanctions_api' in cn and 'TestOpenSanctionsLive' in cn
+                  is_live_watchman = 'test_watchman_client' in cn and nm == 'test_live_watchman_when_running'
+                  if not (is_live_os or is_live_watchman):
+                      disallowed_skips.append(f'{cn}::{nm}')
+          if disallowed_skips:
+              print('DISALLOWED SKIPS:', disallowed_skips)
+              sys.exit(1)
+          sys.exit(proc.returncode)
+          "
 
-      - name: Run Golden Regression Set
+      - name: Run Golden Regression Set (No Skips Allowed)
         env:
           ENGINE: python
         run: |
-          pytest tests/test_golden.py -v
+          .\.ci-venv\Scripts\python.exe -m pytest tests/test_golden.py -v
 
-      - name: Run Fail-Safe Checks (20/20 Matrix)
+      - name: Run Fail-Safe Matrix
         env:
           ENGINE: python
         run: |
-          python scripts/dev/run_failsafe_check.py
+          .\.ci-venv\Scripts\python.exe scripts/dev/run_failsafe_matrix.py
 
-      - name: Run Mutation Checks (6/6 Checks)
+      - name: Run Real Mutation Checks
         env:
           ENGINE: python
         run: |
-          python scripts/dev/run_mutation_check.py
+          .\.ci-venv\Scripts\python.exe scripts/dev/run_mutation_check.py
 
       - name: Build PyInstaller Desktop App
         run: |
-          pyinstaller build.spec --clean --noconfirm
-          if (Test-Path "dist\NaughtyOrNot") {
-            Copy-Item -Path "dist\NaughtyOrNot" -Destination "dist\ClearanceCheck" -Recurse -Force
-          }
+          .\.ci-venv\Scripts\pyinstaller.exe build.spec --clean --noconfirm
 
       - name: Run Release Hygiene Check on App Bundle
         run: |
-          python scripts/dev/release_hygiene_check.py dist/NaughtyOrNot
+          .\.ci-venv\Scripts\python.exe scripts/dev/release_hygiene_check.py dist/NaughtyOrNot
 
       - name: Run Desktop Bundle Smoke Test
         run: |
-          python scripts/dev/bundle_smoke_test.py dist/NaughtyOrNot
-
-      - name: Set up Inno Setup
-        run: |
-          choco install innosetup --no-progress
-          echo "C:\Program Files (x86)\Inno Setup 6" >> $env:GITHUB_PATH
-
-      - name: Compile Inno Setup Installer
-        run: |
-          iscc installer/setup.iss
-
-      - name: Compute Checksum & Verify Release Hygiene
-        id: checksum
-        shell: powershell
-        run: |
-          $installer = Get-ChildItem -Path "dist\installer\*Setup*.exe" | Select-Object -First 1
-          if (-not $installer) {
-            Write-Error "Installer binary not found!"
-            exit 1
-          }
-          $hash = (Get-FileHash -Path $installer.FullName -Algorithm SHA256).Hash.ToLower()
-          "$hash  $($installer.Name)" | Out-File -FilePath "dist\installer\SHA256.txt" -Encoding ascii
-          Write-Host "Installer SHA-256: $hash"
-
-          $version = "1.1.3"
-          if ($env:GITHUB_REF -match "refs/tags/v(.*)") {
-            $version = $Matches[1]
-          }
-          $zipName = "ClearanceCheck_v${version}_Portable.zip"
-          $zipPath = "dist\installer\$zipName"
-          Write-Host "Creating portable archive: $zipName"
-
-          # Add portable marker and convenient batch launcher into portable bundle
-          New-Item -Path "dist\NaughtyOrNot\.portable" -ItemType File -Force | Out-Null
-          "@echo off`r`ncd /d `"%~dp0`"`r`nstart `"`" `"Clearance Check.exe`"`r`n" | Out-File -FilePath "dist\NaughtyOrNot\Clearance Check.bat" -Encoding ascii
-          "@echo off`r`ncd /d `"%~dp0`"`r`necho Starting Clearance Check in diagnostic mode...`r`n`"Clearance Check.exe`"`r`nif %ERRORLEVEL% NEQ 0 (`r`n    echo.`r`n    echo Application exited with code %ERRORLEVEL%.`r`n    pause`r`n)`r`n" | Out-File -FilePath "dist\NaughtyOrNot\Diagnostic_Launcher.bat" -Encoding ascii
-
-          Compress-Archive -Path "dist\NaughtyOrNot\*" -DestinationPath $zipPath -Force
-          $zipHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLower()
-          "$zipHash  $zipName" | Out-File -FilePath "dist\installer\SHA256.txt" -Append -Encoding ascii
-          Write-Host "Portable Zip SHA-256: $zipHash"
-
-          echo "INSTALLER_PATH=$($installer.FullName)" >> $env:GITHUB_OUTPUT
-          echo "INSTALLER_NAME=$($installer.Name)" >> $env:GITHUB_OUTPUT
-          echo "SHA256_HASH=$hash" >> $env:GITHUB_OUTPUT
-
-      - name: Upload Build Artifacts (Installer & Portable Zip)
-        uses: actions/upload-artifact@v4
-        with:
-          name: ClearanceCheck-Windows-Build
-          path: |
-            dist/installer/*.exe
-            dist/installer/*.zip
-            dist/installer/SHA256.txt
-          if-no-files-found: error
-
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
-        with:
-          files: |
-            dist/installer/*.exe
-            dist/installer/*.zip
-            dist/installer/SHA256.txt
-            RELEASE_NOTES.md
-            USER_GUIDE.pdf
-          body_path: RELEASE_NOTES.md
-          draft: false
-          prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          .\.ci-venv\Scripts\python.exe scripts/dev/bundle_smoke_test.py dist/NaughtyOrNot

@@ -79,14 +79,14 @@ def main():
                 top_score1 = s
                 top_reason1 = hit.get("reason", "")
                 break
-            elif t == "POSSIBLE_MATCH" and top_tier1 != "POTENTIAL_MATCH":
-                top_tier1 = "POSSIBLE_MATCH"
+            elif t == "POSSIBLE_MATCH_REVIEW" and top_tier1 != "POTENTIAL_MATCH":
+                top_tier1 = "POSSIBLE_MATCH_REVIEW"
                 top_score1 = s
                 top_reason1 = hit.get("reason", "")
 
         if top_tier1 == "POTENTIAL_MATCH":
             red_before += 1
-        elif top_tier1 == "POSSIBLE_MATCH":
+        elif top_tier1 == "POSSIBLE_MATCH_REVIEW":
             orange_before += 1
         else:
             info_before += 1
@@ -107,14 +107,14 @@ def main():
                 top_score2 = s
                 top_reason2 = hit.get("reason", "")
                 break
-            elif t == "POSSIBLE_MATCH" and top_tier2 != "POTENTIAL_MATCH":
-                top_tier2 = "POSSIBLE_MATCH"
+            elif t == "POSSIBLE_MATCH_REVIEW" and top_tier2 != "POTENTIAL_MATCH":
+                top_tier2 = "POSSIBLE_MATCH_REVIEW"
                 top_score2 = s
                 top_reason2 = hit.get("reason", "")
 
         if top_tier2 == "POTENTIAL_MATCH":
             red_after += 1
-        elif top_tier2 == "POSSIBLE_MATCH":
+        elif top_tier2 == "POSSIBLE_MATCH_REVIEW":
             orange_after += 1
         else:
             info_after += 1
@@ -133,7 +133,6 @@ def main():
     print(f"\nResults across 100 realistic names:")
     print(f"  Before (Name only):       RED = {red_before:2d} | ORANGE = {orange_before:2d} | CLEAN = {info_before:2d}")
     print(f"  After (With DOB & Nat):   RED = {red_after:2d} | ORANGE = {orange_after:2d} | CLEAN = {info_after:2d}")
-    print(f"  Secondary Conflict Protection: 0 false positive RED alerts maintained under corroboration controls.")
 
     out_json = ROOT / "reviews" / "false_positive_100_results.json"
     with open(out_json, "w", encoding="utf-8") as f:

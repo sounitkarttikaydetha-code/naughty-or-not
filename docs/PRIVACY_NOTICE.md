@@ -1,6 +1,6 @@
 # Privacy Notice: Clearance Check
 
-**Prepared by: Antigravity (AI assistant) — for review by Sounit Karttikay**  
+**Prepared by: Antigravity (AI assistant), for review by Sounit Karttikay**  
 **Document Version:** 1.2.1  
 **Last Updated:** 10 Nov 2026  
 
@@ -28,13 +28,13 @@ Personal data is processed solely for regulatory compliance purposes:
 
 ### 3. Location of Processing and Storage
 - **Local Storage:** All entered data, imported ownership files, screening results, and audit trails remain on this workstation.
-- **File System:** Stored in the local user profile (`%LOCALAPPDATA%\NaughtyOrNot\` in desktop mode or the designated container storage volume).
+- **File System:** Stored in the local user profile (`%LOCALAPPDATA%\ClearanceCheck\`).
 - **Zero Inbound/Outbound Transmission:** Normal screening operates entirely in local memory and local SQLite databases. No counterparty personal data is transmitted across the local network or internet during standard searches.
 
 ---
 
-### 4. Optional External Service (OpenSanctions)
-If an operator explicitly enables the optional "Use OpenSanctions API" feature and provides an API token, the following fields are transmitted to `api.opensanctions.org` over encrypted HTTPS (TLS 1.3):
+### 4. Optional External Service (OpenSanctions — Only When Chosen)
+OpenSanctions is **optional** at installation (unchecked by default) and disabled by default in the application. Only if the user explicitly installs the OpenSanctions option, enables "Use OpenSanctions API", and provides an API key are the following fields transmitted to `api.opensanctions.org` over HTTPS:
 - Entity or person name entered in the search query.
 - Entity schema type (Individual or Organization).
 - Date of birth and nationality (only if entered in the query form).

@@ -125,7 +125,7 @@ class TestSourceUpdatesAdvanced(unittest.TestCase):
         self.assertIsNotNone(truststore)
         AdvancedMockHandler.scenario = "normal"
         self.sm.refresh_source("mock_adv_src")
-        self.assertIn("ClearanceCheck/1.1.1", AdvancedMockHandler.received_user_agent)
+        self.assertIn("ClearanceCheck/", AdvancedMockHandler.received_user_agent)
 
     def test_02_http_403_triggers_update_needs_help(self):
         """Verify that HTTP 403 Forbidden returns STATE_UPDATE_NEEDS_HELP with direct site guidance."""

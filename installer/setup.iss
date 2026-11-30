@@ -2,7 +2,7 @@
 ; Installs per-user to %LOCALAPPDATA%\Programs\ClearanceCheck with NO ADMIN RIGHTS required.
 
 #define MyAppName "Clearance Check"
-#define MyAppVersion "1.1.3"
+#define MyAppVersion "1.2.2"
 #define MyAppPublisher "Compliance Engineering"
 #define MyAppURL "https://github.com/organization/clearance-check"
 #define MyAppExeName "Clearance Check.exe"
@@ -60,6 +60,50 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilen
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+var
+  OptionalPage: TInputOptionWizardPage;
+
+procedure InitializeWizard;
+begin
+  OptionalPage := CreateInputOptionPage(
+    wpSelectTasks,
+    'Optional components',
+    'Select optional external integrations',
+    'Core sanctions, export-control, and aviation screening works without optional external APIs.',
+    False,
+    False
+  );
+  OptionalPage.Add('OpenSanctions API (paid service; sends searched names to an external provider; requires your own API key)');
+  OptionalPage.Add('Remove any previously stored OpenSanctions API key from Windows Credential Manager');
+  OptionalPage.Values[0] := False;
+  OptionalPage.Values[1] := False;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  OptsPath: String;
+  OptsJson: String;
+  OsDir: String;
+  ResultCode: Integer;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    OptsPath := ExpandConstant('{app}\install_options.json');
+    if OptionalPage.Values[0] then
+      OptsJson := '{"opensanctions_enabled": true}' + #13#10
+    else
+    begin
+      OptsJson := '{"opensanctions_enabled": false}' + #13#10;
+      OsDir := ExpandConstant('{app}\_internal\modules\opensanctions');
+      if DirExists(OsDir) then
+        DelTree(OsDir, True, True, True);
+      if OptionalPage.Values[1] then
+        Exec('cmd.exe', '/C cmdkey /delete:ClearanceCheck_OpenSanctions', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    end;
+    SaveStringToFile(OptsPath, OptsJson, False);
+  end;
+end;
+
 // Custom uninstaller step: Ask user whether to keep logs and reports (kept by default per SPEC / T7 B5)
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var

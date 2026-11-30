@@ -5,6 +5,7 @@ from modules.common.records_store import (
     format_programs,
     populate_records_cache,
     build_13_sections,
+    build_structured_record_sections,
 )
 from modules.common.branding import APP_NAME, APP_SUBTITLE, MAIN_TITLE, VERSION_LABEL, CODENAME
 # Naughty or not — Sanction checK
@@ -15,6 +16,7 @@ import json
 import html
 import os
 import platform
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -34,7 +36,7 @@ import streamlit as st
 from modules.aviation.client import AviationClient
 from modules.fatf.client import FATFClient
 from modules.india.client import IndiaClient
-from modules.opensanctions.client import OpenSanctionsClient
+from modules.common.install_options import is_opensanctions_enabled, require_opensanctions_enabled
 from modules.raw_search.engine import RawSearchEngine
 from modules.reporting.generator import generate_reports, generate_raw_reports, ReportGenerationError
 try:
@@ -74,13 +76,16 @@ from modules.common.reasons import translate_reason
 from modules.common.settings import get_setting, set_setting, get_display_scale
 from modules.common.ui import render_status_chip
 from modules.screening.config import PHONETIC_ENABLED
-from modules.opensanctions.key_manager import (
-    get_remembered_key,
-    set_session_key,
-    get_session_key,
-    clear_remembered_key,
-    mask_key,
-)
+OPENSANCTIONS_ENABLED = is_opensanctions_enabled()
+if OPENSANCTIONS_ENABLED:
+    from modules.opensanctions.client import OpenSanctionsClient
+    from modules.opensanctions.key_manager import (
+        get_remembered_key,
+        set_session_key,
+        get_session_key,
+        clear_remembered_key,
+        mask_key,
+    )
 
 is_app_test = ("streamlit.testing" in sys.modules) or (os.environ.get("PYTEST_CURRENT_TEST") is not None)
 
@@ -108,21 +113,40 @@ if "os_key_dialog_done" not in st.session_state:
     st.session_state.os_key_dialog_done = True if is_app_test else False
 if "first_run_init_done" not in st.session_state:
     st.session_state.first_run_init_done = False
-if "self_test_results" not in st.session_state:
-    from modules.common.self_test import run_full_self_test
-    st.session_state.self_test_results = run_full_self_test()
-if "records_cache_init_done" not in st.session_state:
-    st.session_state.records_cache_init_done = True
-    import threading
-    def _bg_populate():
+@st.cache_resource(show_spinner=False)
+def get_cached_engine():
+    from modules.watchman.client import get_python_engine
+    return get_python_engine()
+
+
+@st.cache_data(show_spinner=False)
+def get_cached_theme_css() -> str:
+    p = PROJECT_ROOT / "app" / "static" / "theme.css"
+    return p.read_text(encoding="utf-8") if p.is_file() else ""
+
+
+@st.cache_data(show_spinner=False)
+def get_cached_sources_registry() -> Dict[str, Any]:
+    if SOURCES_YAML.is_file():
         try:
-            from modules.watchman.client import get_python_engine
-            get_python_engine()
-            from modules.common.records_store import populate_records_cache
-            populate_records_cache(force=False)
+            with open(SOURCES_YAML, "r", encoding="utf-8") as f:
+                return yaml.safe_load(f) or {}
         except Exception:
             pass
-    threading.Thread(target=_bg_populate, daemon=True, name="BgRecordsPopulate").start()
+    return {}
+
+
+@st.cache_data(show_spinner=False, ttl=300)
+def get_cached_source_states() -> Dict[str, Any]:
+    from modules.common.source_manager import SourceManager
+    sm = SourceManager()
+    return sm.get_all_source_states(), sm.registry
+
+
+if "self_test_results" not in st.session_state:
+    get_cached_engine()
+    from modules.common.self_test import run_full_self_test
+    st.session_state.self_test_results = run_full_self_test()
 
 st.set_page_config(
     page_title=f"{APP_NAME} — {MAIN_TITLE}",
@@ -132,9 +156,9 @@ st.set_page_config(
 )
 
 # Modern UI Theme (T11 Part G)
-_theme_css = PROJECT_ROOT / "app" / "static" / "theme.css"
-if _theme_css.is_file():
-    st.markdown(f"<style>{_theme_css.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
+_theme_css_text = get_cached_theme_css()
+if _theme_css_text:
+    st.markdown(f"<style>{_theme_css_text}</style>", unsafe_allow_html=True)
 
 # Responsive Layout, Display Size Scaling & Status Chip Styling (T9-1)
 display_scale = get_display_scale()
@@ -293,11 +317,9 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# 1. Permanent Notice Banner
+# 1. Permanent Notice Banner (single banner only)
 st.warning(
-    "**TEST VERSION** — for internal evaluation only. "
-    "OpenSanctions data is licensed CC BY-NC 4.0; commercial use requires a licence from OpenSanctions. "
-    "Not to be relied upon for transaction decisions."
+    "Test version: for internal evaluation only. Not to be relied upon for transaction decisions."
 )
 
 # 2. First-Run Acknowledgement Dialog / Modal
@@ -306,13 +328,16 @@ if st.query_params.get("autorun") == "true" or st.query_params.get("show_key_dia
 
 if not st.session_state.acknowledged:
     st.info("### Compliance Notice & Terms of Use")
+    os_notice_line = (
+        "\n        > OpenSanctions data is licensed CC BY-NC 4.0; commercial use requires a licence from OpenSanctions.\n"
+        if OPENSANCTIONS_ENABLED
+        else ""
+    )
     st.markdown(
-        """
+        f"""
         > **For authorised use by employees of the organisation for sanctions and export-control screening. Activity is logged.**
         >
-        > **TEST VERSION — for internal evaluation only.**
-        > OpenSanctions data is licensed CC BY-NC 4.0; commercial use requires a licence from OpenSanctions.
-        > Not to be relied upon for transaction decisions.
+        > **Test version: for internal evaluation only. Not to be relied upon for transaction decisions.**{os_notice_line}
         >
         > **Important:** Results must be verified on the official source and escalated under the Sanctions Compliance Policy.
         > The local audit log is append-only, not tamper-evident.
@@ -328,46 +353,49 @@ if not st.session_state.acknowledged:
             st.rerun()
     st.stop()
 
-# 3. OpenSanctions API Key Dialog
-if st.query_params.get("autorun") == "true" or st.query_params.get("show_first_run") == "true":
+# 3. OpenSanctions API Key Dialog (only when chosen during setup)
+if not OPENSANCTIONS_ENABLED:
     st.session_state.os_key_dialog_done = True
-if st.query_params.get("show_key_dialog") == "true":
-    st.session_state.os_key_dialog_done = False
+else:
+    if st.query_params.get("autorun") == "true" or st.query_params.get("show_first_run") == "true":
+        st.session_state.os_key_dialog_done = True
+    if st.query_params.get("show_key_dialog") == "true":
+        st.session_state.os_key_dialog_done = False
 
-if not st.session_state.os_key_dialog_done:
-    st.info("### OpenSanctions API key (optional — uses credits)")
-    st.markdown(
-        """
-        OpenSanctions provides optional live search against global datasets and consumes API credits.
-        Enter your API key below, or choose **Skip** to screen using free offline lists only.
-        """
-    )
-    remembered_key = get_remembered_key() or ""
-    key_val = st.text_input(
-        "API Key",
-        value=remembered_key,
-        type="password",
-        placeholder="e.g. key_live_...",
-        help="OpenSanctions API key (stored securely, never written to error logs or reports)",
-    )
-    remember_key = st.checkbox(
-        "Remember on this computer",
-        value=bool(remembered_key),
-        help="Saves key in Windows Credential Manager for your user account only.",
-    )
-    col_k1, col_k2 = st.columns([1, 3])
-    with col_k1:
-        if st.button("Continue with key", type="primary"):
-            if key_val.strip():
-                set_session_key(key_val.strip(), remember=remember_key)
-            st.session_state.os_key_dialog_done = True
-            st.rerun()
-    with col_k2:
-        if st.button("Skip — use free sources only"):
-            set_session_key(None, remember=False)
-            st.session_state.os_key_dialog_done = True
-            st.rerun()
-    st.stop()
+    if not st.session_state.os_key_dialog_done:
+        st.info("### OpenSanctions API key (optional — uses credits)")
+        st.markdown(
+            """
+            OpenSanctions provides optional live search against global datasets and consumes API credits.
+            Enter your API key below, or choose **Skip** to screen using free offline lists only.
+            """
+        )
+        remembered_key = get_remembered_key() or ""
+        key_val = st.text_input(
+            "API Key",
+            value=remembered_key,
+            type="password",
+            placeholder="e.g. key_live_...",
+            help="OpenSanctions API key (stored securely, never written to error logs or reports)",
+        )
+        remember_key = st.checkbox(
+            "Remember on this computer",
+            value=bool(remembered_key),
+            help="Saves key in Windows Credential Manager for your user account only.",
+        )
+        col_k1, col_k2 = st.columns([1, 3])
+        with col_k1:
+            if st.button("Continue with key", type="primary"):
+                if key_val.strip():
+                    set_session_key(key_val.strip(), remember=remember_key)
+                st.session_state.os_key_dialog_done = True
+                st.rerun()
+        with col_k2:
+            if st.button("Skip — use free sources only"):
+                set_session_key(None, remember=False)
+                st.session_state.os_key_dialog_done = True
+                st.rerun()
+        st.stop()
 
 # 4. First-run list initialization & text search index
 if not st.session_state.first_run_init_done:
@@ -408,94 +436,56 @@ def render_full_record_details(
     direct_verify_url: str = "",
     key_prefix: str = "",
 ):
-    import html
     hit = hit or {}
     tier = hit.get("tier", "POTENTIAL_MATCH")
     score_val = float(hit.get("score") or 1.0)
-    verif_date = hit.get("publication_date") or rec.get("publication_date") or "2026-10-27"
-    
-    if tier == "POTENTIAL_MATCH":
-        badge_cls = "badge-red"
-        badge_lbl = f"🔴 TIER 1: POTENTIAL_MATCH (Score: {score_val:.2f})"
-    elif tier == "POSSIBLE_MATCH_REVIEW":
-        badge_cls = "badge-orange"
-        badge_lbl = f"🟠 TIER 2: POSSIBLE_MATCH_REVIEW (Score: {score_val:.2f})"
-    elif tier == "WEAK_SIMILARITY":
-        badge_cls = "badge-yellow"
-        badge_lbl = f"ℹ️ TIER 3: WEAK_SIMILARITY (Score: {score_val:.2f})"
+    verif_date = hit.get("publication_date") or rec.get("publication_date") or ""
+
+    # Native header: drawn status marker + score (max 4 decimals) + copy date
+    hc1, hc2 = st.columns([2.5, 1.5])
+    with hc1:
+        st.markdown(f"{render_status_chip(tier)} &nbsp; **Score:** {score_val:.4f}", unsafe_allow_html=True)
+    with hc2:
+        if verif_date:
+            st.caption(f"Our copy date: {verif_date}")
+
+    sections = build_structured_record_sections(
+        rec,
+        source_id=src_id,
+        verify_url=direct_verify_url,
+        copy_date=verif_date,
+    )
+    if not sections:
+        st.info("No structured fields found.")
     else:
-        badge_cls = "badge-blue"
-        badge_lbl = f"ℹ️ TIER 4: SHOWN_FOR_INFORMATION (Score: {score_val:.2f})"
+        for sec_name, items in sections.items():
+            st.markdown(f"**{sec_name}**")
+            for label, val in items:
+                c_lbl, c_val = st.columns([1.2, 2.8])
+                c_lbl.caption(label)
+                if label == "Official record link" and str(val).startswith("http"):
+                    c_val.markdown(f"[{val}]({val})")
+                else:
+                    c_val.write(str(val))
 
-    # Part B: Render 13 standard sections
-    sections = build_13_sections(rec, src_id)
-    sections_html_parts = []
-    for sec_name, items in sections.items():
-        if not items or sec_name.startswith("13."):
-            continue
-        sec_header = f'''
-        <div style="margin-top:14px; margin-bottom:6px; padding-bottom:3px; border-bottom:1px solid #CBD5E1; font-weight:700; color:#0F52BA; font-size:12px; text-transform:uppercase; letter-spacing:0.5px;">
-            {html.escape(sec_name)}
-        </div>
-        '''
-        rows = []
-        for label, val in items:
-            rows.append(f'''
-            <div class="detail-row">
-                <div class="detail-label">{html.escape(label)}:</div>
-                <div class="detail-val">{html.escape(str(val))}</div>
-            </div>
-            ''')
-        sections_html_parts.append(sec_header + "".join(rows))
-
-    if direct_verify_url:
-        verify_row = f'''
-        <div style="margin-top:14px; margin-bottom:6px; padding-bottom:3px; border-bottom:1px solid #CBD5E1; font-weight:700; color:#0F52BA; font-size:12px; text-transform:uppercase; letter-spacing:0.5px;">
-            Official Publisher Verification
-        </div>
-        <div class="detail-row">
-            <div class="detail-label">Direct Verify URL:</div>
-            <div class="detail-val"><a href="{direct_verify_url}" target="_blank" style="color:#0F52BA; font-weight:600; text-decoration:none;">{html.escape(direct_verify_url)} ↗</a></div>
-        </div>
-        '''
-        sections_html_parts.append(verify_row)
-
-    body_content = "".join(sections_html_parts) if sections_html_parts else "<p style='color:#64748B;'>No structured fields found.</p>"
-
-    card_html = f'''
-    <div class="full-record-modal-card">
-        <div class="full-record-header">
-            <span>Full Sanctions Record Details — Official Verification</span>
-            <span style="font-size:13px; opacity:0.85;">Official Regulatory Data</span>
-        </div>
-        <div class="full-record-body">
-            <div style="margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                <span class="{badge_cls}">{badge_lbl}</span>
-                <span style="font-size:12px; color:#64748B;">Verification Date: <b>{verif_date}</b></span>
-            </div>
-            {body_content}
-        </div>
-    </div>
-    '''
-    st.markdown(card_html, unsafe_allow_html=True)
-    
-    txt_record = format_record_as_text(src_id, str(rec_id), rec)
-    json_bytes = json.dumps(rec, indent=2, ensure_ascii=False)
-    
-    c_btn_l, c_btn_r = st.columns([1, 1])
-    with c_btn_l:
-        key_tag = f"{key_prefix}_{src_id}_{rec_id}" if key_prefix else f"{src_id}_{rec_id}"
+    # Technical details closed by default for IT only
+    key_tag = f"{key_prefix}_{src_id}_{rec_id}" if key_prefix else f"{src_id}_{rec_id}"
+    with st.expander("Technical details", expanded=False):
+        st.caption(f"Internal source ID: `{src_id}` | Internal tier: `{tier}` | Record ID: `{rec_id}`")
+        if hit.get("score_source"):
+            st.caption(f"Score source: `{hit.get('score_source')}`")
+        if hit.get("reason"):
+            st.caption(f"Internal reason code: `{hit.get('reason')}`")
+        if hit.get("phonetic_evidence"):
+            st.caption(f"Phonetic evidence: `{hit.get('phonetic_evidence')}`")
+        json_bytes = json.dumps(rec, indent=2, ensure_ascii=False)
         st.download_button(
             "Download JSON Record",
             data=json_bytes,
             file_name=f"record_{src_id}_{rec_id}.json",
             mime="application/json",
             key=f"dl_rec_json_{key_tag}",
-            use_container_width=True,
         )
-    with c_btn_r:
-        with st.popover("View Structured Details", use_container_width=True):
-            st.code(txt_record, language="")
 
 
 source_reg = load_sources_registry()
@@ -573,45 +563,62 @@ with st.sidebar:
             for sn in st_res["soft_notes"]:
                 st.caption(f"• {sn}")
 
-    # OpenSanctions Status
-    active_key = get_session_key()
-    masked = mask_key(active_key)
-    total_os_credits = get_total_opensanctions_credits()
-    st.caption(f"OpenSanctions credits used: {st.session_state.session_os_credits} this session · {total_os_credits} in total")
-    if active_key:
-        st.caption(f"Active Key: `{masked}`")
-    else:
-        st.caption("Active Key: _None (Free sources only)_")
+    if OPENSANCTIONS_ENABLED:
+        # OpenSanctions Status (only when chosen during setup)
+        active_key = get_session_key()
+        masked = mask_key(active_key)
+        total_os_credits = get_total_opensanctions_credits()
+        st.caption(f"OpenSanctions credits used: {st.session_state.session_os_credits} this session · {total_os_credits} in total")
+        if active_key:
+            st.caption(f"Active Key: `{masked}`")
+        else:
+            st.caption("Active Key: _None (Free sources only)_")
 
-    if st.button("Change / clear key"):
-        st.session_state.os_key_dialog_done = False
-        st.rerun()
+        if st.button("Change / clear key"):
+            st.session_state.os_key_dialog_done = False
+            st.rerun()
 
-    st.divider()
+        st.divider()
 
     st.subheader("Source Freshness")
     try:
         from modules.common.source_manager import SourceManager
+        all_states, sm_registry = get_cached_source_states()
         sm = SourceManager()
-        all_states = sm.get_all_source_states()
-        for sid, s in sm.registry.items():
+        for sid, s in sm_registry.items():
+            if sid == "os_bulk" and not OPENSANCTIONS_ENABLED:
+                continue
             st_entry = all_states.get(sid, {})
             fname = FRIENDLY_SOURCE_NAMES.get(sid, sid)
             auth = s.get("authority", "")
-            pdate = st_entry.get("publication_date", s.get("publication_date", "—"))
+            pdate = st_entry.get("publication_date") or "Not stated by publisher"
+            pdate_src = st_entry.get("publication_date_source") or ""
+            dl_at = st_entry.get("downloaded_at") or "Bundled seed"
             status = st_entry.get("state", "OK")
-            last_v = st_entry.get("last_verified_at", "")
+            last_v = st_entry.get("last_verified_at") or "Not checked yet"
             note = st_entry.get("note", "")
-            badge = "✅" if status == "OK" else ("🟠" if status == "STALE" else ("⚪" if status in ["UNAVAILABLE", "NOT_CHECKED", "MISSING"] else "🔴"))
-            with st.expander(f"{badge} {fname}", expanded=False):
+            status_label_map = {
+                "OK": "[OK]",
+                "STALE": "[STALE]",
+                "UNAVAILABLE": "[NOT CHECKED]",
+                "NOT_CHECKED": "[NOT CHECKED]",
+                "MISSING": "[NOT CHECKED]",
+            }
+            status_tag = status_label_map.get(status, "[ERROR]")
+            marker_key = (
+                "CLEAR" if status == "OK"
+                else ("POSSIBLE" if status == "STALE" else ("NOT_CHECKED" if status in ["UNAVAILABLE", "NOT_CHECKED", "MISSING"] else "LIKELY"))
+            )
+            with st.expander(f"{status_tag} {fname}", expanded=False):
+                st.markdown(render_status_chip(marker_key), unsafe_allow_html=True)
+                pub_disp = f"{pdate} ({pdate_src})" if pdate_src and pdate_src != pdate else pdate
                 caption_lines = [
-                    f"**ID:** `{sid}`",
                     f"**Authority:** {auth}",
-                    f"**Publication:** {pdate}",
+                    f"**Published / last updated by publisher:** {pub_disp}",
+                    f"**Our copy downloaded:** {dl_at[:19] if isinstance(dl_at, str) and len(dl_at) > 19 else dl_at}",
+                    f"**Last checked:** {last_v[:19] if isinstance(last_v, str) and len(last_v) > 19 else last_v}",
                     f"**Status:** {status}",
                 ]
-                if last_v:
-                    caption_lines.append(f"**Last Verified:** {last_v[:19]}")
                 if note:
                     caption_lines.append(f"**Note:** {note}")
                 st.caption("\n\n".join(caption_lines))
@@ -634,6 +641,7 @@ with st.sidebar:
                         provenance_notes="Manual user import",
                     )
                     if ok_imp:
+                        get_cached_source_states.clear()
                         st.success(msg_imp)
                         st.rerun()
                     else:
@@ -647,6 +655,7 @@ with st.sidebar:
                 from modules.common.source_manager import SourceManager
                 sm = SourceManager()
                 res = sm.refresh_all()
+                get_cached_source_states.clear()
                 st.success(f"Successfully checked and updated all {len(res)} sources!")
                 st.rerun()
             except Exception as e:
@@ -724,8 +733,6 @@ st.markdown(
 self_test = st.session_state.get("self_test_results") or {}
 if self_test.get("has_canary_failure"):
     st.error("**ENGINE_CANARY_FAILURE: Matching engine internal inconsistency detected.** One or more core invariant tests failed. Screening calculations may be compromised.")
-
-st.warning("**TEST VERSION — NOT FOR OFFICIAL REGULATORY REPORTING.** OpenSanctions data licensed CC BY-NC 4.0. Core search operates 100% offline.")
 
 # Mode Tabs: Name check | Ownership check | Text search | Manual check
 is_raw_tab = (st.query_params.get("tab") == "raw")
@@ -849,16 +856,18 @@ with tab_screened:
         with src_col4:
             use_country_risk = st.checkbox("Country risk (FATF)", value=True)
         with src_col5:
-            active_os_key = get_session_key() or os.getenv("OPENSANCTIONS_API_KEY")
-            os_key_present = bool(active_os_key and active_os_key.strip())
-            use_opensanctions = st.checkbox(
-                "OpenSanctions (uses credits)",
-                value=False,
-                disabled=not os_key_present,
-                help="No key entered this session" if not os_key_present else "Opt-in API search (consumes credits)",
-            )
+            if OPENSANCTIONS_ENABLED:
+                active_os_key = get_session_key() or os.getenv("OPENSANCTIONS_API_KEY")
+                os_key_present = bool(active_os_key and active_os_key.strip())
+                use_opensanctions = st.checkbox(
+                    "OpenSanctions (uses credits)",
+                    value=False,
+                    disabled=not os_key_present,
+                    help="No key entered this session" if not os_key_present else "Opt-in API search (consumes credits)",
+                )
+            else:
+                use_opensanctions = False
 
-        st.caption("Red = likely match · Amber = possible match · Grey list = shown for information")
         submitted = st.form_submit_button("🔍 Screen Entity", type="primary")
 
     if not submitted and st.query_params.get("autorun") == "true" and (tail_input or name_input):
@@ -945,7 +954,11 @@ with tab_screened:
         india_client = IndiaClient()
         aviation_client = AviationClient()
         fatf_client = FATFClient()
-        os_client = OpenSanctionsClient()
+        if use_opensanctions:
+            require_opensanctions_enabled()
+            os_client = OpenSanctionsClient()
+        else:
+            os_client = None
 
         overall_tier = "NO_MATCH"
         is_incomplete = False
@@ -1232,22 +1245,22 @@ with tab_screened:
         non_latin_warning = "This name contains non-Latin characters. Automatic matching is limited — also use Text search and Manual check." if is_non_latin else None
         searched_as_text = next((w_results.get(s, {}).get("searched_as") for s in ["us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl"] if w_results.get(s, {}).get("searched_as")), None)
 
-        # Overall banner calculation
+        # Overall banner calculation (drawn markers / plain text, no emojis)
         if is_incomplete:
-            banner_text = "⚪ INCOMPLETE — One or more sources were unavailable"
+            banner_text = "INCOMPLETE — One or more sources were unavailable"
             banner_type = "info"
         elif overall_tier == "POTENTIAL_MATCH":
-            banner_text = "🔴 POTENTIAL MATCH — Match identified on official list"
+            banner_text = "POTENTIAL MATCH — Match identified on official list"
             banner_type = "error"
         elif overall_tier == "POSSIBLE_MATCH_REVIEW":
-            banner_text = "🟠 POSSIBLE MATCH / RISK FLAG — Review and verification required"
+            banner_text = "POSSIBLE MATCH / RISK FLAG — Review and verification required"
             banner_type = "warning"
         else:
             if is_non_latin:
-                banner_text = "ℹ️ INFO — Non-Latin characters detected. Automatic matching is limited — also use Text search and Manual check."
+                banner_text = "INFO — Non-Latin characters detected. Automatic matching is limited — also use Text search and Manual check."
                 banner_type = "warning"
             else:
-                banner_text = "✅ NO MATCH — Clean on all checked sources"
+                banner_text = "NO MATCH — Clean on all checked sources"
                 banner_type = "success"
 
         duration_ms = int((time.time() - search_t0) * 1000)
@@ -1368,7 +1381,7 @@ with tab_screened:
         if not PHONETIC_ENABLED:
             st.warning("**Sound-alike matching OFF** — Screening conducted with phonetic expansion disabled.")
 
-        if res["search_type"] == "Person" and "🔴" in res["banner_text"] and not (res["dob_entered"] or res["nat_entered"]):
+        if res["search_type"] == "Person" and "POTENTIAL MATCH" in res["banner_text"] and not (res["dob_entered"] or res["nat_entered"]):
             st.info("**Add DOB / nationality to refine** this person search and clear potential name conflicts.")
 
         if res.get("is_non_latin") and res.get("banner_type") != "warning":
@@ -1504,10 +1517,10 @@ with tab_screened:
 
                     def c_tag(s):
                         if s == "MATCH":
-                            return "<span style='color:#065F46; font-weight:700;'>MATCH ✅</span>"
+                            return "<span style='color:#065F46; font-weight:700;'>MATCH</span>"
                         elif s == "CONFLICT":
-                            return "<span style='color:#DC2626; font-weight:700;'>CONFLICT [ALERT]</span>"
-                        return "<span style='color:#6B7280;'>Not provided</span>"
+                            return "<span style='color:#991B1B; font-weight:700;'>CONFLICT [ALERT]</span>"
+                        return "<span style='color:#475569;'>Not provided</span>"
 
                     st.markdown(
                         f"<div style='font-size:0.8rem; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:4px; padding:4px 8px; margin:4px 0;'>"
@@ -1518,16 +1531,24 @@ with tab_screened:
                         unsafe_allow_html=True,
                     )
 
-                # Line 3: Verify and copy buttons (wrap)
-                btn_c1, btn_c2, btn_c3, _ = st.columns([2.5, 1.5, 1.5, 2.5])
+                # Line 3: Verify and compact copy buttons
+                btn_c1, btn_c2, btn_c3, _ = st.columns([2.5, 1.3, 1.2, 3.0])
                 with btn_c1:
                     st.link_button(f"Verify on {auth_name}", direct_verify_url)
                 with btn_c2:
-                    st.code(matched_name, language="")
-                    st.caption("Copy matched name")
+                    if st.button("Copy name", key=f"cp_name_{src_id}_{rec_id}_{len(matched_name)}"):
+                        try:
+                            subprocess.run(["clip"], input=matched_name.encode("utf-16le"), check=True)
+                        except Exception:
+                            pass
+                        st.toast(f"Copied name: {matched_name}")
                 with btn_c3:
-                    st.code(str(rec_id), language="")
-                    st.caption("Copy record ID")
+                    if st.button("Copy ID", key=f"cp_id_{src_id}_{rec_id}_{len(matched_name)}"):
+                        try:
+                            subprocess.run(["clip"], input=str(rec_id).encode("utf-16le"), check=True)
+                        except Exception:
+                            pass
+                        st.toast(f"Copied ID: {rec_id}")
 
                 # B4: Full record expander (Modal Style 03_show_full_record.png)
                 with st.expander("Show full record", expanded=False):
@@ -1536,15 +1557,6 @@ with tab_screened:
                         render_full_record_details(src_id, rec_id, rec, h, auth_name, direct_verify_url, key_prefix="scr")
                     else:
                         st.info("Full record details not available locally; verify on official portal.")
-
-                with st.expander("Technical details & raw fields", expanded=False):
-                    st.markdown(f"**Entity Type:** {etype}")
-                    st.markdown(f"**Score Source:** `{h.get('score_source')}`")
-                    st.markdown(f"**Internal Reason Code:** `{reason_code}`")
-                    if h.get("phonetic_evidence"):
-                        st.caption(f"Phonetic comparison details: `{h.get('phonetic_evidence')}`")
-                    pub_date = src_info.get("publication_date", "current")
-                    st.caption(f"*Our copy is dated {pub_date}. The official site may be more recent.*")
 
         # Render Flagged Hits as 3-Line Cards with Sound-alike grouping (T9-2)
         if res["sanctions_hits"]:
@@ -1560,7 +1572,7 @@ with tab_screened:
                     for h in soundalike_hits:
                         render_sanctions_hit_card(h, is_soundalike=True)
         else:
-            st.write("✅ No flagged sanctions records identified.")
+            st.markdown(f"{render_status_chip('CLEAR')} No flagged sanctions records identified.", unsafe_allow_html=True)
 
         # Show Candidates Below Threshold Toggle per list
         per_list = res.get("per_list_data", {})
@@ -1622,7 +1634,7 @@ with tab_screened:
                     )
                     st.link_button("Verify on official Aviation authority", eu_av.get("verify_url", "https://transport.ec.europa.eu/"))
         else:
-            st.write("✅ No aviation safety bans or export-control restrictions found.")
+            st.markdown(f"{render_status_chip('CLEAR')} No aviation safety bans or export-control restrictions found.", unsafe_allow_html=True)
 
         # Section C — Country Risk
         st.subheader("Section C — Country Risk (FATF)")
@@ -1638,7 +1650,7 @@ with tab_screened:
                 )
                 st.link_button("Verify on official FATF website", fatf_info.get("verify_url", "https://www.fatf-gafi.org/"))
         else:
-            st.write("✅ No elevated FATF country risk flags.")
+            st.markdown(f"{render_status_chip('CLEAR')} No elevated FATF country risk flags.", unsafe_allow_html=True)
 
         # Section D — Historical Manual Check Audit Trail (Decision 3)
         history_query = res.get("primary_query") or ""
@@ -1649,8 +1661,8 @@ with tab_screened:
 
                 st.caption("Historical analyst check decisions for this counterparty from screening audit trail:")
                 for chk in past_checks:
-                    badge = "🔴" if "Match" in chk.get("result", "") else "✅"
-                    st.markdown(f"**{badge} {chk.get('result')}** on `{chk.get('source')}` by `{chk.get('user')}` at `{chk.get('timestamp')[:16]}`")
+                    chk_marker = render_status_chip("LIKELY" if "Match" in chk.get("result", "") else "CLEAR")
+                    st.markdown(f"{chk_marker} **{chk.get('result')}** on `{chk.get('source')}` by `{chk.get('user')}` at `{chk.get('timestamp')[:16]}`", unsafe_allow_html=True)
                     if chk.get("comment"):
                         st.caption(f"Remarks: _{chk.get('comment')}_")
 
@@ -1830,7 +1842,12 @@ with tab_raw:
                     with r_c3:
                         st.link_button("Verify on official source", item["verify_url"])
                         if not item["has_record_link"]:
-                            st.code(item["primary_name"], language="")
+                            if st.button("Copy name", key=f"raw_cp_{idx}_{item['record_id']}"):
+                                try:
+                                    subprocess.run(["clip"], input=str(item["primary_name"]).encode("utf-16le"), check=True)
+                                except Exception:
+                                    pass
+                                st.toast(f"Copied name: {item['primary_name']}")
                     with st.expander("Show full record", expanded=False):
                         rec = get_record(item["source"], item["record_id"])
                         if rec:
@@ -1890,8 +1907,11 @@ with tab_manual:
         {"id": "in_mha_fourth_schedule", "name": "India MHA 4th Schedule (Individuals)", "authority": "Ministry of Home Affairs, Government of India", "inst": "Search Fourth Schedule of the Unlawful Activities (Prevention) Act, 1967 (Designated Terrorist Individuals)."},
         {"id": "in_mha_unlawful_assoc", "name": "India MHA Section 3 (Unlawful Associations)", "authority": "Ministry of Home Affairs, Government of India", "inst": "Search notifications issued under Section 3 of the Unlawful Activities (Prevention) Act declaring associations unlawful."},
         {"id": "fatf_jurisdictions", "name": "FATF High-Risk & Monitored Jurisdictions", "authority": "Financial Action Task Force (FATF)", "inst": "Check High-Risk Jurisdictions subject to a Call for Action (Black list) and Jurisdictions under Increased Monitoring (Grey list)."},
-        {"id": "os_bulk", "name": "OpenSanctions Database (Global Consolidated)", "authority": "OpenSanctions", "inst": "Search OpenSanctions international consolidated entities database across 40+ international sanctions bodies."},
     ]
+    if OPENSANCTIONS_ENABLED:
+        official_publishers.append(
+            {"id": "os_bulk", "name": "OpenSanctions Database (Global Consolidated)", "authority": "OpenSanctions", "inst": "Search OpenSanctions international consolidated entities database across 40+ international sanctions bodies."}
+        )
 
     manual_form_values = {}
 
