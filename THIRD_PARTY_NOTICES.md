@@ -33,11 +33,14 @@ limitations under the License.
 
 ---
 
-## 2. Inter Typeface
+## 2. Noto Sans Typefaces (SIL OFL-1.1)
 
-Inter font is licensed under the SIL Open Font License 1.1 (OFL-1.1):
-Copyright (c) 2016-2024 The Inter Project Authors (https://github.com/rsms/inter)
-Embedded font asset: `assets/fonts/Inter-Regular.woff2`
+The Noto Sans fonts bundled for Unicode PDF rendering (Latin, Arabic, and Devanagari scripts) are licensed under the SIL Open Font License 1.1 (OFL-1.1):
+Copyright (c) 2015-2026 Google LLC (https://fonts.google.com/noto)
+Embedded font assets:
+- `assets/fonts/NotoSans-Regular.ttf`
+- `assets/fonts/NotoSansArabic-Regular.ttf`
+- `assets/fonts/NotoSansDevanagari-Regular.ttf`
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of the Font Software, to use, study, copy, merge, embed, modify, redistribute,
@@ -73,7 +76,7 @@ ReportLab is licensed under the BSD License:
 Copyright (c) 2000-2024, ReportLab Inc. All rights reserved.
 
 ### Licensing Note & DarkGarden GPL Font Exclusion
-ReportLab distribution packages bundle an optional font `DarkGarden` (`DarkGarden-Regular.afm`) licensed under the GNU General Public License v2 (GPLv2). Clearance Check uses standard PostScript/PDF core fonts (Helvetica) exclusively and explicitly excludes all DarkGarden files in `build.spec` and runtime font registries, ensuring no copyleft font assets are distributed in binary packages.
+ReportLab distribution packages bundle an optional font `DarkGarden` (`DarkGarden-Regular.afm`) licensed under the GNU General Public License v2 (GPLv2). Clearance Check uses standard PostScript/PDF core fonts (Helvetica) together with the bundled SIL OFL-1.1 Noto Sans fonts (`NotoSans-Regular.ttf`, `NotoSansArabic-Regular.ttf`, `NotoSansDevanagari-Regular.ttf`), and explicitly excludes all DarkGarden files in `build.spec` and runtime font registries, ensuring no copyleft font assets are distributed in binary packages.
 
 ---
 

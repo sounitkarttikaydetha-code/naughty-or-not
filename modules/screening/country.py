@@ -85,7 +85,7 @@ class CountryEngine:
         c_data = self.lookup_country(query)
         country_name = c_data.get("country") if c_data else query.strip().title()
         iso2 = c_data.get("iso2", "—") if c_data else "—"
-        flag = c_data.get("flag", "🌐") if c_data else "🌐"
+        flag = c_data.get("flag", "") if c_data else ""
 
         # 1. FATF Evaluation
         fatf_res = self.fatf_client.screen_country(country_name)

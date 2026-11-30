@@ -42,7 +42,7 @@ class TestLicensingAndNotices(unittest.TestCase):
         self.assertTrue(iss_path.exists(), "installer/setup.iss must exist")
         text = iss_path.read_text(encoding="utf-8")
         self.assertIn('#define MyAppName "Clearance Check"', text)
-        self.assertTrue(any(f'#define MyAppVersion "{v}"' in text for v in ["1.1.3", "1.1.2", "1.1.1", "1.1.0"]))
+        self.assertTrue(any(f'#define MyAppVersion "{v}"' in text for v in ["1.2.2", "1.2.1", "1.1.3", "1.1.2", "1.1.1", "1.1.0"]))
         self.assertIn("LicenseFile=TERMS_OF_USE.txt", text)
         self.assertIn("Programs\\ClearanceCheck", text)
 
@@ -52,22 +52,17 @@ class TestLicensingAndNotices(unittest.TestCase):
         self.assertTrue(notices_path.exists(), "THIRD_PARTY_NOTICES.md must exist")
         text = notices_path.read_text(encoding="utf-8")
         self.assertIn("Moov Watchman", text)
-        self.assertIn("Inter Typeface", text)
+        self.assertIn("Noto Sans Typefaces", text)
         self.assertIn("OpenSanctions Crawlers", text)
         self.assertIn("ReportLab", text)
         self.assertIn("DarkGarden", text)
         self.assertIn("Streamlit", text)
         self.assertIn("OpenPyXL", text)
 
-    def test_05_developer_tools_documentation(self):
-        """docs/dev/DEVELOPER_TOOLS.md must document developer-only utilities."""
-        dev_tools_path = PROJECT_ROOT / "docs" / "dev" / "DEVELOPER_TOOLS.md"
-        self.assertTrue(dev_tools_path.exists(), "docs/dev/DEVELOPER_TOOLS.md must exist")
-        text = dev_tools_path.read_text(encoding="utf-8")
-        self.assertIn("pytest", text)
-        self.assertIn("Playwright", text)
-        self.assertIn("Inno Setup", text)
-        self.assertIn("None of the developer tools", text)
+    def test_05_developer_tools_not_in_shipped_tree(self):
+        """docs/dev/ is moved out of the tracked tree and listed in .gitignore."""
+        gi = (PROJECT_ROOT / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn("docs/dev/", gi)
 
 
 if __name__ == "__main__":

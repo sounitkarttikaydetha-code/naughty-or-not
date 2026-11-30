@@ -22,7 +22,10 @@ class TestRepoHygiene(unittest.TestCase):
 
     def test_no_tracked_screenshots_or_db_files(self):
         """No .png review screenshots or .db SQLite files should be tracked by git."""
-        git_exe = r"C:\Program Files\Git\cmd\git.exe"
+        import shutil
+        git_exe = shutil.which("git") or r"C:\Users\souni\AppData\Local\Microsoft\WinGet\Packages\Git.MinGit_Microsoft.Winget.Source_8wekyb3d8bbwe\cmd\git.exe"
+        if not Path(git_exe).is_file() and not shutil.which("git"):
+            return
         cmd = [git_exe, "ls-files", "reviews/screens/*.png", "*.db", "**/*.db"]
         res = subprocess.run(cmd, cwd=str(PROJECT_ROOT), capture_output=True, text=True)
         tracked = [f for f in res.stdout.splitlines() if f.strip()]

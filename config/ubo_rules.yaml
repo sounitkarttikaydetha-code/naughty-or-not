@@ -1,12 +1,13 @@
 # Clearance Check v1.1.1 - Beneficial Ownership & Control Rules Configuration
 # Encodes multilateral sanctions 50% rules, diligence triggers, and control criteria:
-# - Adani Airports Sanctions Compliance SOP (20% Diligence Trigger)
+# - Company SOP 20% diligence trigger
 # - Indian Beneficial Owner Threshold (10% Marker)
 # - US OFAC 50% Rule (FAQs 399, 401 Examples 1-3)
 # - EU 50% Rule (>=50.0% ownership or control criteria)
 # - UK Sanctions Regulations (>50.0% shares/votes or board majority/control)
 
 diligence_trigger_pct: 20.0
+diligence_trigger_label: "Company SOP 20% diligence trigger"
 india_bo_marker_pct: 10.0
 
 ofac:
@@ -34,6 +35,7 @@ eu:
     - "power_to_exercise_dominant_influence"
   authority: "European Commission (DG FISMA) / Council Regulations"
   verdict_met: "Sanctions ownership or control criteria met (EU Council Regulations)"
+  verdict_control_indicator: "Control indicator: assess (EU)"
   verdict_not_met: "No sanctions ownership or control criteria met based on disclosed data (EU)"
 
 uk:
@@ -46,7 +48,7 @@ uk:
     condition_1: "holds_more_than_50_pct_shares_or_votes"
     condition_2: "right_to_appoint_or_remove_majority_of_directors"
     condition_3: "significant_control_or_conducts_affairs_per_wishes"
-  authority: "UK Foreign, Commonwealth & Development Office (FCDO) / OFSI"
+  authority: "UK Sanctions List (FCDO)"
   verdict_met: "Sanctions ownership or control criteria met (UK Sanctions Regulations)"
   verdict_not_met: "No sanctions ownership or control criteria met based on disclosed data (UK)"
 
@@ -60,19 +62,8 @@ bis_affiliates:
   flag_label: "verify current rule"
   authority: "US Bureau of Industry and Security (BIS)"
 
-review_schedule:
-  standard_months: 12
-  high_risk_months: 6
-
 workflow:
-  four_eyes_required: true
   disposition_statuses:
     - "Unresolved"
     - "Confirmed match"
     - "False positive"
-  review_statuses:
-    - "Draft"
-    - "Submitted"
-    - "Reviewed"
-    - "Closed"
-    - "Escalated"
