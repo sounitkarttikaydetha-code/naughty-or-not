@@ -165,7 +165,7 @@ def main():
     print(f"  - in_mha_unlawful_assoc: {len(mha_u.get('entities', []))} associations")
 
     # FATF
-    with open(PROJECT_ROOT / "config" / "fatf_lists.json", "r", encoding="utf-8") as f:
+    with open(PROJECT_ROOT / "config" / "fatf.json", "r", encoding="utf-8") as f:
         fatf_json = json.load(f)
     print(f"  - fatf_jurisdictions: {len(fatf_json.get('black_list', []))} high-risk (black), {len(fatf_json.get('grey_list', []))} monitored (grey)")
 

@@ -29,8 +29,8 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 DELIVERABLES_DIR = PROJECT_ROOT / "deliverables"
 DELIVERABLES_DIR.mkdir(parents=True, exist_ok=True)
-DOCX_PATH = DELIVERABLES_DIR / "EA_Technical_Dossier_v1.2.0.docx"
-DOCX_PATH_V121 = DELIVERABLES_DIR / "EA_Technical_Dossier_v1.2.1.docx"
+DOCX_PATH = DELIVERABLES_DIR / "EA_Technical_Dossier_v1.2.3.docx"
+DOCX_PATH_V121 = DELIVERABLES_DIR / "EA_Technical_Dossier_v1.2.3.docx"
 DIAGRAMS_DIR = PROJECT_ROOT / "docs" / "diagrams"
 
 NAVY = RGBColor(15, 82, 186)     # #0F52BA

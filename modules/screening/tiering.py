@@ -485,10 +485,14 @@ def tier_single_entity(
     tier = TIER_NO_MATCH
     reason = "none"
 
-    if best_match_type == "core_name_fuzzy":
+    if is_person and score < 0.60:
+        # T1.7.4: Person searches: candidates below 0.60 are shown as ℹ️ and can never become 🟠 or 🔴
+        tier = TIER_BELOW_THRESHOLD
+        reason = "below_threshold"
+    elif best_match_type == "core_name_fuzzy":
         # T1.6.5: A pass that relies on a fuzzy word gives 🟠 with reason core_name_fuzzy, NEVER 🔴
         tier = TIER_POSSIBLE_MATCH
-        reason = "core_name_fuzzy"
+        reason = "core_name_fuzzy_person" if is_person else "core_name_fuzzy"
     elif is_person:
         # Rule 5: Person Rule
         # T1.7.4: Person searches: candidates below 0.60 are shown as ℹ️ and can never become 🟠 or 🔴
@@ -780,6 +784,20 @@ def _screen_direct_all_lists(
         raw_entities = resp.get("results", {}).get("entities") or []
         entity_map = {e.get("sourceID"): e for e in raw_entities if e.get("sourceID")}
 
+        # Identifier retrieval pass: ensure exact identifier matches are retrieved even if name differs
+        if identifiers:
+            for ident in identifiers:
+                ident_str = str(ident or "").strip()
+                if not ident_str:
+                    continue
+                id_resp = client.search(name=ident_str, min_match=0.0, source=src, limit=25)
+                for ie in id_resp.get("results", {}).get("entities") or []:
+                    sid = ie.get("sourceID")
+                    if sid and sid not in entity_map:
+                        ie_copy = dict(ie)
+                        ie_copy.setdefault("score_source", "id_exact")
+                        entity_map[sid] = ie_copy
+
         # Extra retrieval pass: Query distinctive words (>= 4 chars, non-weak)
         # T1.6.3: Run token pass ONLY for Organisation and Airline searches, NEVER for Person searches
         if not is_person_search and query_type and query_type.lower() in ["organisation", "organization", "airline"]:
@@ -847,11 +865,10 @@ def _screen_direct_all_lists(
                 dob=dob,
                 yob=yob,
                 nationality=nationality,
+                identifiers=identifiers,
             )
             if tiered is not None:
-                # Any hit below 0.60 must carry score_source: token_pass (T1.6.3 / T1.7.2)
-                if tiered["score"] < 0.60:
-                    tiered["score_source"] = "token_pass"
+                tiered["score_source"] = ent.get("score_source") or tiered.get("score_source") or "query"
                 tiered["expanded_from"] = None
 
                 if tiered["tier"] == TIER_POTENTIAL_MATCH:
@@ -982,6 +999,7 @@ def screen_query_all_lists(
         dob=dob,
         yob=yob,
         nationality=nationality,
+        identifiers=identifiers,
     )
 
     # T1.6.2: Query expansion through the airline alias table
@@ -1016,6 +1034,7 @@ def screen_query_all_lists(
                 dob=dob,
                 yob=yob,
                 nationality=nationality,
+                identifiers=identifiers,
             )
             for src in SOURCE_LISTS:
                 cur_best = direct_results[src]["best_hit"]

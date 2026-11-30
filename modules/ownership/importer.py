@@ -720,11 +720,12 @@ def export_ownership_workbook(
     ws_inst = wb.create_sheet(title="Instructions")
     ws_inst.append(["Clearance Check — Exported Ownership Dossier & Round-Trip Workbook"])
     ws_inst.append(["Generated for target:", result.target_name])
-    ws_inst.append(["Timestamp:", result.disposition.timestamp])
+    ws_inst.append(["Timestamp:", result.prepared_at])
+    ws_inst.append(["Prepared by:", result.prepared_by])
 
     # 2. Counterparty
     ws_cp = wb.create_sheet(title="Counterparty")
-    style_sheet_headers(ws_cp, ["Legal Name", "Jurisdiction", "Registration Number", "LEI / Tax ID", "Registered Address", "Primary Activity", "Screening Date", "Preparer Name"], [35, 18, 22, 20, 35, 25, 18, 20])
+    style_sheet_headers(ws_cp, ["Legal Name", "Jurisdiction", "Registration Number", "LEI / Tax ID", "Registered Address", "Primary Activity", "Screening Date", "Prepared By"], [35, 18, 22, 20, 35, 25, 18, 20])
     cp = result.counterparty or Counterparty(name=result.target_name)
     ws_cp.append([
         cp.name,
@@ -733,8 +734,8 @@ def export_ownership_workbook(
         cp.lei,
         cp.address,
         cp.business_activity,
-        result.disposition.timestamp[:10],
-        result.disposition.preparer,
+        (result.prepared_at or "")[:10],
+        result.prepared_by,
     ])
 
     # 3. Parties
@@ -805,14 +806,22 @@ def export_ownership_workbook(
             "Yes" if kp.kyc_complete else "No",
         ])
 
-    # 7. Documents
+    # 7. Documents (only user-supplied documents, never fabricated rows)
     ws_docs = wb.create_sheet(title="Documents")
     style_sheet_headers(ws_docs, ["Document ID", "Document Type", "Issuing Authority / Source", "Issue Date", "Verification Status", "File Reference / Notes"], [14, 28, 30, 16, 20, 35])
-    ws_docs.append(["D1", "Statutory Registry Extract", "Official Registry", result.disposition.timestamp[:10], "Verified", "Exported record"])
+    for doc in getattr(result, "documents", []) or []:
+        ws_docs.append([
+            doc.get("id", ""),
+            doc.get("type", ""),
+            doc.get("authority", ""),
+            doc.get("issue_date", ""),
+            doc.get("verification_status", ""),
+            doc.get("notes", ""),
+        ])
 
     # 8. Results Sheet
     ws_res = wb.create_sheet(title="Results")
-    style_sheet_headers(ws_res, ["Party Name", "Entity Type", "Direct %", "Effective Look-Through %", "Adani 20% Diligence Trigger", "Indian 10% BO Marker", "Screening Status", "Sanctions Source"], [30, 16, 14, 24, 26, 22, 18, 25])
+    style_sheet_headers(ws_res, ["Party Name", "Entity Type", "Direct %", "Effective Look-Through %", "Company SOP 20% Diligence Trigger", "Indian 10% BO Marker", "Screening Status", "Sanctions Source"], [30, 16, 14, 24, 30, 22, 22, 25])
     for s in result.look_through_summary:
         name = s.get("name", "")
         dt = any(d.get("name") == name for d in result.diligence_triggers)
@@ -824,7 +833,7 @@ def export_ownership_workbook(
             s.get("effective_look_through_pct", 0.0),
             "Triggered (KYC Required)" if dt else "Not Triggered",
             "Above Threshold (Info Only)" if in_bo else "Below Threshold",
-            "MATCH" if s.get("is_blocked") else "CLEAR",
+            "Listed / Criteria met" if s.get("is_blocked") else "No sanctions match",
             s.get("blocked_source", ""),
         ])
 
@@ -848,7 +857,7 @@ def export_ownership_workbook(
         result.eu_verdict.get("assumption_note", ""),
     ])
     ws_verd.append([
-        "UK OFSI Sanctions",
+        "UK Sanctions List (FCDO)",
         "> 50.0% or Majority",
         result.uk_verdict.get("conservative_aggregate_pct", 0.0),
         "MET" if result.uk_verdict.get("criteria_met") else "NOT MET",

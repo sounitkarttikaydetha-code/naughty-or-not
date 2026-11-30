@@ -22,4 +22,19 @@ cache/
 tests/fixtures/*50k*.ftm.json
 tests/fixtures/*500k*.ftm.json
 reviews/*_progress.md
+audit_export/
+deliverables/
+reviews/
+docs/dev/
+docs/dossiers/
+docs/T11.4_RECONCILE_v1.1.4_PROMPT.md
+REVIEW_CANARY1.md
+assets/icon_concept.png
+scripts/dev/patch_*.py
+scripts/dev/probe_*.py
+scripts/dev/test_*.py
+scripts/dev/polish_ui_part_c.py
+scripts/dev/fix_own_tabs.py
+junit_ci.xml
+.ci-venv/
 

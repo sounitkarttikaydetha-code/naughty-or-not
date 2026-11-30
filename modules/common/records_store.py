@@ -9,6 +9,7 @@ from collections import OrderedDict
 import json
 import logging
 from pathlib import Path
+import re
 import sqlite3
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -62,6 +63,15 @@ def init_records_table(conn: Optional[sqlite3.Connection] = None) -> None:
             """
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_records_source_id ON records (source_id)")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS records_meta (
+                source_id TEXT PRIMARY KEY,
+                content_hash TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
         conn.commit()
     finally:
         if close:
@@ -88,10 +98,120 @@ def store_records_batch(records: List[Tuple[str, str, str, str, str, str]], db_p
         conn.close()
 
 
+def _normalize_records_source_id(source_id: str) -> str:
+    if source_id.startswith("in_mha"):
+        return "in_mha"
+    if source_id == "eu_air_safety_list":
+        return "eu_air_safety"
+    return source_id
+
+
+def _collect_records_for_source(source_id: str, now_str: str) -> List[Tuple[str, str, str, str, str, str]]:
+    """Collect structured record rows for a single source_id."""
+    norm_id = _normalize_records_source_id(source_id)
+    batch: List[Tuple[str, str, str, str, str, str]] = []
+
+    if norm_id in ("us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl"):
+        from modules.watchman.client import get_python_engine, reset_python_engine
+        reset_python_engine()
+        eng = get_python_engine()
+        for rec in eng.records_by_source.get(norm_id, []):
+            batch.append((
+                norm_id,
+                str(rec.source_id),
+                rec.name or "",
+                rec.entity_type or "",
+                json.dumps(rec.raw_entity, ensure_ascii=False),
+                now_str,
+            ))
+    elif norm_id == "in_mha":
+        from modules.india.client import IndiaClient
+        ic = IndiaClient()
+        for item in ic.first_schedule.get("entities", []):
+            rid = str(item.get("id") or item.get("authority_id") or item.get("serial_number") or item.get("name") or "")
+            if rid:
+                batch.append(("in_mha", rid, item.get("name") or "", item.get("schema") or "Organisation", json.dumps(item, ensure_ascii=False), now_str))
+        for item in ic.fourth_schedule.get("entities", []):
+            rid = str(item.get("id") or item.get("authority_id") or "")
+            if rid:
+                batch.append(("in_mha", rid, item.get("name") or "", item.get("schema") or "Person", json.dumps(item, ensure_ascii=False), now_str))
+        for item in ic.unlawful_associations.get("entities", []):
+            rid = str(item.get("id") or item.get("authority_id") or "")
+            if rid:
+                batch.append(("in_mha", rid, item.get("name") or "", item.get("schema") or "Organisation", json.dumps(item, ensure_ascii=False), now_str))
+    elif norm_id in ("bis_aircraft", "eu_air_safety", "faa_iasa"):
+        from modules.aviation.client import AviationClient
+        ac = AviationClient()
+        if norm_id == "bis_aircraft":
+            for item in ac.bis_data.get("active", []):
+                tail = item.get("current_tail_number") or ""
+                msn = item.get("msn") or ""
+                rid = tail or msn
+                if rid:
+                    batch.append(("bis_aircraft", rid, f"{tail} ({item.get('aircraft_type', 'Aircraft')})", "Aircraft", json.dumps(item, ensure_ascii=False), now_str))
+        elif norm_id == "eu_air_safety":
+            for item in ac.eu_data.get("annex_a", []) + ac.eu_data.get("annex_b", []):
+                airline = item.get("airline") or ""
+                aoc = item.get("aoc_number") or ""
+                rid = aoc or airline
+                if rid:
+                    batch.append(("eu_air_safety", rid, airline, "Airline", json.dumps(item, ensure_ascii=False), now_str))
+        elif norm_id == "faa_iasa":
+            for item in ac.faa_data.get("countries", []):
+                cname = item.get("country") or ""
+                if cname:
+                    batch.append(("faa_iasa", cname, cname, "Country", json.dumps(item, ensure_ascii=False), now_str))
+    elif norm_id == "fatf_jurisdictions":
+        from modules.fatf.client import BLACK_LIST_COUNTRIES, GREY_LIST_COUNTRIES, FATF_STATEMENT_DATE
+        for cname in BLACK_LIST_COUNTRIES:
+            batch.append(("fatf_jurisdictions", cname, cname, "Country", json.dumps({"country": cname, "list": "Black list", "statement_date": FATF_STATEMENT_DATE}, ensure_ascii=False), now_str))
+        for cname in GREY_LIST_COUNTRIES:
+            batch.append(("fatf_jurisdictions", cname, cname, "Country", json.dumps({"country": cname, "list": "Grey list", "statement_date": FATF_STATEMENT_DATE}, ensure_ascii=False), now_str))
+    return batch
+
+
+def rebuild_source_records_cache(
+    source_id: str,
+    content_hash: Optional[str] = None,
+    db_path: Optional[Path] = None,
+) -> int:
+    """Rebuild records table rows for a single source when its content hash changes."""
+    norm_id = _normalize_records_source_id(source_id)
+    now_str = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    conn = get_connection(db_path)
+    try:
+        init_records_table(conn)
+        if content_hash:
+            row = conn.execute(
+                "SELECT content_hash FROM records_meta WHERE source_id = ?",
+                (norm_id,),
+            ).fetchone()
+            if row and row[0] == content_hash:
+                return 0
+        batch = _collect_records_for_source(norm_id, now_str)
+        conn.execute("DELETE FROM records WHERE source_id = ?", (norm_id,))
+        if batch:
+            conn.executemany(
+                """
+                INSERT OR REPLACE INTO records (source_id, record_id, primary_name, entity_type, payload_json, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                batch,
+            )
+        conn.execute(
+            "INSERT OR REPLACE INTO records_meta (source_id, content_hash, updated_at) VALUES (?, ?, ?)",
+            (norm_id, content_hash or now_str, now_str),
+        )
+        conn.commit()
+        return len(batch)
+    finally:
+        conn.close()
+
+
 def populate_records_cache(db_path: Optional[Path] = None, force: bool = False) -> int:
     """
-    Populate records table from all loaded sources if empty or forced.
-    Sources: us_ofac, us_csl, uk_csl, eu_csl, un_csl, in_mha, bis_aircraft, eu_air_safety, faa_iasa, fatf_jurisdictions.
+    Populate records table from all loaded sources, or incrementally rebuild sources
+    whose content hash in sources_state.json changed since last build.
     """
     conn = get_connection(db_path)
     try:
@@ -101,8 +221,29 @@ def populate_records_cache(db_path: Optional[Path] = None, force: bool = False) 
             cur.execute("SELECT COUNT(*) FROM records")
             count = cur.fetchone()[0]
             if count > 1000:
-                logger.debug(f"Records table already populated with {count} records.")
-                return count
+                try:
+                    from modules.common.source_manager import load_sources_state
+                    states = load_sources_state()
+                    meta_rows = dict(cur.execute("SELECT source_id, content_hash FROM records_meta").fetchall())
+                    changed = []
+                    for s_id, st in states.items():
+                        norm_id = _normalize_records_source_id(s_id)
+                        h = st.get("sha256", "")
+                        if h and meta_rows.get(norm_id) != h:
+                            changed.append((norm_id, h))
+                    if not changed:
+                        logger.debug(f"Records table already populated with {count} records and hashes match.")
+                        return count
+                    conn.close()
+                    for norm_id, h in changed:
+                        rebuild_source_records_cache(norm_id, content_hash=h, db_path=db_path)
+                    c2 = get_connection(db_path)
+                    try:
+                        return c2.execute("SELECT COUNT(*) FROM records").fetchone()[0]
+                    finally:
+                        c2.close()
+                except Exception:
+                    return count
 
         now_str = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         batch: List[Tuple[str, str, str, str, str, str]] = []
@@ -309,6 +450,203 @@ def _format_value_clean(val: Any) -> str:
     return "" if s in ["", "-0-", "None", "null", "—"] else s
 
 
+_FRIENDLY_SOURCES = {
+    "us_ofac": "US Treasury (OFAC)",
+    "us_csl": "US Consolidated Screening List",
+    "uk_csl": "UK Sanctions List (FCDO)",
+    "eu_csl": "EU Consolidated List (DG FISMA)",
+    "un_csl": "UN Sanctions List (UNSC)",
+    "in_mha": "India MHA Sanctions",
+    "in_mha_first_schedule": "India MHA First Schedule",
+    "in_mha_fourth_schedule": "India MHA Fourth Schedule",
+    "in_mha_unlawful_assoc": "India MHA Unlawful Associations",
+    "bis_aircraft": "US BIS Aircraft List",
+    "eu_air_safety": "EU Air Safety List (DG MOVE)",
+    "eu_air_safety_list": "EU Air Safety List (DG MOVE)",
+    "faa_iasa": "FAA IASA Country Categories",
+    "fatf_jurisdictions": "FATF High-Risk & Monitored Jurisdictions",
+}
+
+_FRIENDLY_TYPES = {
+    "person": "Individual",
+    "individual": "Individual",
+    "business": "Organisation",
+    "organization": "Organisation",
+    "organisation": "Organisation",
+    "enterprise": "Organisation",
+    "company": "Organisation",
+    "entity": "Organisation",
+    "vessel": "Vessel",
+    "ship": "Vessel",
+    "aircraft": "Aircraft",
+}
+
+
+def parse_remark_facts(remarks: str) -> Dict[str, List[str]]:
+    """Extract structured facts (DOB, POB, nationality, citizenship, IDs, gender, aliases) from OFAC/CSL remarks."""
+    facts: Dict[str, List[str]] = {
+        "dob": [],
+        "pob": [],
+        "nationality": [],
+        "citizenship": [],
+        "id_docs": [],
+        "gender": [],
+        "aliases": [],
+    }
+    if not remarks or not isinstance(remarks, str):
+        return facts
+    for raw_part in re.split(r"\s*;\s*", remarks):
+        part = raw_part.strip()
+        if not part:
+            continue
+        low = part.lower()
+        if low.startswith("dob "):
+            facts["dob"].append(part[4:].strip())
+        elif low.startswith("pob "):
+            facts["pob"].append(part[4:].strip())
+        elif low.startswith("nationality "):
+            facts["nationality"].append(part[12:].strip())
+        elif low.startswith("citizenship "):
+            facts["citizenship"].append(part[12:].strip())
+        elif low.startswith("citizen "):
+            facts["citizenship"].append(part[8:].strip())
+        elif low.startswith("gender "):
+            facts["gender"].append(part[7:].strip())
+        elif any(low.startswith(p) for p in ("a.k.a. ", "f.k.a. ", "n.k.a. ")):
+            facts["aliases"].append(part)
+        elif any(
+            low.startswith(p)
+            for p in (
+                "passport ", "national id ", "tax id ", "cedula ",
+                "digital currency address ", "imo ", "registration id ",
+                "registration number ", "business registration ",
+                "identification ", "uk statement", "bic ", "swift ",
+            )
+        ):
+            facts["id_docs"].append(part)
+    return facts
+
+
+def build_structured_record_sections(
+    record: Dict[str, Any],
+    source_id: str = "",
+    verify_url: str = "",
+    copy_date: str = "",
+) -> OrderedDict:
+    """
+    Build clean, user-facing structured sections for UI, PDF, and Excel full records.
+    Parses OFAC remark facts into their sections, hides empty sections and technical keys,
+    and uses friendly source/entity names.
+    """
+    if not record:
+        return OrderedDict()
+
+    raw_fields = record.get("raw_fields") or {}
+    sdata = record.get("sourceData") or {}
+    person = record.get("person") or {}
+    biz = record.get("business") or {}
+    aircraft = record.get("aircraft") or {}
+    vessel = record.get("vessel") or {}
+
+    rems_raw = (
+        sdata.get("remarks")
+        or record.get("remarks")
+        or raw_fields.get("remarks")
+        or raw_fields.get("UK Statement of Reasons")
+        or raw_fields.get("Other Information")
+        or raw_fields.get("COMMENTS1")
+        or raw_fields.get("offenses_or_remarks")
+        or raw_fields.get("summary")
+    )
+    rems_str = _format_value_clean(rems_raw)
+    rem_facts = parse_remark_facts(rems_str)
+
+    sections = OrderedDict()
+
+    def add(sec: str, label: str, val: Any):
+        fval = _format_value_clean(val)
+        if fval:
+            sections.setdefault(sec, []).append((label, fval))
+
+    p_name = record.get("name") or record.get("primary_name") or record.get("sdnName") or raw_fields.get("sdn_name") or raw_fields.get("name")
+    etype_raw = str(record.get("entityType") or record.get("entity_type") or record.get("schema") or raw_fields.get("type") or raw_fields.get("sdn_type") or raw_fields.get("subjectType") or "").strip().lower()
+    etype_friendly = _FRIENDLY_TYPES.get(etype_raw, etype_raw.title() if etype_raw else "")
+    s_list_raw = str(source_id or record.get("sourceList") or record.get("source") or "").strip().lower()
+    s_list_friendly = _FRIENDLY_SOURCES.get(s_list_raw, s_list_raw)
+    rid = record.get("sourceID") or record.get("id") or raw_fields.get("Unique ID") or raw_fields.get("OFSI Group ID") or raw_fields.get("UN Reference Number") or raw_fields.get("DATAID")
+
+    add("Identity", "Name", p_name)
+    add("Identity", "Type", etype_friendly)
+    add("Identity", "List", s_list_friendly)
+    add("Identity", "Record ID", rid)
+
+    alts = (
+        person.get("altNames")
+        or biz.get("altNames")
+        or record.get("aliases")
+        or raw_fields.get("alt_names")
+        or raw_fields.get("nameAlias")
+        or raw_fields.get("INDIVIDUAL_ALIAS")
+        or raw_fields.get("ENTITY_ALIAS")
+    )
+    add("Names and aliases", "Aliases", alts)
+    if rem_facts["aliases"]:
+        add("Names and aliases", "Aliases (from remarks)", "; ".join(rem_facts["aliases"]))
+    add("Names and aliases", "Alias type / strength", raw_fields.get("alt_types") or raw_fields.get("Alias strength"))
+    add("Names and aliases", "Original script name", raw_fields.get("Name non-latin script"))
+
+    dobs = person.get("datesOfBirth") or raw_fields.get("dates_of_birth") or raw_fields.get("D.O.B") or raw_fields.get("dob") or raw_fields.get("birthdate") or raw_fields.get("INDIVIDUAL_DATE_OF_BIRTH")
+    pobs = person.get("placesOfBirth") or raw_fields.get("places_of_birth") or raw_fields.get("Town of birth") or raw_fields.get("Country of birth") or raw_fields.get("INDIVIDUAL_PLACE_OF_BIRTH")
+    add("Date and place of birth", "Date of birth", dobs or "; ".join(rem_facts["dob"]))
+    add("Date and place of birth", "Place of birth", pobs or "; ".join(rem_facts["pob"]))
+
+    nats = person.get("nationalities") or raw_fields.get("nationalities") or raw_fields.get("Nationality(/ies)") or raw_fields.get("nationality") or raw_fields.get("NATIONALITY")
+    cits = person.get("citizenships") or raw_fields.get("citizenships") or raw_fields.get("citizenship")
+    add("Nationality and citizenship", "Nationality", nats or "; ".join(rem_facts["nationality"]))
+    add("Nationality and citizenship", "Citizenship", cits or "; ".join(rem_facts["citizenship"]))
+
+    addrs = record.get("addresses") or raw_fields.get("addresses") or raw_fields.get("address") or raw_fields.get("INDIVIDUAL_ADDRESS") or raw_fields.get("ENTITY_ADDRESS")
+    uk_addr_cols = [c for c in raw_fields if c.startswith("Address Line") or c in ["Address Postal Code", "Address Country"]]
+    if uk_addr_cols and not addrs:
+        addrs = [f"{c}: {raw_fields[c]}" for c in uk_addr_cols if raw_fields[c]]
+    add("Addresses", "Addresses", addrs)
+
+    ids = record.get("identifications") or raw_fields.get("ids") or raw_fields.get("National Identifier number") or raw_fields.get("Passport number") or raw_fields.get("identification") or raw_fields.get("INDIVIDUAL_DOCUMENT") or raw_fields.get("passport_or_id")
+    add("Identity documents", "Documents", ids)
+    if rem_facts["id_docs"]:
+        add("Identity documents", "Documents (from remarks)", "; ".join(rem_facts["id_docs"]))
+
+    progs = sdata.get("program") or record.get("programs") or record.get("program") or raw_fields.get("programs") or raw_fields.get("Regime Name") or raw_fields.get("schedule") or raw_fields.get("regulation")
+    add("Sanctions programmes and legal basis", "Programmes", progs)
+    add("Sanctions programmes and legal basis", "Sanctions imposed", raw_fields.get("Sanctions Imposed"))
+    add("Sanctions programmes and legal basis", "Legal / Gazette notice", raw_fields.get("federal_register_notice") or raw_fields.get("federal_register_citation") or raw_fields.get("notification_number"))
+
+    add("Listing details", "Date listed", raw_fields.get("Date Designated") or raw_fields.get("start_date") or raw_fields.get("LISTED_ON") or raw_fields.get("publication_date"))
+    add("Listing details", "Last updated", raw_fields.get("Last Updated") or raw_fields.get("LAST_DAY_UPDATED") or raw_fields.get("updated_at"))
+
+    add("Remarks or statement of reasons", "Remarks", rems_str)
+    if raw_fields.get("Other Information") and str(raw_fields.get("Other Information")) != str(rems_raw):
+        add("Remarks or statement of reasons", "Additional information", raw_fields.get("Other Information"))
+
+    add("Vessel or aircraft details", "Tail number", aircraft.get("current_tail_number") or raw_fields.get("current_tail_number") or raw_fields.get("tailNumber"))
+    add("Vessel or aircraft details", "Previous tail", aircraft.get("previous_tail_number") or raw_fields.get("previous_tail_number"))
+    add("Vessel or aircraft details", "Serial number (MSN)", aircraft.get("msn") or raw_fields.get("msn") or raw_fields.get("serialNumber"))
+    add("Vessel or aircraft details", "Aircraft type", aircraft.get("aircraft_type") or raw_fields.get("aircraft_type"))
+    add("Vessel or aircraft details", "Call sign", sdata.get("callSign") or raw_fields.get("call_sign"))
+    add("Vessel or aircraft details", "Vessel flag", sdata.get("vesselFlag") or raw_fields.get("vessel_flag") or raw_fields.get("Current believed flag of ship"))
+    add("Vessel or aircraft details", "Vessel type", sdata.get("vesselType") or raw_fields.get("vessel_type") or raw_fields.get("Type of ship"))
+    add("Vessel or aircraft details", "Tonnage / GRT", sdata.get("tonnage") or sdata.get("grossRegisteredTonnage") or raw_fields.get("gross_tonnage") or raw_fields.get("Tonnage of ship"))
+    add("Vessel or aircraft details", "IMO number", raw_fields.get("IMO number") or raw_fields.get("imo_number"))
+    add("Vessel or aircraft details", "Gender", person.get("gender") or raw_fields.get("Gender") or raw_fields.get("gender") or "; ".join(rem_facts["gender"]))
+    add("Vessel or aircraft details", "Title / Position", sdata.get("title") or raw_fields.get("title") or raw_fields.get("Position"))
+
+    s_url = verify_url or raw_fields.get("source_list_url") or raw_fields.get("source_information_url") or raw_fields.get("source_url") or raw_fields.get("publicationUrl") or raw_fields.get("Website")
+    add("Official record", "Official record link", s_url)
+    add("Official record", "Our copy date", copy_date or raw_fields.get("publication_date") or record.get("publication_date"))
+
+    return sections
+
+
 def build_13_sections(record: Dict[str, Any], source_id: str = "") -> Dict[str, List[Tuple[str, str]]]:
     """
     Format a record dictionary into the 13 standard sections required by T13 Part B:
@@ -390,8 +728,14 @@ def build_13_sections(record: Dict[str, Any], source_id: str = "") -> Dict[str, 
     # Section 5: Addresses
     addrs = record.get("addresses") or raw_fields.get("addresses") or raw_fields.get("address") or raw_fields.get("INDIVIDUAL_ADDRESS") or raw_fields.get("ENTITY_ADDRESS")
     uk_addr_cols = [c for c in raw_fields if c.startswith("Address Line") or c in ["Address Postal Code", "Address Country"]]
-    if uk_addr_cols and not addrs:
-        addrs = [f"{c}: {raw_fields[c]}" for c in uk_addr_cols if raw_fields[c]]
+    if uk_addr_cols:
+        uk_addr_parts = [f"{c}: {raw_fields[c]}" for c in uk_addr_cols if raw_fields[c]]
+        if not addrs:
+            addrs = uk_addr_parts
+        elif isinstance(addrs, list):
+            addrs = list(addrs) + [p for p in uk_addr_parts if p not in addrs]
+        else:
+            addrs = [str(addrs)] + uk_addr_parts
     add(5, "Addresses", addrs, "addresses")
     claimed_keys.update(["addresses", "address", "INDIVIDUAL_ADDRESS", "ENTITY_ADDRESS"] + uk_addr_cols)
 
@@ -412,6 +756,8 @@ def build_13_sections(record: Dict[str, Any], source_id: str = "") -> Dict[str, 
     add(8, "Source Record Identifier", rid, "sourceID")
     if "OFSI Group ID" in raw_fields and str(raw_fields.get("OFSI Group ID")) != str(rid):
         add(8, "OFSI Group ID", raw_fields.get("OFSI Group ID"), "OFSI Group ID")
+    if "UN Reference Number" in raw_fields and str(raw_fields.get("UN Reference Number")) != str(rid):
+        add(8, "UN Reference Number", raw_fields.get("UN Reference Number"), "UN Reference Number")
     add(8, "Designation / Listed Date", raw_fields.get("Date Designated") or raw_fields.get("start_date") or raw_fields.get("LISTED_ON") or raw_fields.get("publication_date"), "start_date")
     add(8, "Last Updated Date", raw_fields.get("Last Updated") or raw_fields.get("LAST_DAY_UPDATED") or raw_fields.get("updated_at"), "Last Updated")
     add(8, "Federal Register Notice", raw_fields.get("federal_register_notice") or raw_fields.get("federal_register_citation") or raw_fields.get("notification_number"), "federal_register_notice")
@@ -458,6 +804,8 @@ def build_13_sections(record: Dict[str, Any], source_id: str = "") -> Dict[str, 
     # Section 13: Source link, and date of copy
     s_url = raw_fields.get("source_list_url") or raw_fields.get("source_information_url") or raw_fields.get("source_url") or raw_fields.get("publicationUrl") or raw_fields.get("Website")
     add(13, "Official Source URL", s_url, "source_url")
+    if raw_fields.get("source_information_url") and raw_fields.get("source_information_url") != s_url:
+        add(13, "Source Information URL", raw_fields.get("source_information_url"), "source_information_url")
     s_list = record.get("sourceList") or record.get("source") or source_id
     add(13, "Source List Authority", s_list, "sourceList")
     claimed_keys.update(["source_list_url", "source_information_url", "source_url", "publicationUrl", "Website", "sourceList", "source", "sourceData", "person", "business", "aircraft", "vessel", "organization", "raw_fields"])
