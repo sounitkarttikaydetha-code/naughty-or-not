@@ -22,21 +22,114 @@ from modules.screening.tiering import (
 
 CONFIG_PATH = Path(__file__).resolve().parent.parent.parent / "config" / "identifier_rules.yaml"
 
+_IDENTIFIER_RULES_CACHE: Optional[Dict[str, Any]] = None
+
+
+def load_identifier_rules(force_reload: bool = False) -> Dict[str, Any]:
+    """Load identifier, corroboration, conflict, and IMO rules from config/identifier_rules.yaml."""
+    global _IDENTIFIER_RULES_CACHE
+    if _IDENTIFIER_RULES_CACHE is not None and not force_reload:
+        return _IDENTIFIER_RULES_CACHE
+    try:
+        if CONFIG_PATH.is_file():
+            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                _IDENTIFIER_RULES_CACHE = yaml.safe_load(f) or {}
+                return _IDENTIFIER_RULES_CACHE
+    except Exception:
+        pass
+    _IDENTIFIER_RULES_CACHE = {}
+    return _IDENTIFIER_RULES_CACHE
+
+
+from modules.common.patterns import REGISTERED_TAIL_PREFIXES, TAIL_NUMBER_RE
+
+ISO3166_ALIASES: Dict[str, str] = {
+    "ae": "AE", "are": "AE", "uae": "AE", "united arab emirates": "AE", "emirati": "AE",
+    "us": "US", "usa": "US", "united states": "US", "united states of america": "US", "american": "US",
+    "gb": "GB", "gbr": "GB", "uk": "GB", "united kingdom": "GB", "great britain": "GB", "british": "GB",
+    "ru": "RU", "rus": "RU", "russia": "RU", "russian federation": "RU", "russian": "RU",
+    "by": "BY", "blr": "BY", "belarus": "BY", "belarusian": "BY",
+    "ir": "IR", "irn": "IR", "iran": "IR", "islamic republic of iran": "IR", "iranian": "IR",
+    "sy": "SY", "syr": "SY", "syria": "SY", "syrian arab republic": "SY", "syrian": "SY",
+    "kp": "KP", "prk": "KP", "north korea": "KP", "dprk": "KP", "democratic people's republic of korea": "KP",
+    "cu": "CU", "cub": "CU", "cuba": "CU", "cuban": "CU",
+    "cn": "CN", "chn": "CN", "china": "CN", "people's republic of china": "CN", "chinese": "CN",
+    "in": "IN", "ind": "IN", "india": "IN", "indian": "IN",
+    "pk": "PK", "pak": "PK", "pakistan": "PK", "pakistani": "PK",
+    "af": "AF", "afg": "AF", "afghanistan": "AF", "afghan": "AF",
+    "iq": "IQ", "irq": "IQ", "iraq": "IQ", "iraqi": "IQ",
+    "ye": "YE", "yem": "YE", "yemen": "YE", "yemeni": "YE",
+    "ly": "LY", "lby": "LY", "libya": "LY", "libyan": "LY",
+    "sd": "SD", "sdn": "SD", "sudan": "SD", "sudanese": "SD",
+    "so": "SO", "som": "SO", "somalia": "SO", "somali": "SO",
+    "mm": "MM", "mmr": "MM", "myanmar": "MM", "burma": "MM", "burmese": "MM",
+    "ve": "VE", "ven": "VE", "venezuela": "VE", "venezuelan": "VE",
+    "tr": "TR", "tur": "TR", "turkey": "TR", "turkiye": "TR", "türkiye": "TR", "turkish": "TR",
+    "sa": "SA", "sau": "SA", "saudi arabia": "SA", "saudi": "SA",
+    "qa": "QA", "qat": "QA", "qatar": "QA", "qatari": "QA",
+    "eg": "EG", "egy": "EG", "egypt": "EG", "egyptian": "EG",
+    "lb": "LB", "lbn": "LB", "lebanon": "LB", "lebanese": "LB",
+    "ua": "UA", "ukr": "UA", "ukraine": "UA", "ukrainian": "UA",
+    "de": "DE", "deu": "DE", "germany": "DE", "german": "DE",
+    "fr": "FR", "fra": "FR", "france": "FR", "french": "FR",
+    "ch": "CH", "che": "CH", "switzerland": "CH", "swiss": "CH",
+    "sg": "SG", "sgp": "SG", "singapore": "SG", "singaporean": "SG",
+    "cy": "CY", "cyp": "CY", "cyprus": "CY", "cypriot": "CY",
+}
+
+
+def normalize_iso3166_nationality(val: str) -> str:
+    """Normalize a nationality/citizenship string to ISO-3166 alpha-2 where known."""
+    cleaned = re.sub(r"[^\w\s]", " ", str(val or "").strip().lower())
+    cleaned = " ".join(cleaned.split())
+    if not cleaned:
+        return ""
+    if cleaned in ISO3166_ALIASES:
+        return ISO3166_ALIASES[cleaned]
+    return cleaned
+
+
+def _parse_dob_parts(raw: str) -> Tuple[Optional[str], Optional[int], bool]:
+    """Return (normalized_full_ymd_or_None, year_or_None, is_year_only_or_circa)."""
+    s = str(raw or "").strip()
+    if not s:
+        return None, None, False
+    is_circa = bool(re.search(r"\b(circa|ca?\.?|approx\.?)\b", s, re.IGNORECASE))
+    m_ymd = re.search(r"\b(19\d\d|20\d\d)[-/](\d{1,2})[-/](\d{1,2})\b", s)
+    if m_ymd:
+        full = f"{m_ymd.group(1)}-{int(m_ymd.group(2)):02d}-{int(m_ymd.group(3)):02d}"
+        return full, int(m_ymd.group(1)), is_circa
+    m_dmy = re.search(r"\b(\d{1,2})[-/](\d{1,2})[-/](19\d\d|20\d\d)\b", s)
+    if m_dmy:
+        full = f"{m_dmy.group(3)}-{int(m_dmy.group(2)):02d}-{int(m_dmy.group(1)):02d}"
+        return full, int(m_dmy.group(3)), is_circa
+    m_yr = re.search(r"\b(19\d\d|20\d\d)\b", s)
+    if m_yr:
+        return None, int(m_yr.group(1)), True
+    return None, None, False
+
 
 def validate_imo(imo_input: str) -> Tuple[bool, Optional[str]]:
     """
     Validate an IMO ship identification number according to SOLAS regulation XI-1/3.
-    Must consist of 'IMO' followed by 7 digits, where the 7th digit equals
-    the check-digit: (d1*7 + d2*6 + d3*5 + d4*4 + d5*3 + d6*2) % 10.
+    Loads format_regex and check_digit_weights from config/identifier_rules.yaml.
     """
     if not imo_input:
         return False, "Empty IMO input"
-    clean = re.sub(r"[^0-9]", "", str(imo_input))
+    rules = load_identifier_rules()
+    imo_cfg = rules.get("imo_validation", {})
+    fmt_re = imo_cfg.get("format_regex", r"^(?:IMO)?\s*(\d{7})$")
+    weights = imo_cfg.get("check_digit_weights", [7, 6, 5, 4, 3, 2])
+
+    m = re.match(fmt_re, str(imo_input).strip(), re.IGNORECASE)
+    if m:
+        clean = m.group(1)
+    else:
+        clean = re.sub(r"[^0-9]", "", str(imo_input))
     if len(clean) != 7:
         return False, f"IMO must have 7 digits (got {len(clean)})"
 
     digits = [int(c) for c in clean]
-    weights = [7, 6, 5, 4, 3, 2]
     calc_sum = sum(d * w for d, w in zip(digits[:6], weights))
     expected_check = calc_sum % 10
 
@@ -86,9 +179,11 @@ def extract_candidate_identifiers(entity: Dict[str, Any]) -> Set[str]:
         for imo in re.findall(r"(?i)\bIMO\s*[:#-]?\s*(\d{7})\b", remarks):
             ids.add(f"imo {imo}".lower())
             ids.add(imo.lower())
-        for tail in re.findall(r"(?i)\b(?:tail|registration)?\s*[:#-]?\s*([A-Z0-9]{1,3}-[A-Z0-9]{2,6})\b", remarks):
-            ids.add(tail.lower())
-            ids.add(tail.lower().replace("-", ""))
+        for prefix, suffix in TAIL_NUMBER_RE.findall(remarks):
+            if any(ch.isdigit() for ch in suffix) or len(prefix) <= 2:
+                tail = f"{prefix}-{suffix}"
+                ids.add(tail.lower())
+                ids.add(tail.lower().replace("-", ""))
         for msn in re.findall(r"(?i)\b(?:MSN|serial\s*(?:no|number)?)\s*[:#-]?\s*(\d+)\b", remarks):
             ids.add(msn.lower())
 
@@ -151,19 +246,11 @@ def assess_corroboration(
             res["id_status"] = "MATCH"
             res["matched_id"] = matched_val
 
-    # 2. DOB Check
-    target_year = None
-    target_dob_full = None
-    if dob:
-        clean_dob = str(dob).strip()
-        m_full = re.search(r"\b(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})\b", clean_dob)
-        if m_full:
-            target_dob_full = m_full.group(1).replace("/", "-")
-        m_yr = re.search(r"\b(19\d\d|20\d\d)\b", clean_dob)
-        if m_yr:
-            target_year = m_yr.group(1)
-    elif yob:
-        target_year = str(yob).strip()
+    # 2. DOB Check (full-date mismatch or >2-year difference on year-only/circa data)
+    target_dob_full, target_year, target_year_only = _parse_dob_parts(dob or "")
+    if not target_year and yob:
+        _, target_year, target_year_only = _parse_dob_parts(str(yob))
+        target_year_only = True
 
     person = entity.get("person") or {}
     sd = entity.get("sourceData") or {}
@@ -183,42 +270,59 @@ def assess_corroboration(
         if not cand_dates:
             res["dob_status"] = "UNKNOWN"
         else:
-            cand_years = set()
-            exact_dob_hit = False
-            for cd in cand_dates:
-                cd_clean = cd.replace("/", "-")
-                if target_dob_full and target_dob_full in cd_clean:
-                    exact_dob_hit = True
-                for yr in re.findall(r"\b(19\d\d|20\d\d)\b", cd):
-                    cand_years.add(yr)
+            parsed_cands = [_parse_dob_parts(cd) for cd in cand_dates]
+            parsed_cands = [pc for pc in parsed_cands if pc[0] or pc[1]]
+            if not parsed_cands:
+                res["dob_status"] = "UNKNOWN"
+            else:
+                exact_full_hit = any(
+                    target_dob_full and c_full == target_dob_full
+                    for c_full, _, _ in parsed_cands
+                )
+                exact_year_hit = any(
+                    target_year and c_yr == target_year and (target_year_only or c_yr_only)
+                    for _, c_yr, c_yr_only in parsed_cands
+                )
+                within_tolerance = any(
+                    target_year and c_yr is not None and abs(c_yr - target_year) <= 2
+                    and (target_year_only or c_yr_only)
+                    for _, c_yr, c_yr_only in parsed_cands
+                )
+                if exact_full_hit or exact_year_hit:
+                    res["dob_status"] = "MATCH"
+                elif within_tolerance:
+                    res["dob_status"] = "UNKNOWN"
+                else:
+                    res["dob_status"] = "CONFLICT"
+                    res["conflict_count"] += 1
 
-            if exact_dob_hit or (target_year and target_year in cand_years):
-                res["dob_status"] = "MATCH"
-            elif cand_years and target_year and target_year not in cand_years:
-                res["dob_status"] = "CONFLICT"
-                res["conflict_count"] += 1
-
-    # 3. Nationality Check
+    # 3. Nationality Check (ONLY nationality and citizenship fields; ISO-3166 normalised)
     if nationality:
-        user_nat = nationality.strip().lower()
+        user_nat_norm = normalize_iso3166_nationality(nationality)
         cand_nats: List[str] = []
-        if person.get("placeOfBirth"):
-            cand_nats.append(str(person.get("placeOfBirth")).lower())
-        if person.get("nationalities"):
-            for n in person.get("nationalities") or []:
-                cand_nats.append(str(n).lower())
+        for n in person.get("nationalities") or []:
+            cand_nats.append(str(n))
+        for n in entity.get("nationalities") or []:
+            cand_nats.append(str(n))
+        for c in entity.get("citizenships") or []:
+            cand_nats.append(str(c))
         if isinstance(sd, dict):
-            for field in ["Nationality", "CountryOfBirth", "Citizenship"]:
+            for field in ["Nationality", "Citizenship", "nationalities", "citizenships"]:
                 val = sd.get(field)
-                if val:
-                    cand_nats.append(str(val).lower())
-            for c in sd.get("addressCountryDescriptions") or []:
-                cand_nats.append(str(c).lower())
+                if isinstance(val, list):
+                    cand_nats.extend(str(v) for v in val if v)
+                elif val:
+                    cand_nats.append(str(val))
 
-        if not cand_nats:
+        cand_norms = [normalize_iso3166_nationality(cn) for cn in cand_nats if str(cn).strip()]
+        cand_norms = [cn for cn in cand_norms if cn]
+        if not cand_norms:
             res["nat_status"] = "UNKNOWN"
         else:
-            nat_match = any(user_nat in cn or cn in user_nat for cn in cand_nats)
+            nat_match = any(
+                user_nat_norm == cn or (len(user_nat_norm) > 2 and len(cn) > 2 and (user_nat_norm in cn or cn in user_nat_norm))
+                for cn in cand_norms
+            )
             if nat_match:
                 res["nat_status"] = "MATCH"
             else:
@@ -246,23 +350,33 @@ def apply_identifier_and_conflict_rules(
     - 2 conflicts: 🔴 -> 🟠 conflict_downgrade_2; 🟠 -> ℹ️ conflict_downgrade_2
     - Never returns NO_MATCH if a candidate was matched.
     """
+    rules = load_identifier_rules().get("rules", {})
+    exact_reason = rules.get("exact_id_match", {}).get("reason", "id_match")
+    upg_cfg = rules.get("corroboration_upgrade", {})
+    upg_trigger = upg_cfg.get("trigger_tier", TIER_POSSIBLE_MATCH)
+    upg_target = upg_cfg.get("target_tier", TIER_POTENTIAL_MATCH)
+    upg_reason = upg_cfg.get("reason", "name_dob_nat_match")
+    conf_cfg = rules.get("conflict_downgrades", {})
+    c1_reason = conf_cfg.get("single_conflict", {}).get("reason", "conflict_downgrade_1")
+    c2_reason = conf_cfg.get("double_conflict", {}).get("reason", "conflict_downgrade_2")
+
     # 1. Exact ID Match (Highest precedence)
     if corroboration.get("id_status") == "MATCH":
-        return TIER_POTENTIAL_MATCH, "id_match"
+        return TIER_POTENTIAL_MATCH, exact_reason
 
     # 2. Corroboration Upgrade (🟠 -> 🔴)
-    if current_tier == TIER_POSSIBLE_MATCH and corroboration.get("corroboration_upgrade"):
-        return TIER_POTENTIAL_MATCH, "name_dob_nat_match"
+    if current_tier == upg_trigger and corroboration.get("corroboration_upgrade"):
+        return upg_target, upg_reason
 
     # 3. Controlled Conflict Downgrades
     conflicts = corroboration.get("conflict_count", 0)
     if conflicts == 1:
         if current_tier == TIER_POTENTIAL_MATCH:
-            return TIER_POSSIBLE_MATCH, "conflict_downgrade_1"
+            return TIER_POSSIBLE_MATCH, c1_reason
     elif conflicts >= 2:
         if current_tier == TIER_POTENTIAL_MATCH:
-            return TIER_POSSIBLE_MATCH, "conflict_downgrade_2"
+            return TIER_POSSIBLE_MATCH, c2_reason
         elif current_tier == TIER_POSSIBLE_MATCH:
-            return TIER_BELOW_THRESHOLD, "conflict_downgrade_2"
+            return TIER_BELOW_THRESHOLD, c2_reason
 
     return current_tier, current_reason

@@ -55,14 +55,14 @@ The application operates as a computational compliance screening aid. It flags p
     - Proprietary ownership 50% or more (Council Regulation (EU) 267/2012 / EU Guidance).
     - Aggregation configurable (default ON), with calculation assumption explicitly stated in reports.
     - Control criteria: Right to appoint/remove majority of board; power to exercise decisive influence.
-  - **UK OFSI Ownership & Control:**
-    - Condition 1: Holds >50% shares or voting rights (strictly >50%).
+  - **UK Sanctions List (FCDO) Ownership & Control:**
+    - Condition 1: Holds >50% shares or voting rights (strictly >50%, evaluated across multiple levels).
     - Condition 2: Right to appoint or remove majority of board members.
     - Condition 3: Significant control or conduct of affairs per wishes.
     - Individual statutory rule evaluated alongside aggregated (conservative) result.
   - **India PMLA & Companies Act SBO (10% Marker):**
     - Identifies all holders exceeding 10% beneficial ownership threshold (`Above the Indian beneficial-owner threshold`).
-- **Adani Airports Sanctions Compliance SOP 20% Diligence Trigger:**
+- **Company SOP 20% Diligence Trigger:**
   - Every holder whose direct or effective holding is >=20% is flagged for enhanced due diligence (`ubo.diligence_trigger_pct = 20`).
   - Any holder at >=20% with incomplete KYC (missing DOB or identification) is flagged `KYC incomplete`.
 - **Structural Integrity & Traceability:**
@@ -76,17 +76,16 @@ The application operates as a computational compliance screening aid. It flags p
   - Standardized 7-sheet Excel workbook (`ownership_template.xlsx`) with openpyxl data validation dropdowns (`Instructions`, `Counterparty`, `Parties`, `Holdings`, `Control`, `Key_Persons`, `Documents`).
   - Word (`.docx`) table parser.
   - User mapping discovery (`%LOCALAPPDATA%\...\import_mappings\\`) with SHA-256 fingerprinting.
-  - Four-eyes lifecycle: Status progression (Draft → Submitted → Reviewed → Closed / Escalated) enforcing user separation (reviewer must differ from preparer).
-  - Review due date tracking (12 months standard, 6 months if risk flags present).
+  - Automatic append-only audit line: `Prepared by <Windows user> at <timestamp>` recorded in SQLite `ownership_checks`.
   - Evidence Pack generation: Bundles complete JSON audit trace, XLSX ownership hierarchy with Results/Regime_Verdicts sheets, and PDF compliance dossier.
 
 ### 2.3 Country Check
 - **Territorial Sanctions Analysis:**
   - **Cuba (CU), Iran (IR), North Korea (KP):** Comprehensive multilateral embargoes.
-  - **Syria (SY):** US comprehensive trade embargo revoked effective 1 July 2025 (E.O. 14312); targeted authority continues under Providing Assistance and Aid to Regional Security in Syria (PAARSS) and 31 CFR Part 542. UK, EU, and UN sanctions remain active.
+  - **Syria (SY):** US comprehensive trade embargo revoked effective 1 July 2025 (E.O. 14312); targeted authority continues under Promoting Accountability for Assad and Regional Stabilization Sanctions (PAARSS). EU (Reg. 2025/407, 2025/1098) and UK (2025–2026 amendments) lifted broad sectoral sanctions while retaining arms, internal-repression, and targeted asset freezes.
   - **Russia (RU):** US sanctions are selective (extensive), not a countrywide blanket embargo; comprehensive territorial embargoes apply to Crimea, Donetsk, Luhansk, Kherson, Zaporizhzhia regions of Ukraine. Extensive sectoral, financial, and price-cap sanctions.
-  - **Selective Regimes:** Belarus (BY), Myanmar (MM), Venezuela (VE), Zimbabwe (ZW), Sudan (SD).
-- **Official Documentation:** Every regime entry includes official publisher `source_url` and `verification_date: "2026-10-27"` across US, UK, EU, and UN authorities.
+  - **Selective Regimes:** Belarus (BY), Myanmar (MM — no UN Security Council sanctions regime), Venezuela (VE), Zimbabwe (ZW), Sudan (SD).
+- **Official Documentation:** Every regime entry includes official publisher `source_url`, `verification_date`, and `reviewed_by` across US, UK, EU, and UN authorities.
 - **Integrated Risk Factors:** FATF Call for Action (Black) and Monitored (Grey) lists, EU Air Safety banned states, and EAR Country Groups.
 - **Audit Logging:** Dedicated `mode = 'country'` records in local SQLite trail.
 
@@ -142,8 +141,8 @@ The application operates as a computational compliance screening aid. It flags p
 - **Optional OpenSanctions API:** Disabled by default; activated only by explicit user opt-in with local API key storage.
 
 
-### 2.5 Full Record Exposure & Appendix F (v1.2.0)
-- All entity screening matches above threshold (>= 0.70) expose complete source attributes organized into 13 canonical sections:
+### 2.7 Full Record Exposure & Appendix F
+- All displayed regulatory hits (🔴 `POTENTIAL_MATCH`, 🟠 `POSSIBLE_MATCH_REVIEW`, and ℹ️ `BELOW_THRESHOLD`) expose complete source attributes organized into structured sections:
   1. Header / Identity
   2. Aliases & Alternative Names
   3. Identifiers
@@ -159,7 +158,7 @@ The application operates as a computational compliance screening aid. It flags p
   13. Verification & Audit
 - Both PDF (Appendix F) and Excel ("Full records" worksheet) reports include complete record details with zero field truncation or omissions.
 
-### 2.6 Server & Headless Deployment Readiness (v1.2.0)
+### 2.8 Server & Headless Deployment Readiness
 - Support for containerized server deployments via `DEPLOYMENT_MODE=server` environment flag:
   - Bypasses `%LOCALAPPDATA%` and Windows Credential Manager dependencies.
   - Configurable data root via `BASE_DATA_DIR` and network binding via `PORT`.

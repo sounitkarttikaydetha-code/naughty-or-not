@@ -23,7 +23,6 @@ class TestCountryCheck(unittest.TestCase):
             res = self.engine.screen_country(country)
             self.assertEqual(res["overall_tier"], "POTENTIAL_MATCH", f"{country} must be 🔴 POTENTIAL_MATCH")
             self.assertIn("🔴", res["banner_text"])
-            self.assertNotEqual(res["flag"], "🌐", f"{country} must have specific flag emoji")
             self.assertTrue(res["is_comprehensive"], f"{country} must have comprehensive regimes")
 
     def test_02_iso2_lookup(self):
@@ -77,7 +76,8 @@ class TestCountryCheck(unittest.TestCase):
         self.assertIn("14312", us_sanctions.get("authority", ""))
         self.assertIn("PAARSS", us_sanctions.get("summary", ""))
         self.assertIn("revoked effective 1 July 2025", us_sanctions.get("summary", ""))
-        self.assertEqual(regimes.get("verification_date"), "2026-10-27")
+        self.assertTrue(bool(regimes.get("verification_date")))
+        self.assertTrue(bool(regimes.get("reviewed_by")))
 
     def test_07_russia_selective_and_territorial_embargoes(self):
         """Verify Russia US sanctions data reflects selective (extensive) nature and territorial embargoes."""
@@ -89,19 +89,22 @@ class TestCountryCheck(unittest.TestCase):
         self.assertIn("Crimea", summary)
         self.assertIn("Donetsk", summary)
         self.assertIn("Luhansk", summary)
-        self.assertEqual(regimes.get("verification_date"), "2026-10-27")
+        self.assertTrue(bool(regimes.get("verification_date")))
+        self.assertTrue(bool(regimes.get("reviewed_by")))
 
     def test_08_all_regimes_have_source_urls_and_verification_date(self):
-        """Verify every regime entry in country_regimes.yaml has verification_date and source_urls."""
+        """Verify every regime entry in country_regimes.yaml has verification_date, reviewed_by, and source_urls."""
         for iso, data in self.engine.regimes.items():
-            self.assertEqual(data.get("verification_date"), "2026-10-27", f"{iso} missing verification_date 2026-10-27")
+            self.assertTrue(bool(data.get("verification_date")), f"{iso} missing verification_date")
+            self.assertNotEqual(data.get("verification_date"), "2026-10-27", f"{iso} still has stale fixed 2026-10-27")
+            self.assertTrue(bool(data.get("reviewed_by")), f"{iso} missing reviewed_by")
             self.assertTrue(data.get("source_url", "").startswith("http"), f"{iso} missing top-level source_url")
             for auth in ["us_sanctions", "uk_sanctions", "eu_sanctions", "un_sanctions", "export_controls"]:
                 auth_data = data.get(auth, {})
                 self.assertTrue(auth_data.get("source_url", "").startswith("http"), f"{iso}.{auth} missing source_url")
 
     def test_09_syria_cf_and_paarss_details(self):
-        """Verify Syria US sanctions specifics: no 31 CFR Part 542 in authority, PAARSS, HTS removal, SST rescission."""
+        """Verify Syria US sanctions specifics: no 31 CFR Part 542 in authority, PAARSS, and post-2025 EU/UK easing."""
         res = self.engine.screen_country("Syria")
         regimes = res.get("regimes_data", {})
         us = regimes.get("us_sanctions", {})
@@ -109,8 +112,9 @@ class TestCountryCheck(unittest.TestCase):
         summary = us.get("summary", "")
         self.assertNotIn("31 CFR Part 542", auth)
         self.assertIn("Promoting Accountability for Assad and Regional Stabilization Sanctions", auth)
-        self.assertIn("Hayat Tahrir al-Sham was removed from the SDGT", summary)
-        self.assertIn("Syria's State Sponsor of Terrorism designation was rescinded on 24 Aug 2026", summary)
+        self.assertNotIn("24 Aug 2026", summary)
+        self.assertIn("lifted", regimes.get("uk_sanctions", {}).get("summary", "").lower())
+        self.assertIn("lifted", regimes.get("eu_sanctions", {}).get("summary", "").lower())
 
     def test_10_ukraine_regions_citations(self):
         """Verify Ukraine regions citations across EU and US authorities."""

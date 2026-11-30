@@ -291,8 +291,11 @@ class TestSourceRefresh(unittest.TestCase):
         rows = cur.execute("SELECT source, file_path, file_hash FROM source_meta WHERE status = 'OK';").fetchall()
         con.close()
         self.assertTrue(len(rows) > 0, "source_meta must contain indexed sources")
+        from modules.common.source_manager import get_source_file_path
         for src, fpath_str, built_hash in rows:
-            fp = Path(fpath_str)
+            fp = get_source_file_path(src) if "data/raw" in fpath_str else Path(fpath_str)
+            if not fp.is_file():
+                fp = Path(fpath_str)
             if fp.is_file() and built_hash:
                 real_hash = hashlib.sha256(fp.read_bytes()).hexdigest()
                 self.assertEqual(

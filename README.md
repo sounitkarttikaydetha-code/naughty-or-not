@@ -1,113 +1,50 @@
-# Naughty or not (Sanction checK)
+# Clearance Check
 
-**Naughty or not** is a standalone automated sanctions, export controls, and regulatory compliance screening tool designed for Legal and Compliance teams. It replaces manual cross-checks across multiple regulatory websites with a unified, high-performance screening interface ("Sanction checK").
+Clearance Check is a Windows desktop application for compliance teams to screen counterparties, airlines, aircraft, vessels, and countries against official sanctions, export-control, and aviation safety lists on a local workstation.
 
-Runs 100% locally and offline on Windows with an embedded in-process screening engine. **Zero background services, no Docker containers, and no administrative privileges required.**
+![Clearance Check](docs/screenshots/clearance_check.png)
 
----
+## What It Checks
 
-## Quick Start for Windows Users (No Installation Required)
-
-Download pre-built standalone packages directly from **[GitHub Releases](https://github.com/sounitkarttikaydetha-code/naughty-or-not/releases)**:
-
-### Option A: Portable Version (Recommended for USB & Quick Use)
-**File:** `NaughtyOrNot_v1.0.4_Portable.zip`
-
-1. **Download:** Download `NaughtyOrNot_v1.0.4_Portable.zip` from the latest release.
-2. **Extract:** Right-click the downloaded `.zip` file, select **Extract All...**, and choose any destination folder (e.g., your Desktop, Documents, or a USB flash drive).
-3. **Launch:** Open the extracted `NaughtyOrNot` folder and double-click:
-   ```text
-   Naughty or not.exe
-   ```
-4. **Done:** The application opens in a dedicated, high-DPI desktop window. All audit logs and reports remain isolated within your local environment.
-
-> **Tip (Zero-Trace / True Portable Mode):** To keep all screening logs and reports strictly inside the extracted folder (e.g., on a thumb drive without writing to your PC profile), create an empty text file named `.portable` inside the application folder.
-
-### Option B: Windows Installer Setup
-**File:** `NaughtyOrNot_Setup_v1.0.4.exe`
-
-1. Download and run `NaughtyOrNot_Setup_v1.0.4.exe`.
-2. Follow the setup wizard (installs to your user profile directory without requiring administrator rights).
-3. Launch anytime via your Start Menu or Desktop shortcut.
-
-See [DEPLOY.md](DEPLOY.md) for full deployment instructions and cryptographic SHA-256 verification.
-
----
-
-## What It Screens
-
-- **Official Sanctions Lists:**
-  - **US OFAC:** Specially Designated Nationals (SDN) and Consolidated Non-SDN lists.
-  - **US CSL:** Consolidated Screening List (BIS Entity List, Unverified List, MEU List).
-  - **UK OFSI / CSL:** Consolidated Sanctions List.
-  - **EU CSL:** European Union Financial Sanctions Database.
-  - **UN Security Council:** Consolidated Sanctions List.
-- **Aviation Safety & Export Restrictions:**
-  - **US BIS Aeroflot & Russian/Belarusian Aircraft:** Grounded tail numbers and serial numbers (MSN).
-  - **EU Air Safety List:** Annex A (full operating ban) and Annex B (operational restrictions).
-  - **FAA IASA:** International Aviation Safety Assessment Category 2 non-compliant jurisdictions.
-- **National Security & Domestic Designations:**
-  - **India MHA UAPA:** First Schedule (Terrorist Organisations), Fourth Schedule (Individuals), and Unlawful Associations.
-- **Jurisdictional Anti-Money Laundering (AML) Risk:**
-  - **FATF Jurisdictions:** High-Risk Jurisdictions subject to a Call for Action (Black List) and Jurisdictions under Increased Monitoring (Grey List).
-- **Optional Enhanced Screening:**
-  - **OpenSanctions Hosted API:** Optional commercial API integration with a strict, verifiable credit-usage limit.
-
----
-
-## Key Features
-
-- **Embedded Python Screening Engine:** Drop-in, in-process scoring engine with sub-second retrieval (<0.8s) powered by tokenized candidate filtering, Double Metaphone phonetic expansion, and Jaro-Winkler fuzzy matching.
-- **Offline & Private:** All screening calculations happen on your CPU. Counterparty names, queries, and results never leave your computer.
-- **Dual Export Formats:** Generate formal audit-ready PDF reports and structured Excel (.xlsx) workbooks with a single click.
-- **Integrated Audit Trail:** Tamper-evident SQLite database logging timestamps, search types, overall status tiers, candidate counts, and user metadata.
-- **Dedicated Manual Check Workflow:** 14 structured regulatory cards with direct links to official publisher databases.
-- **Per-Monitor High-DPI Display:** High-contrast WCAG 2.1 AA accessible status chips and adaptive multi-resolution window scaling.
-
----
-
-## Running from Source (Developers)
-
-If you wish to run or develop from the Python source code:
-
-1. **Prerequisites:**
-   - Python 3.12 (64-bit) installed and on your PATH.
-   - Microsoft Edge WebView2 Runtime (pre-installed on Windows 10/11).
-
-2. **Clone & Virtual Environment:**
-   ```powershell
-   git clone https://github.com/sounitkarttikaydetha-code/naughty-or-not.git
-   cd "naughty-or-not"
-
-   python -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
-   ```
-
-3. **Initialize Offline Data & Full-Text Index:**
-   ```powershell
-   python scripts/init_data.py
-   ```
-
-4. **Run Application:**
-   ```powershell
-   python desktop_launcher.py
-   ```
-
-5. **Run Test Suite:**
-   ```powershell
-   pytest -q
-   ```
-
----
+- **US Treasury (OFAC):** Specially Designated Nationals and Blocked Persons (SDN) list
+- **US International Trade Administration (ITA):** Consolidated Screening List (CSL)
+- **UK Foreign, Commonwealth & Development Office (FCDO):** UK Sanctions List
+- **European Commission (DG FISMA):** EU Consolidated Financial Sanctions List
+- **United Nations Security Council (UNSC):** Consolidated Sanctions List
+- **Ministry of Home Affairs, Government of India (MHA):** UAPA First Schedule, Fourth Schedule, and Unlawful Associations
+- **US Bureau of Industry and Security (BIS):** Aircraft List and Temporary Denial Orders
+- **European Commission (DG MOVE):** EU Air Safety List
+- **US Federal Aviation Administration (FAA):** International Aviation Safety Assessment (IASA) Country Categories
+- **Financial Action Task Force (FATF):** High-Risk and Monitored Jurisdictions (via HM Treasury Advisory Notice)
 
 ## Compliance & Governance
 
-- **Scope:** Name matching, aviation safety registers, and open-source intelligence aggregation only.
-- **Legal Advisory:** Not a legal determination. Provides multilateral statutory beneficial ownership and 50% rule calculations alongside screening results for compliance officer review.
-- **Data Protection:** Counterparty names and search logs remain strictly on the local workstation and are never transmitted externally.
-- **Licensing:** OpenSanctions data is licensed under CC BY-NC 4.0 (commercial use requires an independent license). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LICENSE](LICENSE) for full details.
+- **Not a legal determination:** Screening hits require human compliance review and verification on the official publisher website.
+- **No automatic discovery of undeclared owners:** Ownership & Control checks evaluate the ownership structure you enter or import; they do not search external corporate registries for undisclosed shareholders.
 
+## Install
+
+1. Download the Windows installer (`ClearanceCheck_Setup_v1.2.2.exe`) and `SHA256.txt` from the [Releases](https://github.com/sounitkarttikaydetha-code/naughty-or-not/releases) page.
+2. Verify the installer checksum before running:
+   ```powershell
+   Get-FileHash .\ClearanceCheck_Setup_v1.2.2.exe -Algorithm SHA256
+   ```
+3. Run the per-user installer (no administrator rights required). On company-managed laptops, obtain IT approval before installing.
+
+> **For testing:** A portable ZIP archive is also published on Releases for isolated evaluation. The standard per-user installer is recommended for regular use. Developers running from source can initialize data with `python scripts/init_data.py`.
+
+## System Requirements & Updates
+
+- **Operating System:** Windows 10 or Windows 11 (64-bit)
+- **List Updates:** The application checks for list updates daily and supports manual refresh via **Update lists** in the sidebar.
+- **Data Storage:** Screening logs, reports, and downloaded lists are stored per user under `%LOCALAPPDATA%\ClearanceCheck`.
+
+## Documentation & Notices
+
+- [Privacy Notice](docs/PRIVACY_NOTICE.md)
+- [Licence](LICENSE.md)
+- [Third-Party Notices](THIRD_PARTY_NOTICES.md)
+- **Support:** Contact your internal IT or Compliance Engineering team.
 
 <!-- Easter Egg: Keep scrolling -->
 <br>

@@ -54,7 +54,7 @@ def test_readme_is_clean_and_customer_ready():
     # Required sections
     assert "## Compliance & Governance" in readme
     assert "Naughty or not" in readme
-    assert "Quick Start" in readme
+    assert "## Install" in readme
 
 
 def test_clean_process_tree_termination():

@@ -21,9 +21,11 @@ def run_hygiene_check(target_dir: Path) -> bool:
 
     violations = []
 
+    files_checked = 0
     for path in target_dir.rglob("*"):
         if not path.is_file():
             continue
+        files_checked += 1
 
         rel = path.relative_to(target_dir)
         lower_name = path.name.lower()
@@ -60,12 +62,12 @@ def run_hygiene_check(target_dir: Path) -> bool:
                 pass
 
     if violations:
-        print("[FAIL] RELEASE HYGIENE CHECK FAILED:")
+        print(f"RELEASE HYGIENE CHECK FAILED: {len(violations)} violation(s) across {files_checked} files:")
         for v in violations:
             print(f"   - {v}")
         return False
 
-    print("[PASS] RELEASE HYGIENE CHECK PASSED: Artifacts are 100% clean of secrets, logs, databases, and GPL fonts.")
+    print(f"RELEASE HYGIENE CHECK: {files_checked} files checked, 0 violations found.")
     return True
 
 

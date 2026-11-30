@@ -163,30 +163,9 @@ class OwnershipNode:
             self.is_blocked = True
             if not self.blocked_source:
                 self.blocked_source = "user_override"
-        elif self.user_override in ["CLEAR", "False positive"]:
+        elif self.user_override == "False positive":
             self.is_blocked = False
             self.blocked_source = ""
-
-
-@dataclass
-class FourEyesReview:
-    """Compliance four-eyes review with user separation and audit lifecycle."""
-    preparer: str = ""
-    reviewer: str = ""
-    status: str = "Draft"  # "Draft", "Submitted", "Reviewed", "Closed", "Escalated"
-    timestamp: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
-    review_due_date: str = ""
-    version: int = 1
-    notes: str = ""
-    is_read_only: bool = False
-
-    def validate_user_separation(self) -> Tuple[bool, str]:
-        """Ensure reviewer is a different individual than the preparer."""
-        if not self.reviewer:
-            return True, "Reviewer pending"
-        if self.preparer.strip().lower() == self.reviewer.strip().lower():
-            return False, "Four-Eyes Violation: Reviewer must be a different user than Preparer"
-        return True, "User separation verified"
 
 
 @dataclass
@@ -203,7 +182,7 @@ class UBOResult:
     effective_holdings: Dict[str, float] = field(default_factory=dict)
     natural_person_ubos: List[Dict[str, Any]] = field(default_factory=list)
 
-    # Adani SOP 20% Diligence Triggers & Indian 10% BO Markers
+    # Company SOP 20% Diligence Triggers & Indian 10% BO Markers
     diligence_triggers: List[Dict[str, Any]] = field(default_factory=list)
     india_bo_markers: List[Dict[str, Any]] = field(default_factory=list)
 
@@ -224,6 +203,7 @@ class UBOResult:
     eu_blocked: bool = False
     eu_ownership_blocked: bool = False
     eu_control_blocked: bool = False
+    eu_control_indicator: bool = False
     eu_reasons: List[str] = field(default_factory=list)
     eu_verdict: Dict[str, Any] = field(default_factory=dict)
 
@@ -257,6 +237,7 @@ class UBOResult:
     mapping_hash: str = ""
     mapping_metadata: Dict[str, str] = field(default_factory=dict)
 
-    # Four-Eyes review disposition
-    disposition: FourEyesReview = field(default_factory=FourEyesReview)
+    # Automatic append-only audit metadata
+    prepared_by: str = ""
+    prepared_at: str = ""
     execution_time_ms: float = 0.0
