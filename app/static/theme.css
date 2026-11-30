@@ -103,6 +103,32 @@ div[data-testid="stForm"], div[data-testid="stExpander"] {
   border-radius: var(--cc-radius) !important;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
 }
+div[data-testid="stExpander"] summary,
+div[data-testid="stExpander"] summary *,
+div[data-testid="stExpander"] details > summary {
+  color: #0F172A !important;
+  background-color: #FFFFFF !important;
+}
+
+/* Enforce high-contrast dark text on light surfaces across all widgets */
+section[data-testid="stSidebar"] label,
+section[data-testid="stSidebar"] p,
+section[data-testid="stSidebar"] span,
+div[data-testid="stCheckbox"] label,
+div[data-testid="stCheckbox"] label p,
+div[data-testid="stRadio"] label,
+div[data-testid="stSelectbox"] label,
+div[data-testid="stTextInput"] label {
+  color: #0F172A !important;
+}
+
+div[data-testid="stAlert"] {
+  color: #0F172A !important;
+}
+div[data-testid="stAlert"] p,
+div[data-testid="stAlert"] strong {
+  color: #0F172A !important;
+}
 
 /* Tab Navigation */
 div[data-baseweb="tab-list"] {
@@ -115,7 +141,7 @@ div[data-baseweb="tab-list"] {
 div[data-baseweb="tab"] {
   font-size: 0.95rem !important;
   font-weight: 600 !important;
-  color: #64748B !important;
+  color: #475569 !important;
   border-bottom: 3px solid transparent !important;
   padding: 10px 16px !important;
   transition: color 120ms ease, border-color 120ms ease;
@@ -385,28 +411,4 @@ input, textarea {
   margin-bottom: 8px;
 }
 
-/* Optional Dark Mode strictly based on user's Windows setting */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --cc-bg-app: #0F172A;
-    --cc-bg-surface: #1E293B;
-    --cc-bg-card: #1E293B;
-    --cc-text-primary: #F8FAFC;
-    --cc-text-secondary: #CBD5E1;
-    --cc-text-muted: #94A3B8;
-    --cc-border-subtle: #334155;
-    --cc-border-default: #475569;
-  }
-  .stApp, html, body {
-    background-color: #0F172A !important;
-    color: #F8FAFC !important;
-  }
-  section[data-testid="stSidebar"] {
-    background-color: #1E293B !important;
-    border-right-color: #334155 !important;
-  }
-  div[data-testid="stForm"], div[data-testid="stExpander"] {
-    background-color: #1E293B !important;
-    border-color: #334155 !important;
-  }
-}
+/* Light theme of v1.1.3 is always enforced regardless of Windows dark setting */

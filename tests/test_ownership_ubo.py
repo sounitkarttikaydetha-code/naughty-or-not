@@ -19,7 +19,7 @@ import unittest
 from unittest.mock import patch
 
 from modules.common.paths import get_logs_dir
-from modules.ownership.models import FourEyesReview, OwnershipNode, UBOResult
+from modules.ownership.models import OwnershipNode, UBOResult
 from modules.ownership.engine import UBOEngine
 from modules.ownership.importer import parse_ownership_table
 
@@ -138,23 +138,17 @@ class TestOwnershipUBO(unittest.TestCase):
         self.assertTrue(res.uk_condition_2_board)
         self.assertTrue(any("appoint" in r.lower() for r in res.uk_reasons))
 
-    def test_06_four_eyes_workflow_and_sqlite_audit_logging(self):
+    def test_06_automatic_audit_logging_without_four_eyes(self):
         """
-        Four-eyes review disposition and audit logging to SQLite screening.db
-        with mode='ownership'.
+        Automatic append-only audit logging to SQLite screening.db
+        with mode='ownership' (Prepared by Windows user at time; no four-eyes).
         """
-        disposition = FourEyesReview(
-            preparer="Analyst A. Sharma",
-            reviewer="Senior Compliance Officer J. Miller",
-            status="ESCALATED",
-            notes="Escalated due to complex 3-tier ownership in BVI and Cyprus.",
-        )
         nodes = [
-            OwnershipNode(name="Safe Holding Co", ownership_pct=100.0, user_override="CLEAR", entity_type="company")
+            OwnershipNode(name="Safe Holding Co", ownership_pct=100.0, user_override="False positive", entity_type="company")
         ]
-        res = self.engine.evaluate_ownership("Maritime Logistics Ltd", nodes, auto_screen=False, disposition=disposition)
-        self.assertEqual(res.disposition.status, "ESCALATED")
-        self.assertEqual(res.disposition.preparer, "Analyst A. Sharma")
+        res = self.engine.evaluate_ownership("Maritime Logistics Ltd", nodes, auto_screen=False)
+        self.assertTrue(bool(res.prepared_by))
+        self.assertTrue(bool(res.prepared_at))
 
         # Verify audit log in SQLite
         db_path = get_logs_dir() / "screening.db"
@@ -167,7 +161,7 @@ class TestOwnershipUBO(unittest.TestCase):
             self.assertIsNotNone(row)
             self.assertEqual(row[0], "ownership")
             self.assertEqual(row[1], "Maritime Logistics Ltd")
-            self.assertEqual(row[2], "CLEAR")
+            self.assertEqual(row[2], "NO_CRITERIA_MET")
 
     def test_07_zero_network_socket_egress(self):
         """

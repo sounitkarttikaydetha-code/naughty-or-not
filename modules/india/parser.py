@@ -16,6 +16,21 @@ from pypdf import PdfReader
 
 logger = logging.getLogger(__name__)
 
+def _resolve_india_file(filename: str) -> Path:
+    """Resolve an India MHA file dynamically: active downloaded lists dir first, then seed."""
+    try:
+        from modules.common.paths import get_lists_dir, get_seed_data_dir
+        active = get_lists_dir() / "india" / filename
+        if active.is_file() and active.stat().st_size > 0:
+            return active
+        seed = get_seed_data_dir() / "india" / filename
+        if seed.is_file():
+            return seed
+    except Exception:
+        pass
+    return Path(__file__).resolve().parent.parent.parent / "data" / "india" / filename
+
+
 def _resolve_india_data_dir() -> Path:
     try:
         from modules.common.paths import get_lists_dir, get_seed_data_dir
@@ -82,7 +97,7 @@ def parse_first_schedule(pdf_path: Optional[Path] = None) -> Dict[str, Any]:
         "entities": [ ... ]
       }
     """
-    path = pdf_path or SOURCES["first_schedule"]["local_file"]
+    path = pdf_path or _resolve_india_file("first_schedule.pdf")
     last_good_date = SOURCES["first_schedule"]["publication_date"]
 
     if not path.is_file():
@@ -276,8 +291,8 @@ def parse_fourth_schedule(html_path: Optional[Path] = None, allow_fallback: bool
         "entities": [ ... ]
       }
     """
-    path = html_path or SOURCES["fourth_schedule"]["local_file"]
-    fallback = SOURCES["fourth_schedule"]["fallback_json"]
+    path = html_path or _resolve_india_file("fourth_schedule_all_pages.html")
+    fallback = _resolve_india_file("individuals_all.json")
     last_good_date = SOURCES["fourth_schedule"]["publication_date"]
 
     raw_records: List[str] = []
@@ -410,8 +425,8 @@ def parse_unlawful_associations(html_path: Optional[Path] = None, allow_fallback
         "entities": [ ... ]
       }
     """
-    path = html_path or SOURCES["unlawful_associations"]["local_file"]
-    fallback = SOURCES["unlawful_associations"]["fallback_json"]
+    path = html_path or _resolve_india_file("unlawful_associations_all_pages.html")
+    fallback = _resolve_india_file("unlawful_associations_all.json")
     last_good_date = SOURCES["unlawful_associations"]["publication_date"]
 
     raw_records: List[str] = []
