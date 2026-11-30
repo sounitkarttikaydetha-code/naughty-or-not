@@ -3,6 +3,7 @@ Indexes official raw lists into SQLite FTS5 for full-text raw searches.
 """
 
 import csv
+csv.field_size_limit(max(csv.field_size_limit(), 50 * 1024 * 1024))
 import hashlib
 import json
 import logging
@@ -69,14 +70,42 @@ def get_connection(db_path: Path = INDEX_DB_PATH) -> sqlite3.Connection:
     return con
 
 
-def init_db(con: sqlite3.Connection) -> None:
-    """Initialize the FTS5 virtual table and metadata tables."""
+def _resolve_aviation_file(filename: str) -> Path:
+    try:
+        from modules.common.paths import get_lists_dir, get_seed_data_dir
+        active = get_lists_dir() / "aviation" / filename
+        if active.is_file():
+            return active
+        seed = get_seed_data_dir() / "aviation" / filename
+        if seed.is_file():
+            return seed
+    except Exception:
+        pass
+    return PROJECT_ROOT / "data" / "aviation" / filename
+
+
+def _get_source_list_date(source_id: str, path: Optional[Path] = None) -> str:
+    """Resolve list date from file content or sources_state.json; never a hardcoded date."""
+    try:
+        from modules.common.source_manager import extract_publication_date, load_sources_state
+        if path and path.is_file():
+            d, _ = extract_publication_date(source_id, path)
+            if d and d != "Not stated by publisher":
+                return d
+        st = load_sources_state().get(source_id, {})
+        pub = st.get("publication_date")
+        if pub and pub not in ("Not stated by publisher", "2026-10-18", "UNKNOWN", ""):
+            return pub
+    except Exception:
+        pass
+    return "Not stated by publisher"
+
+
+def ensure_db(con: sqlite3.Connection) -> None:
+    """Create raw_index and source_meta tables if they do not exist."""
     cur = con.cursor()
-    cur.execute("DROP TABLE IF EXISTS raw_index;")
-    cur.execute("DROP TABLE IF EXISTS source_meta;")
-    
     cur.execute("""
-    CREATE TABLE source_meta (
+    CREATE TABLE IF NOT EXISTS source_meta (
         source TEXT PRIMARY KEY,
         status TEXT,
         record_count INTEGER,
@@ -86,11 +115,9 @@ def init_db(con: sqlite3.Connection) -> None:
         last_indexed TEXT
     );
     """)
-
-    # FTS5 virtual table with trigram tokenizer (with fallback to unicode61)
     try:
         cur.execute("""
-        CREATE VIRTUAL TABLE raw_index USING fts5(
+        CREATE VIRTUAL TABLE IF NOT EXISTS raw_index USING fts5(
             source UNINDEXED,
             record_id,
             primary_name,
@@ -103,7 +130,7 @@ def init_db(con: sqlite3.Connection) -> None:
         """)
     except sqlite3.OperationalError:
         cur.execute("""
-        CREATE VIRTUAL TABLE raw_index USING fts5(
+        CREATE VIRTUAL TABLE IF NOT EXISTS raw_index USING fts5(
             source UNINDEXED,
             record_id,
             primary_name,
@@ -117,13 +144,22 @@ def init_db(con: sqlite3.Connection) -> None:
     con.commit()
 
 
+def init_db(con: sqlite3.Connection) -> None:
+    """Initialize the FTS5 virtual table and metadata tables (clean recreate)."""
+    cur = con.cursor()
+    cur.execute("DROP TABLE IF EXISTS raw_index;")
+    cur.execute("DROP TABLE IF EXISTS source_meta;")
+    con.commit()
+    ensure_db(con)
+
+
 
 def parse_ofac_sdn(path: Path) -> List[Tuple[str, str, str, str, str, str, str]]:
     """Parse US OFAC SDN CSV."""
     records = []
     if not path.is_file():
         return records
-    list_date = "2026-10-21"
+    list_date = _get_source_list_date("us_ofac", path)
     with open(path, "r", encoding="utf-8", errors="ignore") as f:
         reader = csv.reader(f)
         for row in reader:
@@ -153,7 +189,7 @@ def parse_ofac_cons(path: Path) -> List[Tuple[str, str, str, str, str, str, str]
     records = []
     if not path.is_file():
         return records
-    list_date = "2026-10-19"
+    list_date = _get_source_list_date("us_ofac", path)
     try:
         from datetime import datetime
         tree = ET.parse(path)
@@ -191,7 +227,7 @@ def parse_us_csl(path: Path) -> List[Tuple[str, str, str, str, str, str, str]]:
     records = []
     if not path.is_file():
         return records
-    list_date = "2026-10-27"
+    list_date = _get_source_list_date("us_csl", path)
     with open(path, "r", encoding="utf-8", errors="ignore") as f:
         reader = csv.reader(f)
         try:
@@ -226,7 +262,7 @@ def parse_uk_csl(path: Path) -> List[Tuple[str, str, str, str, str, str, str]]:
     records = []
     if not path.is_file():
         return records
-    list_date = "2026-10-27"
+    list_date = _get_source_list_date("uk_csl", path)
     with open(path, "r", encoding="utf-8", errors="ignore") as f:
         line1 = f.readline()
         m = re.search(r"Report Date:\s*([0-3]?\d)-([A-Za-z]{3})-(202\d)", line1)
@@ -272,7 +308,7 @@ def parse_eu_csl(path: Path) -> List[Tuple[str, str, str, str, str, str, str]]:
     records = []
     if not path.is_file():
         return records
-    list_date = "2026-10-23"
+    list_date = _get_source_list_date("eu_csl", path)
     try:
         with open(path, "r", encoding="utf-8", errors="ignore") as f:
             chunk = f.read(4096)
@@ -317,7 +353,7 @@ def parse_un_csl(path: Path) -> List[Tuple[str, str, str, str, str, str, str]]:
     records = []
     if not path.is_file():
         return records
-    list_date = "2026-10-26"
+    list_date = _get_source_list_date("un_csl", path)
     try:
         with open(path, "r", encoding="utf-8", errors="ignore") as f:
             chunk = f.read(4096)
@@ -366,7 +402,9 @@ def parse_bis_aircraft_records() -> List[Tuple[str, str, str, str, str, str, str
     """Parse BIS Commercial and Private Aircraft in potential violation."""
     records = []
     from modules.aviation.parser import parse_bis_aircraft
-    res = parse_bis_aircraft(Path("data/aviation/bis_aircraft.pdf"))
+    p = _resolve_aviation_file("bis_aircraft.pdf")
+    res = parse_bis_aircraft(p)
+    list_date = res.get("publication_date") or _get_source_list_date("bis_aircraft", p)
     active = res.get("active", [])
     for row in active:
         owner = row.get("owner_operator", "")
@@ -386,7 +424,7 @@ def parse_bis_aircraft_records() -> List[Tuple[str, str, str, str, str, str, str
             all_names,
             normalize_text_for_index(all_text),
             source_url,
-            "2025-10-10"
+            list_date
         ))
     return records
 
@@ -395,7 +433,9 @@ def parse_eu_air_safety_records() -> List[Tuple[str, str, str, str, str, str, st
     """Parse EU Air Safety List banned carriers."""
     records = []
     from modules.aviation.parser import parse_eu_air_safety_list
-    res = parse_eu_air_safety_list(Path("data/aviation/eu_air_safety_list.pdf"))
+    p = _resolve_aviation_file("eu_air_safety_list.pdf")
+    res = parse_eu_air_safety_list(p)
+    list_date = res.get("publication_date") or _get_source_list_date("eu_air_safety_list", p)
     for row in res.get("annex_a", []):
         airline = row.get("airline", "")
         aoc = row.get("aoc_number", "")
@@ -409,7 +449,7 @@ def parse_eu_air_safety_records() -> List[Tuple[str, str, str, str, str, str, st
             f"{airline}; {icao}",
             normalize_text_for_index(all_text),
             "https://transport.ec.europa.eu/transport-themes/eu-air-safety-list_en",
-            "2026-06-09"
+            list_date
         ))
     for row in res.get("annex_b", []):
         airline = row.get("airline", "")
@@ -423,7 +463,7 @@ def parse_eu_air_safety_records() -> List[Tuple[str, str, str, str, str, str, st
             airline,
             normalize_text_for_index(all_text),
             "https://transport.ec.europa.eu/transport-themes/eu-air-safety-list_en",
-            "2026-06-09"
+            list_date
         ))
     return records
 
@@ -444,7 +484,9 @@ def parse_faa_iasa_records() -> List[Tuple[str, str, str, str, str, str, str]]:
     """Parse FAA IASA Category 2 countries."""
     records = []
     from modules.aviation.parser import parse_faa_iasa
-    res = parse_faa_iasa(Path("data/aviation/faa_iasa.pdf"))
+    p = _resolve_aviation_file("faa_iasa.pdf")
+    res = parse_faa_iasa(p)
+    list_date = res.get("publication_date") or _get_source_list_date("faa_iasa", p)
     for row in res.get("countries", []):
         country = row.get("country", "")
         cat = row.get("category", "")
@@ -456,7 +498,7 @@ def parse_faa_iasa_records() -> List[Tuple[str, str, str, str, str, str, str]]:
             country,
             normalize_text_for_index(all_text),
             "https://www.faa.gov/about/initiatives/iasa/iasa-program-results",
-            "2025-04-23"
+            list_date
         ))
     return records
 
@@ -468,6 +510,7 @@ def parse_india_records() -> List[Tuple[str, str, str, str, str, str, str]]:
     
     # 1. First Schedule
     fs = parse_first_schedule()
+    fs_date = fs.get("publication_date") or _get_source_list_date("in_mha_first_schedule")
     for ent in fs.get("entities", []):
         eid = ent.get("id", "")
         name = ent.get("name", "")
@@ -482,11 +525,12 @@ def parse_india_records() -> List[Tuple[str, str, str, str, str, str, str]]:
             all_names,
             normalize_text_for_index(all_text),
             ent.get("source_url") or "https://www.mha.gov.in/files/documents/List46TerroristOrganisationsWebsite.pdf",
-            "2026-10-21"
+            fs_date
         ))
         
     # 2. Fourth Schedule
     f4 = parse_fourth_schedule()
+    f4_date = f4.get("publication_date") or _get_source_list_date("in_mha_fourth_schedule")
     for ent in f4.get("entities", []):
         eid = ent.get("id", "")
         name = ent.get("name", "")
@@ -500,11 +544,12 @@ def parse_india_records() -> List[Tuple[str, str, str, str, str, str, str]]:
             all_names,
             normalize_text_for_index(all_text),
             ent.get("source_url") or "https://www.mha.gov.in/individuals-terrorists-fourth-schedule-unlawful-activities-prevention-act",
-            "2026-10-27"
+            f4_date
         ))
 
-    # 3. Unlawful Associations (all pages: 44 entities)
+    # 3. Unlawful Associations (all pages)
     ua = parse_unlawful_associations()
+    ua_date = ua.get("publication_date") or _get_source_list_date("in_mha_unlawful_assoc")
     for ent in ua.get("entities", []):
         eid = ent.get("id", "")
         name = ent.get("name", "")
@@ -518,7 +563,7 @@ def parse_india_records() -> List[Tuple[str, str, str, str, str, str, str]]:
             all_names,
             normalize_text_for_index(all_text),
             ent.get("source_url") or "https://www.mha.gov.in/unlawful-associations-section3-unlawful-activities-prevention-act-1967",
-            "2026-10-27"
+            ua_date
         ))
     return records
 
@@ -557,21 +602,8 @@ def parse_fatf_records() -> List[Tuple[str, str, str, str, str, str, str]]:
     return records
 
 
-def build_full_raw_index(
-    db_path: Path = INDEX_DB_PATH,
-    progress_callback: Optional[Callable[[int, int, str], None]] = None,
-) -> Dict[str, Any]:
-    """
-    Build the SQLite FTS5 database from all raw files.
-    Returns summary dict with counts per source.
-    """
-    con = get_connection(db_path)
-    init_db(con)
-    cur = con.cursor()
-
-    source_stats = {}
-
-    parsers = [
+def _get_parser_specs() -> List[Tuple[str, str, Callable]]:
+    return [
         ("us_ofac", "data/raw/us_ofac_sdn.csv", lambda: parse_ofac_sdn(RAW_DIR / "us_ofac_sdn.csv") + parse_ofac_cons(RAW_DIR / "us_ofac_cons.xml")),
         ("us_csl", "data/raw/us_csl.csv", lambda: parse_us_csl(RAW_DIR / "us_csl.csv")),
         ("uk_csl", "data/raw/uk_csl.csv", lambda: parse_uk_csl(RAW_DIR / "uk_csl.csv")),
@@ -586,6 +618,90 @@ def build_full_raw_index(
         ("fatf_jurisdictions", "config/fatf.json", parse_fatf_records),
     ]
 
+
+def _resolve_spec_path(file_path_str: str) -> Path:
+    p = Path(file_path_str)
+    if "data/raw" in file_path_str:
+        return RAW_DIR / p.name
+    if "data/aviation" in file_path_str:
+        return _resolve_aviation_file(p.name)
+    return PROJECT_ROOT / p
+
+
+def rebuild_source_raw_index(source_id: str, db_path: Path = INDEX_DB_PATH) -> Dict[str, Any]:
+    """Rebuild FTS5 rows for a single changed source without touching other sources."""
+    specs = {s_id: (fp, fn) for s_id, fp, fn in _get_parser_specs()}
+    if source_id not in specs:
+        return {"status": "UNKNOWN_SOURCE", "count": 0}
+    file_path_str, parse_fn = specs[source_id]
+    p = _resolve_spec_path(file_path_str)
+    file_hash = compute_file_sha256(p)
+
+    con = get_connection(db_path)
+    ensure_db(con)
+    cur = con.cursor()
+    cur.execute("DELETE FROM raw_index WHERE source = ?", (source_id,))
+    cur.execute("DELETE FROM source_meta WHERE source = ?", (source_id,))
+
+    from datetime import datetime, timezone
+    now_iso = datetime.now(timezone.utc).isoformat()
+    try:
+        records = parse_fn()
+        count = len(records)
+        if count > 0:
+            list_date = records[0][6] if len(records[0]) > 6 else "Not stated by publisher"
+            cur.executemany(
+                "INSERT INTO raw_index(source, record_id, primary_name, all_names, all_text, source_url, list_date) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                records
+            )
+            cur.execute(
+                "INSERT INTO source_meta VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (source_id, "OK", count, list_date, file_path_str, file_hash, now_iso)
+            )
+            stat = {"status": "OK", "count": count, "hash": file_hash, "list_date": list_date}
+        else:
+            cur.execute(
+                "INSERT INTO source_meta VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (source_id, "EMPTY", 0, "", file_path_str, file_hash, now_iso)
+            )
+            stat = {"status": "EMPTY", "count": 0, "hash": file_hash}
+    except Exception as e:
+        logger.error(f"Error indexing source {source_id}: {e}")
+        cur.execute(
+            "INSERT INTO source_meta VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (source_id, "FAILED", 0, "", file_path_str, file_hash, now_iso)
+        )
+        stat = {"status": "FAILED", "count": 0, "hash": file_hash}
+
+    con.commit()
+    con.close()
+    return stat
+
+
+def build_full_raw_index(
+    db_path: Path = INDEX_DB_PATH,
+    progress_callback: Optional[Callable[[int, int, str], None]] = None,
+    force: bool = False,
+) -> Dict[str, Any]:
+    """
+    Build or incrementally update the SQLite FTS5 database from raw files.
+    When force=False, skips sources whose file_hash in source_meta is unchanged.
+    """
+    con = get_connection(db_path)
+    if force:
+        init_db(con)
+    else:
+        ensure_db(con)
+    cur = con.cursor()
+
+    existing_meta: Dict[str, Tuple[str, int, str, str]] = {}
+    if not force:
+        for row in cur.execute("SELECT source, status, record_count, list_date, file_hash FROM source_meta").fetchall():
+            existing_meta[row[0]] = (row[1], row[2], row[3], row[4])
+
+    source_stats = {}
+    parsers = _get_parser_specs()
+
     total_records = 0
     from datetime import datetime, timezone
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -593,10 +709,18 @@ def build_full_raw_index(
     for idx, (src_id, file_path_str, parse_fn) in enumerate(parsers):
         if progress_callback:
             progress_callback(idx, len(parsers), src_id)
-        p = Path(file_path_str)
-        if "data/raw" in file_path_str:
-            p = RAW_DIR / p.name
+        p = _resolve_spec_path(file_path_str)
         file_hash = compute_file_sha256(p)
+
+        prev = existing_meta.get(src_id)
+        if not force and prev and prev[0] == "OK" and prev[3] and prev[3] == file_hash:
+            source_stats[src_id] = {"status": "OK", "count": prev[1], "hash": file_hash, "list_date": prev[2]}
+            total_records += prev[1]
+            continue
+
+        cur.execute("DELETE FROM raw_index WHERE source = ?", (src_id,))
+        cur.execute("DELETE FROM source_meta WHERE source = ?", (src_id,))
+
         if not p.is_file() and "data/raw" in file_path_str:
             cur.execute(
                 "INSERT INTO source_meta VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -609,7 +733,7 @@ def build_full_raw_index(
             records = parse_fn()
             count = len(records)
             if count > 0:
-                list_date = records[0][6] if len(records[0]) > 6 else ""
+                list_date = records[0][6] if len(records[0]) > 6 else "Not stated by publisher"
                 cur.executemany(
                     "INSERT INTO raw_index(source, record_id, primary_name, all_names, all_text, source_url, list_date) VALUES (?, ?, ?, ?, ?, ?, ?)",
                     records

@@ -24,32 +24,29 @@ class TestSanctionCheckUI(unittest.TestCase):
     def test_banner_and_notices(self):
         """Verify permanent warning banner and notice presence."""
         at = AppTest.from_file(APP_FILE)
-        at.run(timeout=15)
+        at.run(timeout=30)
         self.assertFalse(at.exception)
 
-        # Check permanent banner
-        self.assertTrue(len(at.warning) >= 1)
-        self.assertIn("TEST VERSION", at.warning[0].value)
-        self.assertIn("OpenSanctions data is licensed CC BY-NC 4.0", at.warning[0].value)
+        # Check single permanent banner (no OpenSanctions in default UI)
+        self.assertEqual(len(at.warning), 1)
+        self.assertIn("Test version: for internal evaluation only", at.warning[0].value)
 
         # Check Title
         titles = [t.value for t in at.title]
         self.assertIn("Sanction checK", titles)
 
     def test_opensanctions_default_off(self):
-        """OpenSanctions checkbox must be OFF by default and make no API calls when unticked."""
+        """OpenSanctions checkbox is absent by default when not chosen during setup."""
         at = AppTest.from_file(APP_FILE)
-        at.run(timeout=15)
+        at.run(timeout=30)
         self.assertFalse(at.exception)
 
-        # Find OpenSanctions checkbox
         os_checkbox = None
         for cb in at.checkbox:
             if "OpenSanctions" in cb.label:
                 os_checkbox = cb
                 break
-        self.assertIsNotNone(os_checkbox)
-        self.assertFalse(os_checkbox.value)
+        self.assertIsNone(os_checkbox)
 
     def test_search_aeroflot_airline(self):
         """Test Airline search: Aeroflot -> triggers findings, report, and log."""

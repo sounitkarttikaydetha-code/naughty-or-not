@@ -5,8 +5,8 @@ Renders the 'Ownership check' tab:
   - Multi-sheet Excel workbook & Word (.docx) upload with error/warning preview (row, sheet, col, problem, suggested_fix)
   - Interactive multi-tier ownership tree visualization (Graphviz / hierarchical tree)
   - Multilateral sanctions evaluation panels (OFAC 50%, EU >=50%/Control, UK >50%/Majority, UN/MHA, BIS)
-  - Adani SOP 20% diligence triggers, Indian 10% BO markers & undisclosed shortfall
-  - Four-eyes workflow disposition (Draft -> Submitted -> Reviewed -> Closed/Escalated) with user separation check
+  - Company SOP 20% diligence triggers, Indian 10% BO markers & undisclosed shortfall
+  - Automatic append-only audit trail (Prepared by Windows user at timestamp)
   - Evidence pack export (combined PDF dossier + Excel round-trip workbook)
 """
 
@@ -27,7 +27,6 @@ from modules.ownership.importer import (
 from modules.ownership.models import (
     Counterparty,
     ControlRelation,
-    FourEyesReview,
     Holding,
     KeyPerson,
     OwnershipNode,
@@ -42,8 +41,8 @@ def render_ownership_tab():
     st.markdown("### Beneficial Ownership & Control (UBO) Screening")
     st.caption(
         "Multilateral 50% Rule and Control analysis covering US OFAC (FAQs 399, 401), "
-        "EU Council Regulations, and UK OFSI Sanctions Regulations. "
-        "Includes Adani SOP 20% diligence triggers and Indian 10% SBO markers. 100% offline; zero data egress. "
+        "EU Council Regulations, and UK Sanctions List (FCDO) Regulations. "
+        "Includes Company SOP 20% diligence triggers and Indian 10% SBO markers. 100% offline; zero data egress. "
         "[View Privacy Notice](docs/PRIVACY_NOTICE.md)"
     )
 
@@ -284,22 +283,22 @@ def render_ownership_tab():
                 st.caption(last_res.eu_verdict.get("verdict_text", ""))
 
         with v_col3:
-            st.markdown("#### 🇬🇧 UK OFSI")
+            st.markdown("#### UK Sanctions List (FCDO)")
             if last_res.uk_blocked:
-                st.error("🔴 **CRITERIA MET**")
+                st.error("**CRITERIA MET**")
                 st.caption(last_res.uk_verdict.get("verdict_text", ""))
             else:
-                st.success("✅ **CLEAR: CRITERIA NOT MET**")
+                st.success("**No criteria met**")
                 st.caption(last_res.uk_verdict.get("verdict_text", ""))
 
         with v_col4:
-            st.markdown("#### 🇺🇳 UN & 🇮🇳 MHA")
+            st.markdown("#### UN & India MHA")
             if last_res.un_mha_flags:
-                st.error(f"🔴 **ALERT: {len(last_res.un_mha_flags)} Listed Party**")
+                st.error(f"**ALERT: {len(last_res.un_mha_flags)} Listed Party**")
                 for f in last_res.un_mha_flags:
                     st.caption(f["note"])
             else:
-                st.success("✅ **CLEAR: No Listed Parties**")
+                st.success("**No listed parties**")
                 st.caption("No owners or key persons listed on UN or India MHA registers.")
 
         # Traces & Calculation Notes
@@ -313,9 +312,9 @@ def render_ownership_tab():
                 for er in last_res.eu_reasons:
                     st.markdown(f"- {er}")
             if last_res.uk_verdict.get("notes"):
-                st.markdown("**UK OFSI Boundary Notices:**")
+                st.markdown("**UK Sanctions List (FCDO) Boundary Notices:**")
                 for un in last_res.uk_verdict.get("notes", []):
-                    st.markdown(f"- ℹ️ INFO: *{un}*")
+                    st.markdown(f"- INFO: *{un}*")
             if last_res.bis_affiliate_flags:
                 st.markdown("**BIS Entity List 50%+ Affiliates:**")
                 for bf in last_res.bis_affiliate_flags:
@@ -328,20 +327,20 @@ def render_ownership_tab():
                 + ("**CRITICAL: Result depends on undisclosed ownership.**" if last_res.depends_on_undisclosed else "")
             )
 
-        # Adani 20% Diligence Triggers & Indian 10% BO Markers
+        # Company SOP 20% Diligence Triggers & Indian 10% BO Markers
         if last_res.diligence_triggers or last_res.india_bo_markers:
             st.markdown("#### Compliance Triggers & Markers")
             c_tr1, c_tr2 = st.columns(2)
             with c_tr1:
-                st.markdown("##### ✈️ SAFETY: 20% Diligence Triggers")
+                st.markdown("##### Diligence trigger: 20% threshold")
                 if last_res.diligence_triggers:
                     for dt in last_res.diligence_triggers:
-                        badge = "🔴 KYC Incomplete" if dt.get("kyc_incomplete") else "ℹ️ INFO: Diligence Required"
+                        badge = "KYC Incomplete" if dt.get("kyc_incomplete") else "INFO: Diligence Required"
                         st.markdown(f"- **{dt['name']}**: Direct {dt['direct_pct']}%, Look-Through {dt['effective_pct']}% — *{badge}*")
                 else:
                     st.caption("No parties meet or exceed the 20.0% diligence threshold.")
             with c_tr2:
-                st.markdown("##### 🇮🇳 Indian Beneficial-Owner Markers (10%)")
+                st.markdown("##### Indian Beneficial-Owner Markers (10%)")
                 if last_res.india_bo_markers:
                     for bm in last_res.india_bo_markers:
                         st.markdown(f"- **{bm['name']}**: Effective {bm['effective_pct']}% — *Above the Indian beneficial-owner threshold (info only)*")
@@ -352,7 +351,7 @@ def render_ownership_tab():
         st.markdown("#### Side-by-Side: Sanctions Aggregation vs Economic Look-Through")
         summary_rows = []
         for s in last_res.look_through_summary:
-            status_badge = "🔴 Blocked" if s["is_blocked"] else "✅ CLEAR"
+            status_badge = "Listed / Criteria met" if s["is_blocked"] else "No sanctions match"
             summary_rows.append({
                 "Entity / Shareholder": s["name"],
                 "Type": s["type"].capitalize(),
@@ -365,36 +364,9 @@ def render_ownership_tab():
             })
         st.dataframe(summary_rows, use_container_width=True, hide_index=True)
 
-        # Four-Eyes Review Disposition
-        st.markdown("#### Four-Eyes Compliance Sign-Off")
-        c_fe1, c_fe2, c_fe3 = st.columns([1, 1, 1])
-        with c_fe1:
-            preparer = st.text_input("Preparer Name", value=last_res.disposition.preparer or "Compliance Analyst")
-        with c_fe2:
-            reviewer = st.text_input("Reviewer Name", value=last_res.disposition.reviewer or "Compliance Officer")
-        with c_fe3:
-            status_list = ["Draft", "Submitted", "Reviewed", "Closed", "Escalated"]
-            curr_st = last_res.disposition.status if last_res.disposition.status in status_list else "Draft"
-            status = st.selectbox("Review Status", status_list, index=status_list.index(curr_st))
+        # Automatic append-only audit line
+        st.caption(f"Prepared by **{last_res.prepared_by}** at **{last_res.prepared_at}**")
 
-        st.caption(f"Review-Due Date: **{last_res.disposition.review_due_date}** (Version {last_res.disposition.version})")
-        notes = st.text_area("Compliance Comments / Rationale", value=last_res.disposition.notes)
-
-        c_act1, c_act2 = st.columns(2)
-        with c_act1:
-            if st.button("Save Four-Eyes Sign-Off to Audit Trail", use_container_width=True):
-                last_res.disposition.preparer = preparer
-                last_res.disposition.reviewer = reviewer
-                sep_ok, sep_msg = last_res.disposition.validate_user_separation()
-                if not sep_ok:
-                    st.error(sep_msg)
-                else:
-                    last_res.disposition.status = status
-                    last_res.disposition.notes = notes
-                    UBOEngine().save_ownership_check(last_res)
-                    st.success(f"Audit record saved: status '{status}' (Review due {last_res.disposition.review_due_date}).")
-
-        with c_act2:
-            if st.button("Generate UBO Evidence Pack (PDF + Excel)", use_container_width=True):
-                p_pdf, p_xlsx = UBOEngine().generate_ubo_evidence_pack(last_res)
-                st.success(f"Evidence pack generated!\n\n- PDF: `{p_pdf.name}`\n- Excel: `{p_xlsx.name}`")
+        if st.button("Generate UBO Evidence Pack (PDF + Excel)", use_container_width=True):
+            p_pdf, p_xlsx = UBOEngine().generate_ubo_evidence_pack(last_res)
+            st.success(f"Evidence pack generated!\n\n- PDF: `{p_pdf.name}`\n- Excel: `{p_xlsx.name}`")

@@ -8,6 +8,7 @@ from typing import Optional
 PLAIN_REASONS = {
     "core_name": "Same name once 'Ltd/PJSC' etc. are ignored",
     "core_name_fuzzy": "Same name with minor spelling variation once company terms are ignored",
+    "core_name_fuzzy_person": "Same name with minor spelling variation",
     "core_name_reverse": "Same name once 'Ltd/PJSC' etc. are ignored (reverse match)",
     "score_and_core_name": "High similarity score and matching core business name",
     "score_and_core_name_reverse": "High similarity score and matching core business name",

@@ -10,6 +10,7 @@ Implements RFC / SPEC requirements for T8-1:
 """
 
 import csv
+csv.field_size_limit(max(csv.field_size_limit(), 50 * 1024 * 1024))
 from datetime import datetime, timezone, timedelta
 import hashlib
 import json
@@ -46,7 +47,27 @@ try:
 except Exception as _t_ex:
     logger.debug("truststore not injected: %s", _t_ex)
 
-USER_AGENT = "ClearanceCheck/1.1.1 (+compliance contact)"
+USER_AGENT = "ClearanceCheck/1.2.3 (+compliance contact)"
+BROWSER_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+_CHALLENGE_MARKERS = (
+    b"cf-browser-verification",
+    b"challenge-platform",
+    b"g-recaptcha",
+    b"hcaptcha",
+    b"turnstile",
+    b"<title>just a moment",
+    b"verify you are human",
+    b"please enable cookies",
+)
+
+
+def _is_bot_challenge(sample: bytes) -> bool:
+    low = sample[:8192].lower()
+    return any(m in low for m in _CHALLENGE_MARKERS)
 
 # State constants
 STATE_OK = "OK"
@@ -78,32 +99,36 @@ def check_fatf_plenary_status(last_verified_str: str, current_time: Optional[dat
     """
     FATF Plenary calendar rule:
     Plenaries take place in February, June, and October (typically concluding around the 25th).
-    - If current date is within 30 days following plenary conclusion, and list was not verified since plenary:
-      returns (True, "Update due: FATF Plenary concluded recently; review updated statements.")
-    - Between plenaries:
+    - Once a plenary has concluded, 'Update due' stays active until a newer official
+      republication is loaded (no 30-day expiry).
+    - Between plenaries (once verified after the most recent plenary):
       returns (False, "Current (between FATF plenaries)")
     """
     now = current_time or datetime.now(timezone.utc)
     year = now.year
 
-    plenary_dates = [
+    plenary_dates = sorted([
+        datetime(year - 1, 10, 25, tzinfo=timezone.utc),
         datetime(year, 2, 25, tzinfo=timezone.utc),
         datetime(year, 6, 25, tzinfo=timezone.utc),
         datetime(year, 10, 25, tzinfo=timezone.utc),
-    ]
+    ], reverse=True)
 
     last_v = None
     if last_verified_str:
         try:
-            last_v = datetime.fromisoformat(last_verified_str.replace("Z", "+00:00"))
+            if len(last_verified_str) == 10:
+                last_v = datetime.strptime(last_verified_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            else:
+                last_v = datetime.fromisoformat(last_verified_str.replace("Z", "+00:00"))
         except Exception:
             pass
 
     for p_date in plenary_dates:
-        diff_days = (now - p_date).total_seconds() / 86400.0
-        if 0 <= diff_days <= 30:
+        if now >= p_date:
             if not last_v or last_v < p_date:
-                return True, "Update due: FATF Plenary concluded recently; review updated statements."
+                return True, "Update due: FATF Plenary concluded; awaiting newer official republication."
+            break
 
     return False, "Current (between FATF plenaries)"
 
@@ -354,14 +379,72 @@ def count_records(path: Path, fmt: str) -> int:
                 except Exception:
                     pass
 
-            import pypdf
-            reader = pypdf.PdfReader(str(path))
-            text = " ".join([page.extract_text() or "" for page in reader.pages])
-            lines = [l for l in text.splitlines() if l.strip()]
-            return max(len(reader.pages), len(lines) // 4)
+            return 0
     except Exception as e:
         logger.debug(f"Error counting records for {path} ({fmt}): {e}")
     return 0
+
+
+_CSL_CSV_COLUMNS = [
+    "_id", "source", "entity_number", "type", "programs", "name", "title",
+    "addresses", "federal_register_notice", "start_date", "end_date",
+    "standard_order", "license_requirement", "license_policy", "call_sign",
+    "vessel_type", "gross_tonnage", "gross_registered_tonnage", "vessel_flag",
+    "vessel_owner", "remarks", "source_list_url", "alt_names", "citizenships",
+    "dates_of_birth", "nationalities", "places_of_birth",
+    "source_information_url", "ids",
+]
+
+
+def _flatten_csl_json_val(val: Any) -> str:
+    if val is None:
+        return ""
+    if isinstance(val, list):
+        parts = []
+        for item in val:
+            if isinstance(item, dict):
+                parts.append(", ".join(str(v) for v in item.values() if v not in (None, "")))
+            else:
+                parts.append(str(item))
+        return "; ".join(p for p in parts if p)
+    if isinstance(val, dict):
+        return ", ".join(str(v) for v in val.values() if v not in (None, ""))
+    return str(val)
+
+
+def _normalize_fallback_to_csv(tmp_path: Path, source_url: str, spec: Dict[str, Any]) -> None:
+    """Convert .tsv or .json fallback downloads into canonical CSV when spec expects csv."""
+    if spec.get("expected", {}).get("format", "").lower() != "csv":
+        return
+    clean_path = urllib.parse.urlparse(source_url).path.lower()
+    if clean_path.endswith(".tsv"):
+        converted = tmp_path.with_suffix(".tsv.csv")
+        with open(tmp_path, "r", encoding="utf-8", errors="replace", newline="") as fin, \
+             open(converted, "w", encoding="utf-8", newline="") as fout:
+            writer = csv.writer(fout)
+            for row in csv.reader(fin, delimiter="\t"):
+                writer.writerow(row)
+        shutil.move(str(converted), str(tmp_path))
+    elif clean_path.endswith(".json"):
+        data = json.loads(tmp_path.read_text(encoding="utf-8", errors="replace"))
+        rows = data.get("results", data) if isinstance(data, dict) else data
+        if not isinstance(rows, list):
+            return
+        converted = tmp_path.with_suffix(".json.csv")
+        with open(converted, "w", encoding="utf-8", newline="") as fout:
+            writer = csv.writer(fout)
+            writer.writerow(_CSL_CSV_COLUMNS)
+            for item in rows:
+                if not isinstance(item, dict):
+                    continue
+                row_vals = []
+                for col in _CSL_CSV_COLUMNS:
+                    val = item.get(col)
+                    if val is None and col == "_id":
+                        val = item.get("id")
+                    row_vals.append(_flatten_csl_json_val(val))
+                writer.writerow(row_vals)
+        shutil.move(str(converted), str(tmp_path))
 
 
 def validate_file(path: Any, spec: Dict[str, Any], last_good_count: int = 0) -> Tuple[bool, str, int]:
@@ -586,6 +669,60 @@ def archive_version(source_id: str, current_file: Path) -> None:
         logger.warning(f"Archive error for {source_id}: {e}")
 
 
+def _parse_http_last_modified(hdr: Optional[str]) -> Optional[str]:
+    if not hdr:
+        return None
+    for fmt in ("%a, %d %b %Y %H:%M:%S %Z", "%a, %d %b %Y %H:%M:%S GMT"):
+        try:
+            return datetime.strptime(hdr.strip(), fmt).strftime("%Y-%m-%d")
+        except Exception:
+            continue
+    return None
+
+
+def extract_publication_date(
+    source_id: str,
+    file_path: Optional[Path],
+    http_last_modified: Optional[str] = None,
+) -> Tuple[str, str]:
+    """
+    Extract real publication / last-updated date from source file content,
+    falling back to HTTP Last-Modified header (explicitly labelled), or
+    'Not stated by publisher'. Never uses download time.
+    """
+    if file_path and file_path.is_file():
+        try:
+            if source_id == "uk_csl":
+                head = file_path.open("r", encoding="utf-8", errors="replace").read(2048)
+                m = re.search(r"Report Date:\s*([0-3]?\d)-([A-Za-z]{3})-(202\d)", head)
+                if m:
+                    dt = datetime.strptime(f"{m.group(1)}-{m.group(2)}-{m.group(3)}", "%d-%b-%Y")
+                    return dt.strftime("%Y-%m-%d"), "Published by FCDO"
+            elif source_id == "eu_csl":
+                head = file_path.open("r", encoding="utf-8", errors="replace").read(4096)
+                m = re.search(r'generationDate="([^"]+)"', head)
+                if m:
+                    return m.group(1)[:10], "Published by European Commission (DG FISMA)"
+            elif source_id == "un_csl":
+                head = file_path.open("r", encoding="utf-8", errors="replace").read(4096)
+                m = re.search(r'dateGenerated="([^"]+)"', head)
+                if m:
+                    return m.group(1)[:10], "Generated by UNSC"
+            elif source_id == "fatf_jurisdictions":
+                data = json.loads(file_path.read_text(encoding="utf-8", errors="replace"))
+                if isinstance(data, dict):
+                    d = data.get("statement_date") or data.get("last_updated") or data.get("published_date")
+                    if d:
+                        return str(d)[:10], "FATF statement date"
+        except Exception:
+            pass
+
+    lm_date = _parse_http_last_modified(http_last_modified)
+    if lm_date:
+        return lm_date, "HTTP Last-Modified header"
+    return "Not stated by publisher", "Not stated by publisher"
+
+
 class SourceManager:
     """Coordinates regulatory list refresh, validation, state tracking and events."""
 
@@ -599,22 +736,28 @@ class SourceManager:
         entry = self.state.get(source_id, {})
         local_file = get_source_file_path(source_id)
 
-        # Baseline info if uninitialized
+        # Baseline info if uninitialized or still holding legacy 2026-10-18 seed placeholder
         if not entry:
-            pub_date = "2026-10-18"
-            last_verified = "2026-10-22T00:00:00Z"
-            count = count_records(local_file, spec.get("expected", {}).get("format", "csv"))
+            pub_date, pub_src = extract_publication_date(source_id, local_file)
             entry = {
                 "id": source_id,
                 "state": STATE_OK if local_file.is_file() else STATE_FAILED_NO_COPY,
                 "publication_date": pub_date,
-                "last_verified_at": last_verified,
-                "record_count": count,
+                "publication_date_source": pub_src,
+                "downloaded_at": None,
+                "last_verified_at": None,
+                "record_count": count_records(local_file, spec.get("expected", {}).get("format", "csv")),
                 "sha256": compute_sha256(local_file),
                 "active_url": spec.get("candidate_urls", [""])[0] if spec.get("candidate_urls") else "",
                 "note": "",
                 "last_error": None,
             }
+            self.state[source_id] = entry
+        elif entry.get("publication_date") in (None, "", "2026-10-18") and local_file.is_file():
+            ext_date, ext_src = extract_publication_date(source_id, local_file)
+            if ext_date != "Not stated by publisher":
+                entry["publication_date"] = ext_date
+                entry["publication_date_source"] = ext_src
             self.state[source_id] = entry
 
         # Check staleness based on last_verified_at vs max_age_days
@@ -632,7 +775,8 @@ class SourceManager:
 
         # Check FATF plenary calendar rule if configured
         if spec.get("plenary_rule"):
-            is_due, plenary_msg = check_fatf_plenary_status(entry.get("last_verified_at", ""))
+            ref_date = entry.get("publication_date") or entry.get("last_verified_at", "")
+            is_due, plenary_msg = check_fatf_plenary_status(ref_date)
             if is_due:
                 entry["note"] = plenary_msg
             elif entry.get("state") == STATE_OK:
@@ -728,9 +872,11 @@ class SourceManager:
         # 3. Attempt download across candidates
         downloaded_tmp = None
         successful_url = None
+        last_modified_hdr = None
         address_changed = False
         rejection_reason = None
         validation_rejected = False
+        attempt_errors: List[str] = []
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_path = Path(tmp_dir) / f"{source_id}.download.tmp"
@@ -767,13 +913,16 @@ class SourceManager:
                             continue
 
                         # Save content to temp
+                        last_modified_hdr = resp.headers.get("Last-Modified")
                         with open(tmp_path, "wb") as out_f:
                             shutil.copyfileobj(resp, out_f)
 
+                    _normalize_fallback_to_csv(tmp_path, final_url, spec)
                     # Validate file
                     is_valid, v_msg, count_after = validate_file(tmp_path, spec, last_good_count=count_before)
                     if not is_valid:
                         rejection_reason = f"Validation failed: {v_msg}"
+                        attempt_errors.append(f"{url}: {rejection_reason}")
                         validation_rejected = True
                         log_source_event(source_id, "VALIDATION_FAILED", url, final_url, count_before, count_after, hash_before, "", v_msg)
                         continue
@@ -793,6 +942,44 @@ class SourceManager:
                         save_sources_state(self.state)
                         return STATE_CLOSED_SUSPECTED, current_state["note"]
                     if he.code == 403 and "domain rejected" not in str(he).lower():
+                        if check_domain_allowed(url, allowed_domains):
+                            logger.info("Source %s: HTTP 403 with %s on %s; retrying once with browser User-Agent.", source_id, USER_AGENT, url)
+                            log_source_event(source_id, "USER_AGENT_FALLBACK", url, url, count_before, count_before, hash_before, hash_before, f"HTTP 403 with {USER_AGENT}; retrying once with browser User-Agent")
+                            try:
+                                req_fb = urllib.request.Request(url, headers={"User-Agent": BROWSER_USER_AGENT})
+                                with opener.open(req_fb, timeout=25) as resp_fb:
+                                    fb_final_url = resp_fb.geturl()
+                                    if not check_domain_allowed(fb_final_url, allowed_domains):
+                                        rejection_reason = f"Redirect domain rejected: '{fb_final_url}'"
+                                        validation_rejected = True
+                                        continue
+                                    last_modified_hdr = resp_fb.headers.get("Last-Modified")
+                                    with open(tmp_path, "wb") as out_f:
+                                        shutil.copyfileobj(resp_fb, out_f)
+                                with open(tmp_path, "rb") as chk_f:
+                                    if _is_bot_challenge(chk_f.read(8192)):
+                                        current_state["state"] = STATE_UPDATE_NEEDS_HELP
+                                        current_state["note"] = f"Update needs help (bot challenge detected). Download directly from official site: {spec.get('verify_url') or url}"
+                                        log_source_event(source_id, "UPDATE_NEEDS_HELP", url, "", count_before, count_before, hash_before, hash_before, current_state["note"])
+                                        save_sources_state(self.state)
+                                        return STATE_UPDATE_NEEDS_HELP, current_state["note"]
+                                _normalize_fallback_to_csv(tmp_path, fb_final_url, spec)
+                                is_valid, v_msg, count_after = validate_file(tmp_path, spec, last_good_count=count_before)
+                                if is_valid:
+                                    downloaded_tmp = tmp_path
+                                    successful_url = fb_final_url
+                                    if url != spec.get("candidate_urls", [""])[0]:
+                                        address_changed = True
+                                    break
+                            except urllib.error.HTTPError as he2:
+                                if he2.code != 403:
+                                    rejection_reason = f"HTTP {he2.code}: {he2.reason}"
+                                    attempt_errors.append(f"{url}: {rejection_reason}")
+                                    continue
+                            except Exception as fb_ex:
+                                rejection_reason = str(fb_ex)
+                                attempt_errors.append(f"{url}: {rejection_reason}")
+                                continue
                         current_state["state"] = STATE_UPDATE_NEEDS_HELP
                         current_state["note"] = f"Update needs help (HTTP 403 Forbidden). Download directly from official site: {spec.get('verify_url') or url}"
                         log_source_event(source_id, "UPDATE_NEEDS_HELP", url, "", count_before, count_before, hash_before, hash_before, current_state["note"])
@@ -810,6 +997,7 @@ class SourceManager:
                             with opener.open(req_retry, timeout=25) as resp_retry:
                                 with open(tmp_path, "wb") as out_f:
                                     shutil.copyfileobj(resp_retry, out_f)
+                                _normalize_fallback_to_csv(tmp_path, resp_retry.geturl(), spec)
                                 is_valid, v_msg, count_after = validate_file(tmp_path, spec, last_good_count=count_before)
                                 if is_valid:
                                     downloaded_tmp = tmp_path
@@ -821,26 +1009,64 @@ class SourceManager:
                         if "domain rejected" in str(he).lower():
                             validation_rejected = True
                         rejection_reason = f"HTTP {he.code}: {he.reason}"
+                        attempt_errors.append(f"{url}: {rejection_reason}")
                 except Exception as e:
                     if "domain rejected" in str(e).lower():
                         validation_rejected = True
                     rejection_reason = str(e)
+                    attempt_errors.append(f"{url}: {rejection_reason}")
+
+            if attempt_errors and not downloaded_tmp:
+                rejection_reason = " | ".join(attempt_errors)
 
             # 4. Handle Outcome
             now_iso = datetime.now(timezone.utc).isoformat()
             if downloaded_tmp and downloaded_tmp.is_file() and successful_url:
-                # Atomic swap: archive previous version, copy tmp to target
+                # Atomic swap: archive previous version, write staged tmp in target dir, os.replace
                 archive_version(source_id, current_file)
                 current_file.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(downloaded_tmp, current_file)
+                staged_tmp = current_file.with_suffix(current_file.suffix + ".tmp")
+                shutil.copy2(downloaded_tmp, staged_tmp)
+                os.replace(staged_tmp, current_file)
 
-                new_hash = compute_sha256(current_file)
+                # Section 2.5: Download OFAC companion alt.csv and include in fingerprint
+                companion_hashes = [compute_sha256(current_file)]
+                if source_id == "us_ofac":
+                    alt_target = current_file.parent / "us_ofac_alt.csv"
+                    alt_url = re.sub(r"sdn\.csv$", "alt.csv", successful_url, flags=re.IGNORECASE)
+                    if alt_url != successful_url and check_domain_allowed(alt_url, allowed_domains):
+                        try:
+                            alt_req = urllib.request.Request(alt_url, headers={"User-Agent": USER_AGENT})
+                            alt_opener = urllib.request.build_opener(SafeRedirectHandler(allowed_domains))
+                            with alt_opener.open(alt_req, timeout=25) as alt_resp:
+                                alt_tmp = current_file.parent / "us_ofac_alt.csv.tmp"
+                                with open(alt_tmp, "wb") as af:
+                                    shutil.copyfileobj(alt_resp, af)
+                                if alt_tmp.stat().st_size > 1000:
+                                    os.replace(alt_tmp, alt_target)
+                                elif alt_tmp.is_file():
+                                    alt_tmp.unlink()
+                        except Exception as alt_ex:
+                            logger.warning("OFAC companion alt.csv download failed: %s", alt_ex)
+                    if alt_target.is_file():
+                        companion_hashes.append(compute_sha256(alt_target))
+                    cons_target = current_file.parent / "us_ofac_cons.xml"
+                    if cons_target.is_file():
+                        companion_hashes.append(compute_sha256(cons_target))
+
+                new_hash = companion_hashes[0] if len(companion_hashes) == 1 else hashlib.sha256(":".join(companion_hashes).encode("utf-8")).hexdigest()
                 new_count = count_records(current_file, spec.get("expected", {}).get("format", "csv"))
+                pub_date, pub_date_src = extract_publication_date(
+                    source_id, current_file, http_last_modified=last_modified_hdr
+                )
 
                 new_state = STATE_ADDRESS_CHANGED if address_changed else STATE_OK
                 note = f"Source address changed to {successful_url}" if address_changed else "List verified and updated"
                 current_state.update({
                     "state": new_state,
+                    "publication_date": pub_date,
+                    "publication_date_source": pub_date_src,
+                    "downloaded_at": now_iso,
                     "last_verified_at": now_iso,
                     "record_count": new_count,
                     "sha256": new_hash,
@@ -849,6 +1075,19 @@ class SourceManager:
                     "last_error": None,
                 })
                 save_sources_state(self.state)
+
+                # Section 2.9 & 2.10: Rebuild ONLY this source's raw index and records cache if content changed
+                if new_hash != hash_before:
+                    try:
+                        from modules.raw_search.indexer import rebuild_source_raw_index
+                        rebuild_source_raw_index(source_id)
+                    except Exception as idx_ex:
+                        logger.warning("Incremental raw index rebuild failed for %s: %s", source_id, idx_ex)
+                    try:
+                        from modules.common.records_store import rebuild_source_records_cache
+                        rebuild_source_records_cache(source_id, content_hash=new_hash)
+                    except Exception as rec_ex:
+                        logger.warning("Incremental records cache rebuild failed for %s: %s", source_id, rec_ex)
 
                 log_source_event(
                     source=source_id,
@@ -878,13 +1117,13 @@ class SourceManager:
 
                 if validation_rejected or (rejection_reason and ("validation" in rejection_reason.lower() or "outside allowed range" in str(rejection_reason).lower() or "missing required" in str(rejection_reason).lower() or "rejected" in str(rejection_reason).lower())):
                     new_state = STATE_UPDATE_REJECTED
-                    note = f"Update rejected ({rejection_reason}); using copy dated {current_state.get('publication_date', '2026-10-18')}"
+                    note = f"Update rejected ({rejection_reason}); using copy dated {current_state.get('publication_date', 'Not stated by publisher')}"
                 elif age_days > max_age:
                     new_state = STATE_STALE
                     note = f"Out of date ({int(age_days)} days old); update failed: {rejection_reason}"
                 else:
                     new_state = STATE_OFFLINE_NOTE
-                    note = f"Could not check for updates ({rejection_reason}); using copy dated {current_state.get('publication_date', '2026-10-18')}"
+                    note = f"Could not check for updates ({rejection_reason}); using copy dated {current_state.get('publication_date', 'Not stated by publisher')}"
 
                 current_state["state"] = new_state
                 current_state["note"] = note
@@ -958,17 +1197,23 @@ class SourceManager:
             if not is_valid:
                 return False, f"File validation failed: {v_msg}"
 
-            # Valid! Archive previous version and copy
+            # Valid! Archive previous version and atomic swap
             archive_version(source_id, current_file)
             current_file.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(tmp_path, current_file)
+            staged_tmp = current_file.with_suffix(current_file.suffix + ".tmp")
+            shutil.copy2(tmp_path, staged_tmp)
+            os.replace(staged_tmp, current_file)
 
         new_hash = compute_sha256(current_file)
+        pub_date, pub_date_src = extract_publication_date(source_id, current_file)
         now_iso = datetime.now(timezone.utc).isoformat()
         note = f"User-assisted import on {now_iso[:10]}: {provenance_notes or 'Official publication imported'}"
 
         current_state.update({
             "state": STATE_OK,
+            "publication_date": pub_date,
+            "publication_date_source": pub_date_src,
+            "downloaded_at": now_iso,
             "last_verified_at": now_iso,
             "record_count": count_after,
             "sha256": new_hash,
@@ -991,10 +1236,16 @@ class SourceManager:
 
         if rebuild_index:
             try:
-                from modules.raw_search.indexer import build_full_raw_index
-                build_full_raw_index()
+                from modules.raw_search.indexer import rebuild_source_raw_index
+                rebuild_source_raw_index(source_id)
             except Exception as e:
                 logger.warning(f"Error rebuilding raw index post-manual-import: {e}")
+
+            try:
+                from modules.common.records_store import rebuild_source_records_cache
+                rebuild_source_records_cache(source_id, content_hash=new_hash)
+            except Exception as e:
+                logger.warning(f"Error rebuilding records cache post-manual-import: {e}")
 
             try:
                 from modules.watchman.client import reset_python_engine

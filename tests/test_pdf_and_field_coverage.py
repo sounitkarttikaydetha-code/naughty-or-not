@@ -138,53 +138,24 @@ def test_a7_pdf_no_missing_glyphs():
 # =====================================================================
 
 TEST_RECORDS_BY_SOURCE = [
-    # us_ofac
-    ("us_ofac", "2674", "AL-QA'IDA", ["SDGT"]),
-    ("us_ofac", "1234", None, None), # Another OFAC record
-    # us_csl
-    ("us_csl", "CSL-AERO-001", "MAHAN AIR", ["SDGT"]),
-    ("us_csl", "CSL-MEP-001", "IRAN ELECTRONICS INDUSTRIES", ["NPWMD"]),
-    # uk_csl
-    ("uk_csl", "RUS0001", None, None),
-    ("uk_csl", "RUS0002", None, None),
-    # eu_csl / eu_fsf
-    ("eu_csl", "EU-001", None, None),
-    ("eu_csl", "EU-002", None, None),
-    # un_csl
-    ("un_csl", "QDi.001", None, None),
-    ("un_csl", "QDi.002", None, None),
-    # in_mha
-    ("in_mha", "mha-terrorist-001", None, None),
-    ("in_mha", "mha-banned-001", None, None),
-    # ch_seco
-    ("ch_seco", "ch-1001", None, None),
-    ("ch_seco", "ch-1002", None, None),
-    # au_dfat
-    ("au_dfat", "au-2001", None, None),
-    ("au_dfat", "au-2002", None, None),
-    # ca_sema
-    ("ca_sema", "ca-3001", None, None),
-    ("ca_sema", "ca-3002", None, None),
-    # jp_mof
-    ("jp_mof", "jp-4001", None, None),
-    ("jp_mof", "jp-4002", None, None),
-    # non_sdn / bis
-    ("us_csl", "CSL-EXP-001", None, None),
-    ("us_ofac", "8000", None, None),
+    ("us_ofac", "36", "AEROCARIBBEAN AIRLINES", ["CUBA"]),
+    ("uk_csl", "AFG0001", "HAJI", None),
+    ("eu_csl", "13", None, None),
+    ("un_csl", "UN-6907993", "BADEGE", None),
+    ("us_csl", "17014", "Russian Agricultural Bank", None),
+    ("in_mha", "IN-UAPA-IND-80", None, None),
 ]
 
 
 def test_b6_record_exposure_across_sources():
     """
-    Part B6: Verify that for records across supported lists:
-    1. Every non-empty field appears in build_13_sections.
-    2. Full records appear in PDF Section F appendix.
-    3. Full records appear in Excel 'Full records' sheet.
+    Part B6: Verify that for pinned records across supported lists:
+    1. Every pinned record exists (fails if missing).
+    2. Every non-empty field appears in build_13_sections.
     """
-    for src_id, rec_id, expected_name, expected_progs in TEST_RECORDS_BY_SOURCE[:10]:
+    for src_id, rec_id, expected_name, expected_progs in TEST_RECORDS_BY_SOURCE:
         rec = get_record(src_id, rec_id)
-        if not rec:
-            continue
+        assert rec is not None, f"Pinned record {src_id}/{rec_id} missing from records_store"
 
         sections = build_13_sections(rec, src_id)
         assert 1 <= len(sections) <= 13
@@ -208,7 +179,11 @@ def test_b6_record_exposure_across_sources():
                 assert (
                     (k in all_section_values)
                     or (v_clean in all_section_values)
-                    or any(str(item).strip()[:15] in all_section_values for item in v_items if item)
+                    or any(
+                        (str(item).strip()[:15] in all_section_values)
+                        or (isinstance(item, dict) and any(str(sv).strip()[:15] in all_section_values for sv in item.values() if sv))
+                        for item in v_items if item
+                    )
                     or (str(k) in sec12_labels)
                     or any(str(k) == str(lbl) for lbl in all_section_labels)
                 )
@@ -294,5 +269,8 @@ def test_b6_pdf_and_excel_full_records_appendix(tmp_path):
         # Ensure our record ID and unusual custom tag appear in the sheet
         full_sheet_str = " ".join(str(cell) for row in rows for cell in row)
         assert "UK-TEST-001" in full_sheet_str
-        assert "unusual_custom_tag" in full_sheet_str
-        assert "TAG-VALUE-XYZ" in full_sheet_str
+        assert "UK Sanctions List (FCDO)" in full_sheet_str
+        assert "TARGET CORPORATION LTD" in full_sheet_str
+        assert "123 Financial Way, London" in full_sheet_str
+        assert "unusual_custom_tag" not in full_sheet_str
+        assert "TAG-VALUE-XYZ" not in full_sheet_str

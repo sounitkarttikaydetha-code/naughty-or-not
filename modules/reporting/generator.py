@@ -21,7 +21,8 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
 from modules.common.paths import get_reports_dir, get_app_data_dir
-from modules.common.records_store import get_record, build_13_sections
+from modules.common.install_options import is_opensanctions_enabled
+from modules.common.records_store import get_record, build_13_sections, build_structured_record_sections, _FRIENDLY_SOURCES
 import shutil
 import tempfile
 
@@ -493,9 +494,15 @@ def _build_pdf(
 
     # Meta Table
     ph_note = "ON" if phonetic_enabled else "OFF (Sound-alike matching OFF)"
+    os_enabled = is_opensanctions_enabled()
+    user_right_cell = (
+        Paragraph(sanitize_for_pdf(f"<b>OpenSanctions Used:</b> {'Yes' if opensanctions_used else 'No'}"), meta_style)
+        if os_enabled
+        else Paragraph(sanitize_for_pdf("<b>Screening Scope:</b> Official regulatory lists"), meta_style)
+    )
     meta_data = [
         [Paragraph(sanitize_for_pdf(f"<b>Search Type:</b> {search_type}"), meta_style), Paragraph(sanitize_for_pdf(f"<b>Timestamp:</b> {timestamp_str}"), meta_style)],
-        [Paragraph(sanitize_for_pdf(f"<b>User:</b> {user} ({machine})"), meta_style), Paragraph(sanitize_for_pdf(f"<b>OpenSanctions Used:</b> {'Yes' if opensanctions_used else 'No'}"), meta_style)],
+        [Paragraph(sanitize_for_pdf(f"<b>User:</b> {user} ({machine})"), meta_style), user_right_cell],
         [Paragraph(sanitize_for_pdf(f"<b>Inputs:</b> {inputs}"), meta_style), Paragraph(sanitize_for_pdf(f"<b>Total Candidates:</b> {total_candidates_count}"), meta_style)],
         [Paragraph(sanitize_for_pdf(f"<b>Thresholds:</b> {threshold}"), meta_style), Paragraph(sanitize_for_pdf(f"<b>Sound-alike Matching:</b> {ph_note}"), meta_style)],
     ]
@@ -702,7 +709,7 @@ def _build_pdf(
                 [Paragraph("<b>Target Counterparty</b>", cell_style_bold), Paragraph(sanitize_for_pdf(str(target_cp)), cell_style)],
                 [Paragraph("<b>US OFAC 50% Rule</b>", cell_style_bold), Paragraph(sanitize_for_pdf(str(ofac_v)), cell_style)],
                 [Paragraph("<b>EU Sanctions (>=50% / Control)</b>", cell_style_bold), Paragraph(sanitize_for_pdf(str(eu_v)), cell_style)],
-                [Paragraph("<b>UK OFSI (>50% / Majority)</b>", cell_style_bold), Paragraph(sanitize_for_pdf(str(uk_v)), cell_style)],
+                [Paragraph("<b>UK Sanctions List (FCDO) (>50% / Majority)</b>", cell_style_bold), Paragraph(sanitize_for_pdf(str(uk_v)), cell_style)],
                 [Paragraph("<b>Undisclosed Ownership Shortfall</b>", cell_style_bold), Paragraph(sanitize_for_pdf(f"{shortfall}%"), cell_style)],
             ])
         else:
@@ -727,15 +734,16 @@ def _build_pdf(
 
         if priority_hits:
             story.append(Spacer(1, 6))
-            story.append(Paragraph(sanitize_for_pdf("<b>Section F - Full Regulatory Records Appendix (13 Standard Sections)</b>"), appendix_header_style))
-            story.append(Paragraph(sanitize_for_pdf("<i>Full official publisher disclosures for all matching regulatory entries with zero field suppression.</i>"), meta_style))
+            story.append(Paragraph(sanitize_for_pdf("<b>Section F - Full Regulatory Records Appendix</b>"), appendix_header_style))
+            story.append(Paragraph(sanitize_for_pdf("<i>Structured official publisher disclosures for matching regulatory entries.</i>"), meta_style))
             story.append(Spacer(1, 6))
 
             for h in priority_hits:
                 src_list = str(h.get("source_list") or h.get("source") or "regulatory_source")
+                friendly_src = _FRIENDLY_SOURCES.get(src_list.lower(), src_list)
                 rec_id = str(h.get("source_id") or "")
                 rec_payload = get_record(src_list, rec_id) or h
-                sections = build_13_sections(rec_payload, src_list)
+                sections = build_structured_record_sections(rec_payload, src_list, copy_date=str(h.get("publication_date") or ""))
 
                 pname = format_name_with_translit(h.get("primary_name") or rec_payload.get("name") or "—")
                 mname = format_name_with_translit(h.get("matched_name") or pname)
@@ -743,7 +751,7 @@ def _build_pdf(
                 reason_str = str(h.get("reason") or h.get("reason_code") or "Match")
 
                 hit_box = [
-                    [Paragraph(sanitize_for_pdf(f"<b>Record: {src_list.upper()} — ID: {rec_id} ({pname})</b>"), cell_style_bold)],
+                    [Paragraph(sanitize_for_pdf(f"<b>Record: {friendly_src} — ID: {rec_id} ({pname})</b>"), cell_style_bold)],
                     [Paragraph(sanitize_for_pdf(f"Matched on '{mname}' | Score: {score_str} | Reason: {reason_str}"), cell_style)],
                 ]
                 t_hitbox = Table(hit_box, colWidths=[523])
@@ -821,7 +829,7 @@ def _build_excel(
         ("Timestamp", timestamp_str),
         ("Windows User", user),
         ("Machine", machine),
-        ("OpenSanctions Used", "Yes" if opensanctions_used else "No"),
+        *( [("OpenSanctions Used", "Yes" if opensanctions_used else "No")] if is_opensanctions_enabled() else [] ),
         ("Thresholds", threshold),
         ("Sound-alike Matching", "ON" if phonetic_enabled else "OFF (Sound-alike matching OFF)"),
         ("Total Candidates", len(hits_to_show)),
@@ -939,12 +947,13 @@ def _build_excel(
 
         for h in priority_hits:
             src_list = str(h.get("source_list") or h.get("source") or "regulatory_source")
+            friendly_src = _FRIENDLY_SOURCES.get(src_list.lower(), src_list)
             rec_id = str(h.get("source_id") or "")
             rec_payload = get_record(src_list, rec_id) or h
-            sections = build_13_sections(rec_payload, src_list)
+            sections = build_structured_record_sections(rec_payload, src_list, copy_date=str(h.get("publication_date") or ""))
             for sec_title, items in sections.items():
                 for label, val in items:
-                    ws_full.append([src_list, rec_id, sec_title, label, val])
+                    ws_full.append([friendly_src, rec_id, sec_title, label, val])
 
     # Column autofit and wrapping on all sheets
     for ws in wb.worksheets:

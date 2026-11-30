@@ -19,10 +19,10 @@ class TestGoldenRegression(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.client = WatchmanClient()
+        cls.client = WatchmanClient(engine="python")
         health = cls.client.health()
         if not health.get("healthy"):
-            raise unittest.SkipTest("Watchman service is not reachable on localhost:8084")
+            raise AssertionError(f"Python screening engine is not healthy: {health}")
 
         with open(GOLDEN_SET_PATH, "r", encoding="utf-8") as f:
             cls.golden_data = json.load(f)
@@ -52,19 +52,22 @@ class TestGoldenRegression(unittest.TestCase):
             for src, exp in expected_lists.items():
                 if exp.get("verified") is True:
                     verified_count += 1
-                    actual_tier = actual_results.get(src, {}).get("best_hit", {}).get("tier")
+                    actual_hit = actual_results.get(src, {}).get("best_hit", {})
+                    actual_tier = actual_hit.get("tier")
+                    actual_score = float(actual_hit.get("score") or 0.0)
                     expected_tier = exp.get("tier")
+                    expected_score = exp.get("score")
                     evidence = exp.get("evidence", "")
 
                     if evidence == "known_clean_entity":
                         # Negative regression lock: MUST NOT be 🔴 on any list
                         if actual_tier == "POTENTIAL_MATCH":
-                            matched_n = actual_results.get(src, {}).get("best_hit", {}).get("matched_name")
+                            matched_n = actual_hit.get("matched_name")
                             mismatches.append(
                                 f"[{query_name}] on '{src}': FALSE RED! Clean entity got 🔴 POTENTIAL_MATCH (Matched: '{matched_n}')"
                             )
                     else:
-                        # Positive regression lock: must match expected 🔴 or 🟠
+                        # Positive regression lock: must match expected 🔴 or 🟠 and score
                         if actual_tier not in ["POTENTIAL_MATCH", "POSSIBLE_MATCH_REVIEW"]:
                             mismatches.append(
                                 f"[{query_name}] on '{src}': expected 🔴 or 🟠 ('{expected_tier}'), but got '{actual_tier}' (Evidence: {evidence})"
@@ -72,6 +75,10 @@ class TestGoldenRegression(unittest.TestCase):
                         elif actual_tier != expected_tier:
                             mismatches.append(
                                 f"[{query_name}] on '{src}': expected '{expected_tier}', got '{actual_tier}' (Evidence: {evidence})"
+                            )
+                        elif expected_score is not None and abs(actual_score - float(expected_score)) > 0.15:
+                            mismatches.append(
+                                f"[{query_name}] on '{src}': score {actual_score:.4f} differs from expected {float(expected_score):.4f} by > 0.15"
                             )
 
 

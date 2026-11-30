@@ -5,16 +5,17 @@
 
 metadata:
   version: "1.1.2"
-  last_updated: "2026-10-27"
+  last_updated: "2026-11-30"
+  reviewed_by: "Sounit Karttikay"
   authority: "Multilateral Sanctions & Export-Control Regimes"
 
 regimes:
   CU:
     country: "Cuba"
     aliases: ["cuba", "republic of cuba", "cuban"]
-    flag: "🇨🇺"
     risk_level: "HIGH"
-    verification_date: "2026-10-27"
+    verification_date: "2026-11-30"
+    reviewed_by: "Sounit Karttikay"
     source_url: "https://ofac.treasury.gov/sanctions-programs-and-country-information/cuba-sanctions"
     us_sanctions:
       type: "Comprehensive Embargo"
@@ -34,16 +35,16 @@ regimes:
       source_url: "https://www.un.org/securitycouncil/sanctions/information"
       summary: "No UN Security Council sanctions."
     export_controls:
-      source_url: "https://www.bis.doc.gov/index.php/regulations/commerce-control-list-ccl"
+      source_url: "https://www.bis.gov/regulations/ear"
       us_ear: "Group E:2 (Unilateral Embargo) & Group E:1 (Terrorist Supporting)"
       us_itar: "22 CFR 126.1 Prohibited Destination"
 
   IR:
     country: "Iran"
     aliases: ["iran", "islamic republic of iran", "iranian"]
-    flag: "🇮🇷"
     risk_level: "HIGH"
-    verification_date: "2026-10-27"
+    verification_date: "2026-11-30"
+    reviewed_by: "Sounit Karttikay"
     source_url: "https://ofac.treasury.gov/sanctions-programs-and-country-information/iran-sanctions"
     us_sanctions:
       type: "Comprehensive Embargo"
@@ -65,16 +66,16 @@ regimes:
       source_url: "https://www.un.org/securitycouncil/content/2231/background"
       summary: "Targeted asset freezes, arms transfer restrictions, and proliferation bans."
     export_controls:
-      source_url: "https://www.bis.doc.gov/index.php/regulations/commerce-control-list-ccl"
+      source_url: "https://www.bis.gov/regulations/ear"
       us_ear: "Group E:1 & E:2 (Comprehensive Embargo)"
       us_itar: "22 CFR 126.1 Prohibited Destination"
 
   KP:
     country: "North Korea"
     aliases: ["north korea", "dprk", "democratic people's republic of korea", "korea, democratic people's republic of"]
-    flag: "🇰🇵"
     risk_level: "HIGH"
-    verification_date: "2026-10-27"
+    verification_date: "2026-11-30"
+    reviewed_by: "Sounit Karttikay"
     source_url: "https://ofac.treasury.gov/sanctions-programs-and-country-information/north-korea-sanctions"
     us_sanctions:
       type: "Comprehensive Embargo"
@@ -96,47 +97,47 @@ regimes:
       source_url: "https://www.un.org/securitycouncil/sanctions/1718"
       summary: "Full sectoral embargo on coal, iron, textiles, seafood; caps on refined petroleum; ban on joint ventures."
     export_controls:
-      source_url: "https://www.bis.doc.gov/index.php/regulations/commerce-control-list-ccl"
+      source_url: "https://www.bis.gov/regulations/ear"
       us_ear: "Group E:1 & E:2 (Comprehensive Embargo)"
       us_itar: "22 CFR 126.1 Prohibited Destination"
 
   SY:
     country: "Syria"
     aliases: ["syria", "syrian arab republic", "syrian"]
-    flag: "🇸🇾"
     risk_level: "HIGH"
-    verification_date: "2026-10-27"
+    verification_date: "2026-11-30"
+    reviewed_by: "Sounit Karttikay"
     source_url: "https://ofac.treasury.gov/sanctions-programs-and-country-information/syria-sanctions"
     us_sanctions:
       type: "Targeted Sanctions (PAARSS) & Selective Authority"
       authority: "E.O. 14312 (effective 1 July 2025) & Promoting Accountability for Assad and Regional Stabilization Sanctions (PAARSS)"
       source_url: "https://ofac.treasury.gov/sanctions-programs-and-country-information/syria-sanctions"
-      summary: "US Syria comprehensive trade and investment embargo revoked effective 1 July 2025 pursuant to E.O. 14312. Note: 31 CFR Part 542 was removed from the CFR on 26 Aug 2025. Targeted authority continues under Promoting Accountability for Assad and Regional Stabilization Sanctions (PAARSS). Hayat Tahrir al-Sham was removed from the SDGT designation on 24 Aug 2026, and Syria's State Sponsor of Terrorism designation was rescinded on 24 Aug 2026 (OFAC FAQ 1220)."
+      summary: "US Syria comprehensive trade and investment embargo revoked effective 1 July 2025 pursuant to E.O. 14312. Note: 31 CFR Part 542 was removed from the CFR on 26 Aug 2025. Targeted authority continues under Promoting Accountability for Assad and Regional Stabilization Sanctions (PAARSS)."
     uk_sanctions:
-      type: "Autonomous Sanctions"
-      authority: "FCDO Syria (Sanctions) (EU Exit) Regulations 2019"
-      source_url: "https://www.gov.uk/government/publications/financial-sanctions-syria"
-      summary: "Targeted asset freezes, trade embargo on crude oil/petroleum, luxury goods, dual-use items."
+      type: "Targeted Sanctions (Post-2025/2026 Easing)"
+      authority: "FCDO Syria (Sanctions) (EU Exit) Regulations 2019 (as amended 2025–2026)"
+      source_url: "https://www.gov.uk/guidance/syria-sanctions-guidance"
+      summary: "Sectoral energy, banking, aviation, and luxury-goods/gold/diamond restrictions lifted in 2025–2026; arms embargo, chemical/internal-repression equipment controls, and targeted asset freezes remain."
     eu_sanctions:
-      type: "Restrictive Measures"
-      authority: "Council Regulation (EU) No 36/2012"
+      type: "Targeted Restrictive Measures (Post-2025 Easing)"
+      authority: "Council Regulation (EU) No 36/2012 (as amended by Reg. 2025/407 and 2025/1098)"
       source_url: "https://www.sanctionsmap.eu/#/main?regime=SYR"
-      summary: "Oil embargo, export restrictions on dual-use items, asset freezes on central bank and officials."
+      summary: "Broad sectoral economic, energy, banking, and transport sanctions lifted in May 2025; arms embargo, internal-repression/monitoring equipment bans, cultural heritage controls, and targeted asset freezes remain."
     un_sanctions:
       type: "Targeted (Selected Entities)"
       source_url: "https://www.un.org/securitycouncil/sanctions/information"
       summary: "Targeted counter-terrorism measures."
     export_controls:
-      source_url: "https://www.bis.doc.gov/index.php/regulations/commerce-control-list-ccl"
+      source_url: "https://www.bis.gov/regulations/ear"
       us_ear: "Group E:1 & E:2 (ITAR and EAR specific restrictions apply)"
       us_itar: "22 CFR 126.1 Prohibited Destination"
 
   RU:
     country: "Russia"
     aliases: ["russia", "russian federation", "russian"]
-    flag: "🇷🇺"
     risk_level: "HIGH"
-    verification_date: "2026-10-27"
+    verification_date: "2026-11-30"
+    reviewed_by: "Sounit Karttikay"
     source_url: "https://ofac.treasury.gov/sanctions-programs-and-country-information/russian-sanctions"
     us_sanctions:
       type: "Selective (Extensive) & Territorial Embargoes"
@@ -158,7 +159,7 @@ regimes:
       source_url: "https://www.un.org/securitycouncil/sanctions/information"
       summary: "No UN Security Council sanctions (veto member)."
     export_controls:
-      source_url: "https://www.bis.doc.gov/index.php/regulations/commerce-control-list-ccl"
+      source_url: "https://www.bis.gov/regulations/ear"
       us_ear: "Country Group D:1, D:5; Extensive EAR Part 746 Section 746.5 / 746.8 restrictions (FDPR)"
       us_itar: "22 CFR 126.1 Prohibited Destination (Subject to exceptions)"
 
@@ -168,9 +169,9 @@ regimes:
       "crimea", "sevastopol", "donetsk", "dnr", "luhansk", "lnr",
       "kherson", "zaporizhzhia", "occupied ukraine", "donbas"
     ]
-    flag: "🇺🇦"
     risk_level: "HIGH"
-    verification_date: "2026-10-27"
+    verification_date: "2026-11-30"
+    reviewed_by: "Sounit Karttikay"
     source_url: "https://ofac.treasury.gov/sanctions-programs-and-country-information/ukraine-russia-related-sanctions"
     us_sanctions:
       type: "Territorial Embargoes"
@@ -192,16 +193,16 @@ regimes:
       source_url: "https://www.un.org/securitycouncil/sanctions/information"
       summary: "No UN Security Council sanctions."
     export_controls:
-      source_url: "https://www.bis.doc.gov/index.php/regulations/commerce-control-list-ccl"
+      source_url: "https://www.bis.gov/regulations/ear"
       us_ear: "EAR 15 CFR Part 746 Section 746.6 (Territorial sanctions on Crimea, DNR, LNR)"
       us_itar: "22 CFR 126.1 Prohibited Destination"
 
   BY:
     country: "Belarus"
     aliases: ["belarus", "republic of belarus", "belarusian", "byelorussia"]
-    flag: "🇧🇾"
     risk_level: "ELEVATED"
-    verification_date: "2026-10-27"
+    verification_date: "2026-11-30"
+    reviewed_by: "Sounit Karttikay"
     source_url: "https://ofac.treasury.gov/sanctions-programs-and-country-information/belarus-sanctions"
     us_sanctions:
       type: "Targeted & Sectoral Government Sanctions"
@@ -223,16 +224,16 @@ regimes:
       source_url: "https://www.un.org/securitycouncil/sanctions/information"
       summary: "No UN Security Council sanctions."
     export_controls:
-      source_url: "https://www.bis.doc.gov/index.php/regulations/commerce-control-list-ccl"
+      source_url: "https://www.bis.gov/regulations/ear"
       us_ear: "Country Group D:1, D:5; EAR Part 746 Section 746.8 controls"
       us_itar: "22 CFR 126.1 Prohibited Destination"
 
   MM:
     country: "Myanmar"
     aliases: ["myanmar", "burma", "burmese"]
-    flag: "🇲🇲"
     risk_level: "ELEVATED"
-    verification_date: "2026-10-27"
+    verification_date: "2026-11-30"
+    reviewed_by: "Sounit Karttikay"
     source_url: "https://ofac.treasury.gov/sanctions-programs-and-country-information/burma-sanctions"
     us_sanctions:
       type: "Targeted & Sectoral Sanctions"
@@ -250,20 +251,20 @@ regimes:
       source_url: "https://www.sanctionsmap.eu/#/main?regime=MMR"
       summary: "Arms embargo, asset freezes on military entities, MOGE restrictions."
     un_sanctions:
-      type: "Targeted Resolutions"
+      type: "None"
       source_url: "https://www.un.org/securitycouncil/sanctions/information"
-      summary: "Arms transfer monitoring and humanitarian resolutions."
+      summary: "No UN Security Council sanctions regime active on Myanmar."
     export_controls:
-      source_url: "https://www.bis.doc.gov/index.php/regulations/commerce-control-list-ccl"
+      source_url: "https://www.bis.gov/regulations/ear"
       us_ear: "Country Group D:1, D:3, D:5; Military End-User (MEU) restrictions"
       us_itar: "22 CFR 126.1 Prohibited Destination"
 
   VE:
     country: "Venezuela"
     aliases: ["venezuela", "bolivarian republic of venezuela", "venezuelan"]
-    flag: "🇻🇪"
     risk_level: "ELEVATED"
-    verification_date: "2026-10-27"
+    verification_date: "2026-11-30"
+    reviewed_by: "Sounit Karttikay"
     source_url: "https://ofac.treasury.gov/sanctions-programs-and-country-information/venezuela-sanctions"
     us_sanctions:
       type: "Government & Sectoral Sanctions"
@@ -285,16 +286,16 @@ regimes:
       source_url: "https://www.un.org/securitycouncil/sanctions/information"
       summary: "No UN Security Council sanctions."
     export_controls:
-      source_url: "https://www.bis.doc.gov/index.php/regulations/commerce-control-list-ccl"
+      source_url: "https://www.bis.gov/regulations/ear"
       us_ear: "Country Group D:1; Military End-User controls"
       us_itar: "22 CFR 126.1 Prohibited Destination"
 
   ZW:
     country: "Zimbabwe"
     aliases: ["zimbabwe", "republic of zimbabwe", "zimbabwean"]
-    flag: "🇿🇼"
     risk_level: "ELEVATED"
-    verification_date: "2026-10-27"
+    verification_date: "2026-11-30"
+    reviewed_by: "Sounit Karttikay"
     source_url: "https://ofac.treasury.gov/sanctions-programs-and-country-information/zimbabwe-sanctions"
     us_sanctions:
       type: "Targeted Global Magnitsky Sanctions"
@@ -316,16 +317,16 @@ regimes:
       source_url: "https://www.un.org/securitycouncil/sanctions/information"
       summary: "No UN Security Council sanctions."
     export_controls:
-      source_url: "https://www.bis.doc.gov/index.php/regulations/commerce-control-list-ccl"
+      source_url: "https://www.bis.gov/regulations/ear"
       us_ear: "Standard EAR licensing requirements"
       us_itar: "22 CFR 126.1 Prohibited Destination (Arms embargo)"
 
   SD:
     country: "Sudan"
     aliases: ["sudan", "republic of the sudan", "sudanese"]
-    flag: "🇸🇩"
     risk_level: "ELEVATED"
-    verification_date: "2026-10-27"
+    verification_date: "2026-11-30"
+    reviewed_by: "Sounit Karttikay"
     source_url: "https://ofac.treasury.gov/sanctions-programs-and-country-information/sudan-sanctions"
     us_sanctions:
       type: "Targeted Sanctions"
@@ -347,6 +348,6 @@ regimes:
       source_url: "https://www.un.org/securitycouncil/sanctions/1591"
       summary: "Arms embargo on Darfur and targeted asset freezes."
     export_controls:
-      source_url: "https://www.bis.doc.gov/index.php/regulations/commerce-control-list-ccl"
+      source_url: "https://www.bis.gov/regulations/ear"
       us_ear: "Country Group D:1"
       us_itar: "22 CFR 126.1 Prohibited Destination"

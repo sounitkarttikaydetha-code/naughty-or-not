@@ -33,7 +33,6 @@ from modules.common.paths import get_logs_dir
 from modules.ownership.models import (
     Counterparty,
     ControlRelation,
-    FourEyesReview,
     Holding,
     KeyPerson,
     OwnershipNode,
@@ -454,7 +453,6 @@ class UBOEngine:
         control_relations: Optional[List[ControlRelation]] = None,
         key_persons: Optional[List[KeyPerson]] = None,
         auto_screen: bool = True,
-        disposition: Optional[FourEyesReview] = None,
         mapping_metadata: Optional[Dict[str, str]] = None,
     ) -> UBOResult:
         """
@@ -666,40 +664,64 @@ class UBOEngine:
 
         eu_ownership_met = (eu_aggregate >= 50.0)
 
-        eu_control_met = False
+        eu_control_indicator = False
         for cr in control_relations:
             if cr.is_blocked and ("eu_csl" in cr.blocked_source.lower() or cr.blocked_source == "user_override"):
-                eu_control_met = True
-                eu_reasons.append(f"{cr.controller_name} (EU designated) exercises control: {cr.description or cr.control_type}")
+                eu_control_indicator = True
+                eu_reasons.append(f"Control indicator: assess — {cr.controller_name} (EU designated) holds {cr.description or cr.control_type}")
 
         for kp in key_persons:
             if kp.is_blocked and ("eu_csl" in kp.blocked_source.lower() or kp.blocked_source == "user_override") and kp.has_appointment_power:
-                eu_control_met = True
-                eu_reasons.append(f"Key person {kp.name} (EU designated) holds appointment authority")
+                eu_control_indicator = True
+                eu_reasons.append(f"Control indicator: assess — key person {kp.name} (EU designated) holds appointment authority")
 
-        eu_criteria_met = eu_ownership_met or eu_control_met
+        eu_criteria_met = eu_ownership_met
+        if eu_criteria_met:
+            eu_verdict_text = "Sanctions ownership or control criteria met (EU Council Regulations)"
+        elif eu_control_indicator:
+            eu_verdict_text = "Control indicator: assess (EU)"
+        else:
+            eu_verdict_text = "No sanctions ownership or control criteria met based on disclosed data (EU)"
+
         eu_verdict = {
             "criteria_met": eu_criteria_met,
             "ownership_criteria_met": eu_ownership_met,
-            "control_criteria_met": eu_control_met,
+            "control_criteria_met": False,
+            "control_indicator": eu_control_indicator,
             "aggregate_pct": round(eu_aggregate, 2),
             "threshold_pct": 50.0,
             "operator": ">=",
             "assumption_note": "Evaluated with aggregation of designated owners (EU Commission Guidance conservative default).",
             "reasons": eu_reasons,
-            "verdict_text": (
-                "Sanctions ownership or control criteria met (EU Council Regulations)"
-                if eu_criteria_met else
-                "No sanctions ownership or control criteria met based on disclosed data (EU)"
-            ),
+            "verdict_text": eu_verdict_text,
         }
 
-        # 4.3 UK Ownership & Control (OFSI) (>50% required; aggregation conservative shown alongside)
+        # 4.3 UK Sanctions List (FCDO) (>50% required; multi-level look-through; aggregation conservative shown alongside)
         uk_reasons = []
         uk_notes = []
 
         uk_condition_1_met = False
         uk_conservative_aggregate = 0.0
+
+        def _check_uk_entity_majority(ent_name: str, depth: int = 0, visited: Optional[Set[str]] = None) -> Tuple[bool, str]:
+            clean = ent_name.strip().lower()
+            v = set(visited or set())
+            if clean in v or depth > 8:
+                return False, ""
+            v.add(clean)
+            p_h = party_info.get(clean)
+            if p_h and p_h.is_blocked and ("uk_csl" in p_h.blocked_source.lower() or p_h.blocked_source == "user_override"):
+                return True, p_h.shareholder_name
+            for sub_h in holdings_by_entity.get(clean, []):
+                if sub_h.share_pct > 50.0:
+                    if sub_h.is_blocked and ("uk_csl" in sub_h.blocked_source.lower() or sub_h.blocked_source == "user_override"):
+                        return True, f"{sub_h.shareholder_name} (>50% in {ent_name})"
+                    ok, chain = _check_uk_entity_majority(sub_h.shareholder_name, depth + 1, v)
+                    if ok:
+                        return True, f"{chain} -> >50% in {ent_name}"
+                elif abs(sub_h.share_pct - 50.0) < 0.001 and sub_h.is_blocked and ("uk_csl" in sub_h.blocked_source.lower() or sub_h.blocked_source == "user_override"):
+                    uk_notes.append(f"Boundary notice: {sub_h.shareholder_name} holds exactly 50.0% in intermediate {ent_name} (UK Condition 1 requires strictly >50%).")
+            return False, ""
 
         for d in direct_target_holdings:
             sh_name = d.shareholder_name.strip()
@@ -710,15 +732,11 @@ class UBOEngine:
                     uk_reasons.append(f"{sh_name} (UK designated) holds {d.share_pct}% shares (>50% condition met)")
                 elif abs(d.share_pct - 50.0) < 0.001:
                     uk_notes.append(f"Boundary notice: {sh_name} holds exactly 50.0% (UK requires strictly >50% for Condition 1).")
-            else:
-                sub_subs = holdings_by_entity.get(sh_name.lower(), [])
-                for sub_h in sub_subs:
-                    if sub_h.is_blocked and ("uk_csl" in sub_h.blocked_source.lower() or sub_h.blocked_source == "user_override"):
-                        if sub_h.share_pct > 50.0 and d.share_pct > 50.0:
-                            uk_condition_1_met = True
-                            uk_reasons.append(f"{sub_h.shareholder_name} holds >50% in {sh_name}, which holds >50% in {target_name}")
-                        elif abs(sub_h.share_pct - 50.0) < 0.001:
-                            uk_notes.append(f"Boundary notice: {sub_h.shareholder_name} holds exactly 50.0% in intermediate {sh_name} (UK Condition 1 requires strictly >50%).")
+            elif d.share_pct > 50.0:
+                ok, chain = _check_uk_entity_majority(sh_name, depth=1)
+                if ok:
+                    uk_condition_1_met = True
+                    uk_reasons.append(f"{chain} -> {d.share_pct}% in {target_name} (>50% multi-level condition met)")
 
         uk_condition_2_met = False
         for cr in control_relations:
@@ -836,12 +854,12 @@ class UBOEngine:
         self_declared_share = round(self_declared_sum, 2)
 
         # ---------------------------------------------------------------------
-        # 7. Four-Eyes Review & Schedule
+        # 7. Automatic append-only audit metadata (Windows user + timestamp)
         # ---------------------------------------------------------------------
-        review_obj = disposition or FourEyesReview()
-        has_risk = bool(risk_indicators or ofac_criteria_met or eu_criteria_met or uk_criteria_met or un_mha_flags)
-        months_due = 6 if has_risk else 12
-        review_obj.review_due_date = (datetime.now(timezone.utc) + timedelta(days=months_due * 30)).strftime("%Y-%m-%d")
+        import getpass
+        import os as _os
+        prepared_by = _os.environ.get("USERNAME") or getpass.getuser() or "unknown"
+        prepared_at = datetime.now(timezone.utc).isoformat()
 
         look_through_summary = []
         for h in holdings:
@@ -901,7 +919,8 @@ class UBOEngine:
             ofac_verdict=ofac_verdict,
             eu_blocked=eu_criteria_met,
             eu_ownership_blocked=eu_ownership_met,
-            eu_control_blocked=eu_control_met,
+            eu_control_blocked=False,
+            eu_control_indicator=eu_control_indicator,
             eu_reasons=eu_reasons,
             eu_verdict=eu_verdict,
             uk_blocked=uk_criteria_met,
@@ -918,7 +937,8 @@ class UBOEngine:
             mapping_version=m_ver,
             mapping_hash=m_hash,
             mapping_metadata=m_meta,
-            disposition=review_obj,
+            prepared_by=prepared_by,
+            prepared_at=prepared_at,
             execution_time_ms=round(duration_ms, 2),
         )
 
@@ -932,7 +952,6 @@ class UBOEngine:
         target_name: str,
         nodes: List[OwnershipNode],
         auto_screen: bool = True,
-        disposition: Optional[FourEyesReview] = None,
     ) -> UBOResult:
         """Backwards-compatible API accepting OwnershipNodes."""
         cp = Counterparty(name=target_name)
@@ -970,7 +989,6 @@ class UBOEngine:
             holdings=holdings,
             control_relations=control_relations,
             auto_screen=auto_screen,
-            disposition=disposition,
         )
 
     def save_ownership_check(self, res: UBOResult) -> None:
@@ -1024,12 +1042,12 @@ class UBOEngine:
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 res.target_name,
-                res.disposition.timestamp,
-                res.disposition.status,
-                res.disposition.preparer,
-                res.disposition.reviewer,
-                res.disposition.review_due_date,
-                res.disposition.version,
+                res.prepared_at or datetime.now(timezone.utc).isoformat(),
+                "Prepared",
+                res.prepared_by,
+                "",
+                "",
+                1,
                 res.ofac_verdict.get("verdict_text", ""),
                 res.eu_verdict.get("verdict_text", ""),
                 res.uk_verdict.get("verdict_text", ""),
@@ -1039,6 +1057,8 @@ class UBOEngine:
                     "effective_holdings": res.effective_holdings,
                     "validation_errors": res.validation_errors,
                     "diligence_triggers": res.diligence_triggers,
+                    "prepared_by": res.prepared_by,
+                    "prepared_at": res.prepared_at,
                 }),
             ))
             check_id = cur.lastrowid
@@ -1077,7 +1097,7 @@ class UBOEngine:
             conn = sqlite3.connect(str(db_path))
             cursor = conn.cursor()
 
-            overall_verdict = "BLOCKED" if (res.ofac_blocked or res.eu_blocked or res.uk_blocked) else "CLEAR"
+            overall_verdict = "CRITERIA_MET" if (res.ofac_blocked or res.eu_blocked or res.uk_blocked) else "NO_CRITERIA_MET"
             details = {
                 "target": res.target_name,
                 "nodes_count": len(res.nodes),
@@ -1085,9 +1105,8 @@ class UBOEngine:
                 "ofac_pct": res.ofac_aggregate_pct,
                 "eu_blocked": res.eu_blocked,
                 "uk_blocked": res.uk_blocked,
-                "disposition_status": res.disposition.status,
-                "preparer": res.disposition.preparer,
-                "reviewer": res.disposition.reviewer,
+                "prepared_by": res.prepared_by,
+                "prepared_at": res.prepared_at,
             }
 
             cursor.execute("""

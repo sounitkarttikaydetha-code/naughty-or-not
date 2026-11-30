@@ -252,8 +252,8 @@ def score_query_against_entity_names(
     best_match = best_pair_combination_jaro_winkler(query_tokens, primary_tokens)
     best_tokens = primary_tokens
 
-    # Alternate names (if not already exact >= 0.99)
-    if best_match < 0.99 and alt_names_tokens:
+    # Alternate names (evaluate all for order-independence)
+    if alt_names_tokens:
         for alt_tokens in alt_names_tokens:
             if not alt_tokens:
                 continue
@@ -261,11 +261,9 @@ def score_query_against_entity_names(
             if cand > best_match:
                 best_match = cand
                 best_tokens = alt_tokens
-                if best_match >= 0.99:
-                    break
 
     # Historical names (penalized by 0.95 factor)
-    if best_match < 0.99 and historical_tokens:
+    if historical_tokens:
         for h_tokens in historical_tokens:
             if not h_tokens:
                 continue
@@ -273,13 +271,15 @@ def score_query_against_entity_names(
             if cand > best_match:
                 best_match = cand
                 best_tokens = h_tokens
-                if best_match >= 0.99:
-                    break
 
-    # Adjust score based on quality: require >= 2 matching terms for multi-term query
+    # Adjust score based on quality: require >= 2 actual matching terms for multi-term query
     # Port of similarity_fuzzy.go adjustScoreBasedOnQuality
     if len(query_tokens) >= 2:
-        matching_terms = len(query_tokens) if best_match > 0.90 else 0
+        matching_terms = sum(
+            1
+            for q in query_tokens
+            if any(_token_similarity_cached(q, bt) >= 0.85 for bt in best_tokens)
+        )
         if matching_terms < 2:
             best_match *= 0.80
 

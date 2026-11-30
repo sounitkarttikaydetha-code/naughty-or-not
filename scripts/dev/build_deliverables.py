@@ -10,6 +10,7 @@ Single script that:
 7. Consolidates reviews/evidence.json and deliverables/evidence.json.
 """
 import csv
+from datetime import datetime, timezone
 import hashlib
 import importlib.metadata
 import json
@@ -485,7 +486,7 @@ def build_inventory() -> dict:
             "main_title": MAIN_TITLE,
             "version": APP_VERSION,
             "release_tag": RELEASE_TAG,
-            "build_date": "2026-11-10",
+            "build_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
             "python_runtime": "3.14.10",
             "prepared_by": AUTHOR_ATTRIBUTION,
             "components_count": len(components),
