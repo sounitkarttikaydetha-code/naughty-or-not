@@ -70,19 +70,20 @@ def _load_fatf_config() -> Tuple[Dict[str, Any], Path]:
 _cfg, ACTIVE_CONFIG_PATH = _load_fatf_config()
 CONFIG_PATH = ACTIVE_CONFIG_PATH
 
-FATF_STATEMENT_DATE = _cfg.get("statement_date", _cfg.get("fatf_statement_date", "2026-06-19"))
+FATF_STATEMENT_DATE = _cfg.get("statement_date", _cfg.get("fatf_statement_date", "2026-10-30"))
+FATF_NOTICE_DATE = _cfg.get("notice_date", _cfg.get("updated_at", "2026-11-11"))
 PLENARY_MONTHS = _cfg.get("plenary_months", [2, 6, 10])
 PLENARY_CYCLE = _cfg.get("plenary_cycle", "February / June / October")
 PLENARY_NOTE = _cfg.get(
     "plenary_note",
-    "FATF Plenaries are held three times a year in February, June, and October. Next plenary: October 2026.",
+    "FATF Plenaries are held three times a year in February, June, and October. Next plenary: February 2027.",
 )
 SOURCE_URLS = _cfg.get(
     "source_urls",
     {
         "landing_page": "https://www.fatf-gafi.org/en/topics/high-risk-and-other-monitored-jurisdictions.html",
-        "high_risk": "https://www.fatf-gafi.org/en/publications/High-risk-and-other-monitored-jurisdictions/Call-for-action-june-2026.html",
-        "increased_monitoring": "https://www.fatf-gafi.org/en/publications/High-risk-and-other-monitored-jurisdictions/Increased-monitoring-june-2026.html",
+        "high_risk": "https://www.fatf-gafi.org/en/publications/High-risk-and-other-monitored-jurisdictions/Call-for-action-october-2026.html",
+        "increased_monitoring": "https://www.fatf-gafi.org/en/publications/High-risk-and-other-monitored-jurisdictions/Increased-monitoring-october-2026.html",
     },
 )
 
@@ -194,6 +195,7 @@ def check_plenary_refresh(current_date: Optional[datetime] = None) -> Dict[str, 
     status = "UPDATE_DUE" if refresh_due else "UP_TO_DATE"
     return {
         "statement_date": FATF_STATEMENT_DATE,
+        "notice_date": FATF_NOTICE_DATE,
         "plenary_cycle": PLENARY_CYCLE,
         "plenary_note": PLENARY_NOTE,
         "last_checked": now.strftime("%Y-%m-%d"),

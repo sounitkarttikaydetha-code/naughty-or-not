@@ -38,3 +38,6 @@ scripts/dev/fix_own_tabs.py
 junit_ci.xml
 .ci-venv/
 
+
+# Handover pack (never pushed)
+handover/

@@ -892,6 +892,18 @@ with tab_screened:
         if not primary_query:
             st.error("Please enter a Name or Registration number to screen.")
             st.stop()
+        if len(primary_query) > 200:
+            primary_query = primary_query[:200]
+            st.info("Query capped at 200 characters.")
+        has_any_id = any((x or "").strip() for x in (id_input, msn_input, imo_input))
+        if not any(ch.isalpha() for ch in primary_query) and not has_any_id:
+            st.error("Please enter a valid name or identifier containing letters.")
+            st.stop()
+        if len(primary_query) <= 2 and not has_any_id:
+            from modules.screening.tiering import get_airline_alias_row
+            if search_type not in ("Airline", "Organisation") or get_airline_alias_row(primary_query) is None:
+                st.error("Query must be at least 3 characters unless searching a known airline code or identifier.")
+                st.stop()
 
         # Update manual check name box as well
         st.session_state.manual_check_name = primary_query
@@ -1395,7 +1407,7 @@ with tab_screened:
             st.warning("**Sound-alike matching OFF** — Screening conducted with phonetic expansion disabled.")
 
         if res["search_type"] == "Person" and "POTENTIAL MATCH" in res["banner_text"] and not (res["dob_entered"] or res["nat_entered"]):
-            st.info("**Add DOB / nationality to refine** this person search and clear potential name conflicts.")
+            st.info("Common name: add date of birth or nationality.")
 
         if res.get("is_non_latin") and res.get("banner_type") != "warning":
             st.warning(f"**Non-Latin Input:** {res.get('non_latin_warning')}")

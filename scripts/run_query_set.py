@@ -22,6 +22,7 @@ if str(ROOT) not in sys.path:
 
 from modules.aviation.client import AviationClient
 from modules.engine.engine import PythonEngine
+from modules.india.client import IndiaClient
 from modules.screening.country import CountryEngine
 from modules.screening.tiering import screen_query_all_lists
 
@@ -134,6 +135,44 @@ def _percentile(values: List[float], pct: float) -> float:
     return ordered[idx]
 
 
+def _mha_source_name(match_rec: Dict[str, Any]) -> str:
+    rec_id = str(match_rec.get("id") or "")
+    sched = str(match_rec.get("schedule") or "").lower()
+    if rec_id.startswith("IN-UAPA-IND") or "fourth schedule" in sched:
+        return "in_mha_fourth_schedule"
+    if rec_id.startswith("IN-UAPA-ASSOC") or "unlawful" in sched:
+        return "in_mha_unlawful_assoc"
+    return "in_mha_first_schedule"
+
+
+def _merge_india_results(
+    list_res: Dict[str, Dict[str, Any]],
+    in_res: Dict[str, Any],
+) -> None:
+    in_tier = str(in_res.get("tier") or "NO_MATCH")
+    if in_tier not in {"POTENTIAL_MATCH", "POSSIBLE_MATCH_REVIEW"}:
+        return
+    tier_label = "LIKELY" if in_tier == "POTENTIAL_MATCH" else "POSSIBLE"
+    bucket_key = "red_hits" if in_tier == "POTENTIAL_MATCH" else "orange_hits"
+    for m in in_res.get("matches") or []:
+        src = _mha_source_name(m)
+        hit = {
+            "source_id": m.get("id") or "",
+            "primary_name": m.get("listed_name") or "",
+            "matched_name": m.get("matched_name") or "",
+            "score": float(m.get("score") or 0.0),
+            "tier": tier_label,
+            "source_list": src,
+            "program": m.get("schedule") or "",
+        }
+        entry = list_res.setdefault(
+            src, {"red_hits": [], "orange_hits": [], "info_hits": [], "best_hit": None}
+        )
+        entry[bucket_key].append(hit)
+        if entry["best_hit"] is None or hit["score"] > float(entry["best_hit"].get("score") or 0.0):
+            entry["best_hit"] = hit
+
+
 def run_benchmark() -> int:
     with QUERY_SET_PATH.open("r", encoding="utf-8", newline="") as f:
         queries = list(csv.DictReader(f))
@@ -141,6 +180,7 @@ def run_benchmark() -> int:
     eng = PythonEngine()
     aviation = AviationClient()
     country_eng = CountryEngine()
+    india_client = IndiaClient()
 
     out_rows: List[Dict[str, Any]] = []
     timings_ms: List[float] = []
@@ -174,9 +214,14 @@ def run_benchmark() -> int:
                 overall_tier = tier_val.upper()
                 top_source = "country_engine"
                 top_name = str(cres.get("country") or query)
-                regimes = cres.get("sanctions_regimes") or []
-                fatf = cres.get("fatf_status") or ""
-                extra_detail = f"regimes={len(regimes)};fatf={fatf};faa={cres.get('faa_category', '')}"
+                regimes_data = cres.get("regimes_data") or {}
+                active_regimes = [
+                    k for k in ("us_sanctions", "uk_sanctions", "eu_sanctions", "un_sanctions")
+                    if str((regimes_data.get(k) or {}).get("type") or "").strip().lower() not in {"", "none"}
+                ]
+                fatf = cres.get("fatf_finding") or "CLEAR"
+                eu_air = cres.get("eu_banned_airlines_count", 0)
+                extra_detail = f"regimes={len(active_regimes)};fatf={fatf};eu_air={eu_air}"
             elif search_type.strip().lower() == "aircraft":
                 ares = aviation.check_aircraft(registration=query)
                 list_res = screen_query_all_lists(
@@ -214,6 +259,13 @@ def run_benchmark() -> int:
                     enable_transliteration=True,
                     identifiers=id_vals,
                 )
+                in_type = (
+                    "INDIVIDUAL"
+                    if q_type and q_type.lower() == "person"
+                    else ("ALL" if q_type is None else "ORGANIZATION")
+                )
+                in_res = india_client.screen(query, search_type=in_type)
+                _merge_india_results(list_res, in_res)
                 (
                     overall_tier,
                     top_source,
@@ -240,6 +292,7 @@ def run_benchmark() -> int:
                 "search_type": search_type,
                 "category": category,
                 "expected": expected,
+                "expected_record_ids": row.get("expected_record_ids", ""),
                 "note": note,
                 "overall_tier": overall_tier,
                 "top_source": top_source,
@@ -264,10 +317,20 @@ def run_benchmark() -> int:
         writer.writerows(out_rows)
 
     # Index A_known_listed by normalized query string for B comparison
+    # B4: A hit counts only if an expected_record_ids entry is returned (when specified).
     a_rows = [r for r in out_rows if r["category"] == "A_known_listed"]
     a_by_query: Dict[str, Dict[str, Any]] = {r["query"].strip().lower(): r for r in a_rows}
-    a_hits = [r for r in a_rows if r["overall_tier"] in {"LIKELY", "POSSIBLE"}]
-    a_misses = [r for r in a_rows if r["overall_tier"] not in {"LIKELY", "POSSIBLE"}]
+    a_hits: List[Dict[str, Any]] = []
+    a_misses: List[Dict[str, Any]] = []
+    for r in a_rows:
+        tier_ok = r["overall_tier"] in {"LIKELY", "POSSIBLE"}
+        exp_ids = set(filter(None, (r.get("expected_record_ids") or "").split("|")))
+        got_ids = set(filter(None, (r.get("all_hit_ids") or "").split("|")))
+        id_ok = bool(exp_ids & got_ids) if exp_ids else True
+        if tier_ok and id_ok:
+            a_hits.append(r)
+        else:
+            a_misses.append(r)
 
     b_rows = [r for r in out_rows if r["category"].startswith("B_variant_")]
     b_same = 0

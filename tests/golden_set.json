@@ -1071,7 +1071,7 @@
       "uk_csl": {
         "tier": "POTENTIAL_MATCH",
         "reason": "core_name",
-        "score": 0.5990343749999999,
+        "score": 0.81225,
         "primary_name": "JSC Siberia Airlines",
         "matched_name": "S7 Airlines",
         "source_id": "RUS2426",

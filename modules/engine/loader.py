@@ -494,8 +494,10 @@ def load_uk_csl(path: Path) -> Tuple[List[EntityRecord], str]:
 
             if gender in ["male", "female"] or dob or passport or "individual" in ent_type_col:
                 mapped_type = "person"
-            elif ship_type:
+            elif ship_type or "ship" in ent_type_col or "vessel" in ent_type_col:
                 mapped_type = "vessel"
+            elif "aircraft" in ent_type_col:
+                mapped_type = "aircraft"
             else:
                 mapped_type = "business"
 
