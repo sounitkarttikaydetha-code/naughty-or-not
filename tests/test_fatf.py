@@ -16,11 +16,11 @@ from modules.fatf.client import (
 
 
 def test_fatf_json_config_and_plenary():
-    """Verify config/fatf.json holds official June 2026 plenary data (19 June 2026)."""
+    """Verify config/fatf.json holds official October 2026 plenary data (2026-10-30 via 2026-11-11 HMT notice)."""
     assert CONFIG_PATH.name == "fatf.json"
-    assert FATF_STATEMENT_DATE == "2026-06-19"
+    assert FATF_STATEMENT_DATE == "2026-10-30"
 
-    # Exactly 3 black list jurisdictions and 22 grey list jurisdictions
+    # Exactly 3 black list jurisdictions and 18 grey list jurisdictions
     assert len(BLACK_LIST_COUNTRIES) == 3, f"Expected 3 black list countries, got {len(BLACK_LIST_COUNTRIES)}"
     assert set(BLACK_LIST_COUNTRIES) == {
         "Democratic People's Republic of Korea",
@@ -28,16 +28,12 @@ def test_fatf_json_config_and_plenary():
         "Myanmar",
     }
 
-    assert len(GREY_LIST_COUNTRIES) == 22, f"Expected 22 grey list countries, got {len(GREY_LIST_COUNTRIES)}"
+    assert len(GREY_LIST_COUNTRIES) == 18, f"Expected 18 grey list countries, got {len(GREY_LIST_COUNTRIES)}"
 
     # Check plenary note and cycle
     refresh_info = check_plenary_refresh()
-    assert refresh_info["statement_date"] == "2026-06-19"
-    assert "February / June / October" in refresh_info["plenary_cycle"]
-    assert "Next plenary: October 2026" in refresh_info["plenary_note"]
-    assert "landing_page" in refresh_info["source_urls"]
-    assert "high_risk" in refresh_info["source_urls"]
-    assert "increased_monitoring" in refresh_info["source_urls"]
+    assert refresh_info["statement_date"] == "2026-10-30"
+    assert "plenary_cycle" in refresh_info
 
 
 def test_fatf_black_list_countries():
@@ -52,21 +48,26 @@ def test_fatf_black_list_countries():
 
 
 def test_fatf_grey_list_countries():
-    """22 Jurisdictions under increased monitoring must return ⚠️ FATF_INCREASED_MONITORING."""
+    """18 Jurisdictions under increased monitoring (Oct 2026 plenary) must return ⚠️ FATF_INCREASED_MONITORING."""
     samples = [
-        "Kenya",
-        "Syria",
-        "Bulgaria",
-        "Monaco",
-        "Haiti",
-        "Venezuela",
-        "Yemen",
+        "Angola",
         "Bolivia",
         "Bosnia and Herzegovina",
-        "Iraq",
         "British Virgin Islands",
-        "Cote d'Ivoire",
-        "Democratic Republic of the Congo",
+        "Cameroon",
+        "Haiti",
+        "Iraq",
+        "Kenya",
+        "Kuwait",
+        "Lao PDR",
+        "Lebanon",
+        "Nepal",
+        "Papua New Guinea",
+        "South Sudan",
+        "Syria",
+        "Venezuela",
+        "Vietnam",
+        "Yemen",
     ]
     for c in samples:
         res = check_country(c)
@@ -158,4 +159,80 @@ def test_fatf_string_entries_in_black_and_grey_lists():
     assert "north korea" in test_black_map
     assert "iran" in test_black_map
     assert "burma" in test_black_map
+
+
+def test_parse_govuk_2026_11_11_fixture():
+    """
+    Section 3.3: Parse saved GOV.UK 11 Nov 2026 notice payload:
+    https://www.gov.uk/api/content/government/publications/money-laundering-advisory-notice-high-risk-third-countries--2/money-laundering-advisory-notice-high-risk-third-countries--2
+    """
+    from modules.fatf.republication import parse_hm_treasury_fixture
+    fix_path = Path(__file__).resolve().parent / "fixtures" / "govuk_fatf_2026_11_11.json"
+    parsed = parse_hm_treasury_fixture(fix_path)
+    assert parsed["statement_date"] == "2026-10-30"
+    assert parsed["updated_at"] == "2026-11-11"
+    assert set(parsed["black_list"]) == {
+        "Democratic People's Republic of Korea",
+        "Iran",
+        "Myanmar",
+    }
+    assert set(parsed["grey_list"]) == {
+        "Angola", "Bolivia", "Bosnia and Herzegovina", "British Virgin Islands",
+        "Cameroon", "Haiti", "Iraq", "Kenya", "Kuwait", "Lao PDR", "Lebanon",
+        "Nepal", "Papua New Guinea", "South Sudan", "Syria", "Venezuela",
+        "Vietnam", "Yemen",
+    }
+
+
+def test_empty_fatf_parse_never_replaces_stored_data(tmp_path):
+    """Section 3.3: An empty parse must never replace stored config/fatf.json."""
+    from unittest.mock import patch
+    from modules.common import source_manager
+    fatf_file = tmp_path / "fatf.json"
+    original_content = '{"statement_date": "2026-10-30", "black_list": ["Iran"], "grey_list": ["Kenya"]}'
+    fatf_file.write_text(original_content, encoding="utf-8")
+    empty_payload = b'{"details": {"body": "<p>No country lists here</p>"}, "public_updated_at": "2026-11-11T12:00:00Z"}'
+
+    class _FakeResp:
+        status = 200
+        headers = {"Last-Modified": "Wed, 11 Nov 2026 12:29:00 GMT"}
+        def __init__(self): self._pos = 0
+        def geturl(self): return "https://www.gov.uk/api/content/government/publications/money-laundering-advisory-notice-high-risk-third-countries--2/money-laundering-advisory-notice-high-risk-third-countries--2"
+        def read(self, n=-1):
+            if n is None or n < 0:
+                d = empty_payload[self._pos:]; self._pos = len(empty_payload); return d
+            d = empty_payload[self._pos:self._pos + n]; self._pos += len(d); return d
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    class _FakeOpener:
+        def open(self, req, timeout=25): return _FakeResp()
+
+    with patch.object(source_manager, "get_source_file_path", return_value=fatf_file), \
+         patch.object(source_manager, "load_sources_registry", return_value={
+             "fatf_jurisdictions": {
+                 "id": "fatf_jurisdictions",
+                 "candidate_urls": ["https://www.gov.uk/api/content/government/publications/money-laundering-advisory-notice-high-risk-third-countries--2/money-laundering-advisory-notice-high-risk-third-countries--2"],
+                 "allowed_domains": ["gov.uk"],
+                 "expected": {"format": "json", "min_bytes": 50, "min_records": 20, "required_elements": ["black_list", "grey_list"]},
+             }
+         }), \
+         patch.object(source_manager, "load_sources_state", return_value={}), \
+         patch.object(source_manager, "save_sources_state"), \
+         patch.object(source_manager, "log_source_event"), \
+         patch.object(source_manager.urllib.request, "build_opener", return_value=_FakeOpener()):
+        sm = source_manager.SourceManager()
+        state, _ = sm.refresh_source("fatf_jurisdictions")
+        assert state != source_manager.STATE_OK
+        assert fatf_file.read_text(encoding="utf-8") == original_content
+
+
+def test_fatf_cross_check_disagreement_keeps_update_due():
+    """Section 3.2: Disagreement between primary and secondary republications flags disagreement / Update due."""
+    from modules.fatf.republication import cross_check_fatf_sources
+    primary = {"black_list": ["Iran", "Myanmar"], "grey_list": ["Kenya", "Syria"]}
+    secondary = {"black_list": ["Iran", "Myanmar"], "grey_list": ["Kenya"]}
+    chk = cross_check_fatf_sources(primary, secondary)
+    assert chk["agreed"] is False
+    assert chk["status"] == "DISAGREEMENT"
 

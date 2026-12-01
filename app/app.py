@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 # Ensure project root is in sys.path
-PROJECT_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 os.chdir(str(PROJECT_ROOT))
@@ -67,7 +67,7 @@ except ImportError:
 from modules.screening.tiering import screen_query_all_lists
 from modules.watchman.client import WatchmanClient
 
-PROJECT_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SOURCES_YAML = PROJECT_ROOT / "config" / "sources.yaml"
 
 from modules.common.paths import get_reports_dir, get_logs_dir, get_app_data_dir, get_index_db_path
@@ -585,9 +585,21 @@ with st.sidebar:
         from modules.common.source_manager import SourceManager
         all_states, sm_registry = get_cached_source_states()
         sm = SourceManager()
+        screening_items = [
+            (sid, s) for sid, s in sm_registry.items()
+            if not (sid == "os_bulk" and not OPENSANCTIONS_ENABLED)
+            and not s.get("reference_only")
+            and s.get("parser") != "reference_cross_check"
+        ]
+        screening_current = sum(
+            1 for sid, _ in screening_items
+            if (all_states.get(sid, {}).get("state", "OK") == "OK")
+        )
+        st.caption(f"Screening sources: {screening_current} of {len(screening_items)} current")
         for sid, s in sm_registry.items():
             if sid == "os_bulk" and not OPENSANCTIONS_ENABLED:
                 continue
+            is_ref_only = bool(s.get("reference_only") or s.get("parser") == "reference_cross_check")
             st_entry = all_states.get(sid, {})
             fname = FRIENDLY_SOURCE_NAMES.get(sid, sid)
             auth = s.get("authority", "")
@@ -604,10 +616,11 @@ with st.sidebar:
                 "NOT_CHECKED": "[NOT CHECKED]",
                 "MISSING": "[NOT CHECKED]",
             }
-            status_tag = status_label_map.get(status, "[ERROR]")
+            status_tag = "[REFERENCE]" if is_ref_only else status_label_map.get(status, "[ERROR]")
             marker_key = (
-                "CLEAR" if status == "OK"
-                else ("POSSIBLE" if status == "STALE" else ("NOT_CHECKED" if status in ["UNAVAILABLE", "NOT_CHECKED", "MISSING"] else "LIKELY"))
+                "INFO" if is_ref_only
+                else ("CLEAR" if status == "OK"
+                      else ("POSSIBLE" if status == "STALE" else ("NOT_CHECKED" if status in ["UNAVAILABLE", "NOT_CHECKED", "MISSING"] else "LIKELY")))
             )
             with st.expander(f"{status_tag} {fname}", expanded=False):
                 st.markdown(render_status_chip(marker_key), unsafe_allow_html=True)

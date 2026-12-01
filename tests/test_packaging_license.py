@@ -11,7 +11,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 class TestPackagingLicense(unittest.TestCase):
     def test_build_spec_excludes_gpl_darkgarden(self):
         """build.spec must exist and explicitly exclude GPL DarkGarden font."""
-        spec_path = PROJECT_ROOT / "build.spec"
+        spec_path = PROJECT_ROOT / "installer" / "build.spec"
         self.assertTrue(spec_path.is_file(), "build.spec must exist in project root")
 
         content = spec_path.read_text(encoding="utf-8")
