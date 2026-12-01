@@ -2,6 +2,15 @@
 
 **Prepared by: Antigravity (AI assistant), for review by Sounit Karttikay**
 
+## v1.2.4 (01 Dec 2026)
+- **Records DB & Source Updates:** Synchronized records database, updated FATF October 2026 parser, and refined EU person mapping.
+- **Root Layout & Release Assets:** Cleaned repository root layout and standardized release asset packaging.
+
+### Known limitations
+- Indian MHA list coverage in search and some false positives on common names are being corrected in the next update.
+
+---
+
 ## v1.2.2 (30 Nov 2026)
 - **Original Light UI Restored:** Restored the light theme across both light and dark Windows colour settings, fixed expander header contrast, removed duplicate banners and duplicate threshold legends, replaced status emojis with drawn status markers, and replaced wide copy boxes with compact Copy name / Copy ID buttons.
 - **Clean Structured Full Records:** Full sanctions records now render in clean two-column sections with parsed date/place of birth, nationality, citizenship, and identity document details from OFAC remarks, friendly list and entity-type labels, and no raw HTML or technical dumps in the default view.
