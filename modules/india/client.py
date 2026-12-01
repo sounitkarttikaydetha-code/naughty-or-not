@@ -88,8 +88,8 @@ def score_match(query: str, target: str) -> Tuple[bool, float]:
         ratio = len(t_tokens) / len(q_tokens)
         return True, 0.75 + 0.15 * ratio
 
-    # 3. Core distinctive phrase match
-    if len(q_distinctive) >= 2:
+    # 3. Core distinctive phrase match (require >= 2 distinctive tokens on both sides)
+    if len(q_distinctive) >= 2 and len(t_distinctive) >= 2:
         q_phrase = " ".join(q_distinctive)
         t_phrase = " ".join(t_distinctive)
         if q_phrase in t_norm or t_phrase in q_norm:

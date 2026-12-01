@@ -1,8 +1,15 @@
 {
   "statement_date": "2026-10-30",
   "raw_statement_date": "30 October 2026",
+  "notice_date": "2026-11-11",
   "updated_at": "2026-11-11",
   "attribution": "FATF lists (30 October 2026 plenary) — via HM Treasury advisory notice, updated 2026-11-11",
+  "source_urls": {
+    "landing_page": "https://www.fatf-gafi.org/en/topics/high-risk-and-other-monitored-jurisdictions.html",
+    "high_risk": "https://www.fatf-gafi.org/en/publications/High-risk-and-other-monitored-jurisdictions/Call-for-action-october-2026.html",
+    "increased_monitoring": "https://www.fatf-gafi.org/en/publications/High-risk-and-other-monitored-jurisdictions/Increased-monitoring-october-2026.html",
+    "hm_treasury_notice": "https://www.gov.uk/government/publications/money-laundering-advisory-notice-high-risk-third-countries--2"
+  },
   "black_list": [
     "Democratic People's Republic of Korea",
     "Iran",

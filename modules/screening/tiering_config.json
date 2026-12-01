@@ -24,7 +24,9 @@
     "industries",
     "enterprises",
     "airport",
-    "airports"
+    "airports",
+    "platform",
+    "platforms"
   ],
   "alias_split_delimiters": [
     "d/b/a",

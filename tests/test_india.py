@@ -137,3 +137,30 @@ def test_raw_index_india_counts():
     assert len(fs_records) == 48, f"Expected 48 First Schedule organisations in raw index, got {len(fs_records)}"
     assert len(ind_records) == 80, f"Expected 80 Fourth Schedule individuals in raw index, got {len(ind_records)}"
 
+
+def test_b1_mha_queries_and_benchmark_integration():
+    """Verify B1: all 4 MHA queries hit their MHA list via IndiaClient and run_query_set merge."""
+    from scripts.run_query_set import _merge_india_results, _summarize_list_results
+
+    client = IndiaClient()
+    cases = [
+        ("Students Islamic Movement of India", "ORGANIZATION", "in_mha_first_schedule", "IN-UAPA-ORG-22"),
+        ("Popular Front of India", "ORGANIZATION", "in_mha_unlawful_assoc", "IN-UAPA-ASSOC-13-PFI"),
+        ("Campus Front of India", "ORGANIZATION", "in_mha_unlawful_assoc", "IN-UAPA-ASSOC-13-Campus_Front_of_India"),
+        ("Hafiz Saeed", "INDIVIDUAL", "in_mha_fourth_schedule", "IN-UAPA-IND-2"),
+    ]
+    seen_sources = set()
+    for query, stype, expected_src, expected_id in cases:
+        res = client.screen(query, search_type=stype)
+        assert res["tier"] == "POTENTIAL_MATCH", f"{query} returned {res['tier']}"
+        list_res = {}
+        _merge_india_results(list_res, res)
+        assert expected_src in list_res, f"{query} missing {expected_src} in {list(list_res.keys())}"
+        overall_tier, top_src, top_id, _, _, _, _, _, all_ids = _summarize_list_results(list_res)
+        assert overall_tier in {"LIKELY", "POSSIBLE"}
+        assert top_src == expected_src
+        assert expected_id in all_ids
+        seen_sources.add(top_src)
+    assert seen_sources == {"in_mha_first_schedule", "in_mha_fourth_schedule", "in_mha_unlawful_assoc"}
+
+

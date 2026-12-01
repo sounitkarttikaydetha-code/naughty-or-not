@@ -33,7 +33,7 @@ jobs:
   query_set_benchmark:
     name: Query Set Benchmark (Non-blocking)
     needs: evidence_integrity
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     continue-on-error: true
     steps:
       - name: Checkout code
@@ -46,14 +46,14 @@ jobs:
       - name: Install hash-pinned dependencies
         run: |
           python -m venv .ci-venv
-          .ci-venv/bin/python -m pip install --upgrade pip
-          .ci-venv/bin/pip install --require-hashes -r requirements.lock
+          .\.ci-venv\Scripts\python.exe -m pip install --upgrade pip
+          .\.ci-venv\Scripts\pip.exe install --require-hashes -r requirements.lock
       - name: Initialize Official Sanctions Data Snapshot
         run: |
-          .ci-venv/bin/python scripts/init_data.py
+          .\.ci-venv\Scripts\python.exe scripts/init_data.py
       - name: Run 1,000-query benchmark
         run: |
-          .ci-venv/bin/python scripts/run_query_set.py
+          .\.ci-venv\Scripts\python.exe scripts/run_query_set.py
 
   test_and_build:
     name: Test, Verify & Package
