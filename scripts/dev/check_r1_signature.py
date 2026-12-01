@@ -35,7 +35,7 @@ def main():
         ("README.md", ROOT / "README.md"),
         ("app/about.py", ROOT / "app" / "about.py"),
         ("EASTER_EGG.txt", ROOT / "EASTER_EGG.txt"),
-        ("app.py (About dialog)", ROOT / "app.py"),
+        ("app.py (About dialog)", ROOT / "app" / "app.py"),
         ("tests/fixtures/signature.txt", ROOT / "tests" / "fixtures" / "signature.txt"),
     ]
 

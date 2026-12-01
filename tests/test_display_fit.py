@@ -7,7 +7,7 @@ views adhere to T9-1 specifications without horizontal overflow.
 import json
 from pathlib import Path
 import pytest
-from desktop_launcher import get_work_area_dimensions
+from app.desktop_launcher import get_work_area_dimensions
 from modules.common.settings import (
     load_settings,
     save_settings,
@@ -90,7 +90,7 @@ def test_report_chip_text():
 
 def test_viewport_overflow_rules():
     """T11 Part B6: Viewport & overflow rules at 1024px, 1366px, 1920px."""
-    app_py = (Path(__file__).resolve().parent.parent / "app.py").read_text(encoding="utf-8")
+    app_py = (Path(__file__).resolve().parent.parent / "app" / "app.py").read_text(encoding="utf-8")
     assert "overflow-x: hidden !important" in app_py
     assert "max-width: 100vw !important" in app_py
     assert "grid-template-columns: repeat(auto-fit, minmax(" in app_py

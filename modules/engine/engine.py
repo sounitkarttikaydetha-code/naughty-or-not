@@ -182,7 +182,7 @@ class PythonEngine:
             else:
                 file_signatures.append(f"{src}:missing")
 
-        cache_key = hashlib.sha256((";".join(file_signatures) + ":json_v2").encode()).hexdigest()[:24]
+        cache_key = hashlib.sha256((";".join(file_signatures) + ":json_v3").encode()).hexdigest()[:24]
 
         cache_dir = None
         try:

@@ -232,3 +232,10 @@ def test_eu_asl_banned_states_count_reconciliation(aviation_client):
     assert any(f.get("result_type") == "SAFETY_BAN" for f in res2.get("findings", []))
 
 
+def test_faa_iasa_category_1_returns_category_1(aviation_client):
+    """FAA IASA Category 1 countries must return 'Category 1', not 'Unknown'."""
+    assert aviation_client.get_faa_category("Australia") == "Category 1"
+    assert aviation_client.get_faa_category("France") == "Category 1"
+    assert aviation_client.get_faa_category("Russia") == "Category 2"
+
+

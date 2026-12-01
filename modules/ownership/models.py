@@ -56,6 +56,7 @@ class Holding:
     blocked_source: str = ""
     user_override: Optional[str] = None  # "BLOCKED", "CLEAR", "Confirmed match", "False positive", "Unresolved"
     screening_hit: Optional[Dict[str, Any]] = None
+    disposition_history: List[Dict[str, Any]] = field(default_factory=list)
 
     def __post_init__(self):
         if self.voting_pct is None:
@@ -67,6 +68,32 @@ class Holding:
         elif self.user_override in ["CLEAR", "False positive"]:
             self.is_blocked = False
             self.blocked_source = ""
+
+    def set_disposition(self, new_disposition: str, actor: str = "", reason: str = "") -> None:
+        """Update match disposition while keeping screening_hit immutable and recording append-only history."""
+        prev = self.user_override or DispositionType.UNRESOLVED
+        self.user_override = new_disposition
+        if new_disposition in ["BLOCKED", DispositionType.CONFIRMED_MATCH]:
+            self.is_blocked = True
+            if not self.blocked_source:
+                self.blocked_source = (
+                    (self.screening_hit or {}).get("source")
+                    or (self.screening_hit or {}).get("source_list")
+                    or "user_override"
+                )
+        elif new_disposition in ["CLEAR", DispositionType.FALSE_POSITIVE]:
+            self.is_blocked = False
+            self.blocked_source = ""
+        elif new_disposition == DispositionType.UNRESOLVED:
+            self.is_blocked = False
+        self.disposition_history.append({
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "actor": actor or "system",
+            "from_disposition": prev,
+            "to_disposition": new_disposition,
+            "reason": reason,
+            "original_hit_source_id": (self.screening_hit or {}).get("source_id") or (self.screening_hit or {}).get("sourceID") or "",
+        })
 
 
 # Alias for backwards compatibility and requirement naming

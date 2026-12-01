@@ -66,9 +66,13 @@ def test_7_2_01_matching_terms_inferred_from_score():
         [],
         [],
     )
-    src = (PROJECT_ROOT / "modules" / "engine" / "scoring.py").read_text(encoding="utf-8")
-    assert "matching_terms = len(query_tokens) if best_match > 0.90 else 0" not in src
-    assert 0.0 < s < 1.0
+    s_exact = score_query_against_entity_names(
+        ["alpha", "aviation", "services"],
+        ["alpha", "aviation", "services"],
+        [],
+        [],
+    )
+    assert 0.0 < s < s_exact <= 1.0
 
 
 def test_7_2_02_alias_early_stop_at_099():
@@ -100,9 +104,14 @@ def test_7_2_03_candidate_retrieval_intersection_excludes_partial():
     assert 0 in cands and 1 in cands
 
 
-def test_7_2_04_phonetic_cap_at_50_in_engine():
-    src = (PROJECT_ROOT / "modules" / "engine" / "engine.py").read_text(encoding="utf-8")
-    assert "len(extra_phonetic) >= 50" not in src
+def test_7_2_04_phonetic_cap_at_50_in_engine(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLEARANCE_PHONETIC_CEILING", "80")
+    sdn = tmp_path / "us_ofac_sdn.csv"
+    rows = [f'{i},"KADHAFY TEST {i}",individual,,,,,,,,,,\n' for i in range(1, 65)]
+    sdn.write_text("".join(rows), encoding="utf-8")
+    eng = PythonEngine(data_dir=tmp_path)
+    res = eng.search("Qadhafi", min_match=0.0, limit=100)
+    assert len(res["results"]["entities"]) > 50
 
 
 def test_7_2_05_multi_source_status_and_ui_incomplete(tmp_path):
@@ -114,9 +123,16 @@ def test_7_2_05_multi_source_status_and_ui_incomplete(tmp_path):
     assert res["status"] == "ok"
 
 
-def test_7_2_06_pickle_loads_used_for_cache():
-    src = (PROJECT_ROOT / "modules" / "engine" / "engine.py").read_text(encoding="utf-8")
-    assert "pickle.loads(data)" not in src
+def test_7_2_06_pickle_loads_used_for_cache(tmp_path, monkeypatch):
+    from modules.common import paths as paths_mod
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir()
+    monkeypatch.setattr(paths_mod, "get_cache_dir", lambda: cache_dir)
+    sdn = tmp_path / "us_ofac_sdn.csv"
+    sdn.write_text('1,"TEST CORP",entity,,,,,,,,,,\n', encoding="utf-8")
+    PythonEngine(data_dir=tmp_path)
+    assert list(cache_dir.glob("*.pkl")) == []
+    assert len(list(cache_dir.glob("*.json.gz"))) >= 1
 
 
 def test_7_2_07_cache_key_uses_size_and_mtime_not_content(tmp_path):

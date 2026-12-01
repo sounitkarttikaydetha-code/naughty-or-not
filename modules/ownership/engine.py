@@ -436,6 +436,7 @@ class UBOEngine:
                 "eu_verdict": result.eu_verdict,
                 "uk_verdict": result.uk_verdict,
                 "undisclosed_ownership_pct": result.undisclosed_ownership_pct,
+                "active_rules": self.config,
             }},
             overall_banner="UBO_ANALYSIS_COMPLETE",
             source_statuses=[],

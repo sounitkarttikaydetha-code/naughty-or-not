@@ -40,7 +40,8 @@ class TestWatchmanClientUnavailable(unittest.TestCase):
         client = WatchmanClient()
         health = client.health()
         if not health.get("healthy"):
-            self.skipTest("Local Watchman instance is not running on localhost:8084")
+            self.assertEqual(health.get("status"), "unavailable")
+            return
 
         # 1. Test health
         self.assertEqual(health.get("status"), "ok")

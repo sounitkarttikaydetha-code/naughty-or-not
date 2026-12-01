@@ -1,50 +1,67 @@
 # Clearance Check
 
-Clearance Check is a Windows desktop application for compliance teams to screen counterparties, airlines, aircraft, vessels, and countries against official sanctions, export-control, and aviation safety lists on a local workstation.
+**Offline Sanctions, Aviation & Beneficial Ownership Screening for Windows**
 
-![Clearance Check](docs/screenshots/clearance_check.png)
+Clearance Check is a standalone Windows desktop application for screening individuals, companies, airlines, aircraft, vessels, and countries against official government sanctions, aviation safety, and high-risk jurisdiction lists.
 
-## What It Checks
+---
 
-- **US Treasury (OFAC):** Specially Designated Nationals and Blocked Persons (SDN) list
-- **US International Trade Administration (ITA):** Consolidated Screening List (CSL)
-- **UK Foreign, Commonwealth & Development Office (FCDO):** UK Sanctions List
-- **European Commission (DG FISMA):** EU Consolidated Financial Sanctions List
-- **United Nations Security Council (UNSC):** Consolidated Sanctions List
-- **Ministry of Home Affairs, Government of India (MHA):** UAPA First Schedule, Fourth Schedule, and Unlawful Associations
-- **US Bureau of Industry and Security (BIS):** Aircraft List and Temporary Denial Orders
-- **European Commission (DG MOVE):** EU Air Safety List
-- **US Federal Aviation Administration (FAA):** International Aviation Safety Assessment (IASA) Country Categories
-- **Financial Action Task Force (FATF):** High-Risk and Monitored Jurisdictions (via HM Treasury Advisory Notice)
+## What Clearance Check Does
+- **Local Sanctions Screening:** Screens names, dates of birth, nationalities, and identifiers (IMO numbers, aircraft tail numbers, passport/registration IDs) locally against official US OFAC, US Consolidated Screening List (CSL), UK Sanctions List (FCDO), EU Consolidated List, UN Security Council, and India MHA lists.
+- **Aviation & Country Risk Checks:** Checks aircraft and airlines against US BIS, EU Air Safety List, and FAA IASA lists, and checks countries against FATF and territorial/comprehensive regime rules.
+- **Ownership & Control Analysis:** Evaluates corporate ownership structures against US OFAC 50%, EU, and UK rules, company 20% diligence triggers, and India 10% beneficial ownership markers.
+- **Evidence Reports:** Generates PDF and Excel screening reports with full regulatory record details and an append-only local audit log.
 
-## Compliance & Governance
+## What Clearance Check Does Not Do
+- It **does not** provide legal advice or official regulatory determinations.
+- It **does not** send your counterparty queries or screening logs to external servers (all core screening runs locally on your computer).
+- It **does not** automatically clear or approve counterparties; every match must be reviewed by a compliance analyst against official publications.
 
-- **Not a legal determination:** Screening hits require human compliance review and verification on the official publisher website.
-- **No automatic discovery of undeclared owners:** Ownership & Control checks evaluate the ownership structure you enter or import; they do not search external corporate registries for undisclosed shareholders.
+---
 
-## Install
-
-1. Download the Windows installer (`ClearanceCheck_Setup_v1.2.2.exe`) and `SHA256.txt` from the [Releases](https://github.com/sounitkarttikaydetha-code/naughty-or-not/releases) page.
-2. Verify the installer checksum before running:
+## Install from GitHub Releases & Verify SHA-256
+1. Open the **Releases** page on GitHub and download:
+   - `ClearanceCheck_Setup_v1.2.4.exe` (Windows installer), or `ClearanceCheck_v1.2.4_Portable.zip` (portable folder)
+   - `SHA256.txt`
+2. Before running the installer, verify its SHA-256 checksum in PowerShell:
    ```powershell
-   Get-FileHash .\ClearanceCheck_Setup_v1.2.2.exe -Algorithm SHA256
+   Get-FileHash -Algorithm SHA256 .\ClearanceCheck_Setup_v1.2.4.exe
    ```
-3. Run the per-user installer (no administrator rights required). On company-managed laptops, obtain IT approval before installing.
+   Confirm the output hash matches the value in `SHA256.txt`.
+3. Double-click `ClearanceCheck_Setup_v1.2.4.exe` and follow the setup wizard.
+   - *(Optional)* OpenSanctions integration is **off by default** during installation and requires your own OpenSanctions API key if enabled.
 
-> **For testing:** A portable ZIP archive is also published on Releases for isolated evaluation. The standard per-user installer is recommended for regular use. Developers running from source can initialize data with `python scripts/init_data.py`.
+---
 
-## System Requirements & Updates
-
+## System Requirements
 - **Operating System:** Windows 10 or Windows 11 (64-bit)
-- **List Updates:** The application checks for list updates daily and supports manual refresh via **Update lists** in the sidebar.
-- **Data Storage:** Screening logs, reports, and downloaded lists are stored per user under `%LOCALAPPDATA%\ClearanceCheck`.
+- **Web Runtime:** Microsoft Edge WebView2 Runtime (pre-installed on Windows 11; prompt provided if missing on Windows 10)
+- **Disk Space:** ~500 MB free space for the application and local sanctions lists
+- **Network:** Only needed to download official list updates; screening works offline
 
-## Documentation & Notices
+---
 
-- [Privacy Notice](docs/PRIVACY_NOTICE.md)
-- [Licence](LICENSE.md)
-- [Third-Party Notices](THIRD_PARTY_NOTICES.md)
-- **Support:** Contact your internal IT or Compliance Engineering team.
+## How List Updates Work
+- **Automatic Check:** On startup, Clearance Check checks whether any official list is more than 24 hours old and refreshes changed lists from official government domains only.
+- **Manual Update:** Click **Update lists** in the sidebar at any time to check for newer official publications.
+- **User-Assisted Import:** If a government portal blocks automated downloads or presents a browser check, click **Open official page** in Source Freshness, download the file in your browser, and import it directly using **Import downloaded file**.
+- **Safe Failure:** If a source cannot be checked or fails validation, Clearance Check displays **NOT CHECKED** and marks the overall screening result **Incomplete** rather than reporting Clear.
+
+---
+
+## Running from Source (Optional)
+For developers building or testing from source:
+```powershell
+python scripts/init_data.py
+python app/desktop_launcher.py
+```
+
+---
+
+## Compliance & Governance (Privacy, Support, Licence & Notices)
+- **Privacy:** Queries and screening logs stay in your local application folder (`logs/screening.db` and `reports/`). See [docs/PRIVACY_NOTICE.md](docs/PRIVACY_NOTICE.md).
+- **Support Contact:** Raise issues or questions on the GitHub repository Issues tab.
+- **Licence & Notices:** Licensed under the terms in [LICENSE.md](LICENSE.md). Third-party open-source notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/NOTICE.md](docs/NOTICE.md).
 
 <!-- Easter Egg: Keep scrolling -->
 <br>

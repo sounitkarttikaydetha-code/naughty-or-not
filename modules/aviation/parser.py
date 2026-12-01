@@ -498,6 +498,7 @@ def parse_faa_iasa(pdf_path: Optional[Path] = None) -> Dict[str, Any]:
     path = pdf_path or SOURCES["faa_iasa"]["local_file"]
     last_good_date = SOURCES["faa_iasa"]["publication_date"]
     cat2_countries = []
+    cat1_countries = []
 
     if not path.is_file():
         logger.warning(f"FAA IASA PDF not found at {path}")
@@ -505,7 +506,8 @@ def parse_faa_iasa(pdf_path: Optional[Path] = None) -> Dict[str, Any]:
             "status": "FAILED",
             "error": f"File not found: {path}",
             "last_good_date": last_good_date,
-            "countries": []
+            "countries": [],
+            "cat1_countries": [],
         }
 
     try:
@@ -514,10 +516,14 @@ def parse_faa_iasa(pdf_path: Optional[Path] = None) -> Dict[str, Any]:
 
         lines = full_text.splitlines()
         for line in lines:
-            matches = re.findall(r'([A-Za-z\s,\-\.]+?)\s+([12])', line)
+            matches = re.findall(r'([A-Za-z\s,\-\.&]+?)\s+([12])', line)
             for country_str, cat in matches:
-                country_clean = country_str.strip().replace("incl.", "").strip()
-                if cat == "2" and country_clean:
+                country_clean = re.sub(r'\bincl\..*$', '', country_str).strip()
+                if not country_clean or country_clean.upper() in ("COUNTRY", "CATEGORY", "R119"):
+                    continue
+                if cat == "1":
+                    cat1_countries.append({"country": country_clean, "category": "1"})
+                elif cat == "2":
                     if " 1 " in country_clean:
                         country_clean = country_clean.split(" 1 ")[-1].strip()
                     elif country_clean.endswith(" 1"):
@@ -546,6 +552,7 @@ def parse_faa_iasa(pdf_path: Optional[Path] = None) -> Dict[str, Any]:
         "status": "OK",
         "error": None,
         "last_good_date": last_good_date,
-        "countries": cat2_countries
+        "countries": cat2_countries,
+        "cat1_countries": cat1_countries,
     }
 

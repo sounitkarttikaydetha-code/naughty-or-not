@@ -12,7 +12,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 def test_slider_not_present_in_ui():
     """Verify that no st.slider or threshold slider is present in app.py screening UI."""
-    app_path = PROJECT_ROOT / "app.py"
+    app_path = PROJECT_ROOT / "app" / "app.py"
     with open(app_path, "r", encoding="utf-8") as f:
         content = f.read()
 
@@ -33,7 +33,7 @@ def test_no_ofsi_as_list_label():
         authority = s.get("authority", "")
         assert "OFSI" not in authority, f"Found OFSI in authority for {s.get('id')}"
 
-    app_path = PROJECT_ROOT / "app.py"
+    app_path = PROJECT_ROOT / "app" / "app.py"
     with open(app_path, "r", encoding="utf-8") as f:
         app_code = f.read()
 
@@ -77,7 +77,7 @@ def test_below_threshold_explanatory_text():
     """
     expected_text = "Candidate matches below threshold are shown for information only. They are not matches."
 
-    app_path = PROJECT_ROOT / "app.py"
+    app_path = PROJECT_ROOT / "app" / "app.py"
     with open(app_path, "r", encoding="utf-8") as f:
         assert expected_text in f.read(), "Missing explanatory text in app.py"
 

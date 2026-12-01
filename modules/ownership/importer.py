@@ -864,6 +864,18 @@ def export_ownership_workbook(
         result.uk_verdict.get("verdict_text", ""),
         "; ".join(result.uk_verdict.get("notes", [])),
     ])
+    from modules.ownership.engine import UBO_CONFIG_PATH
+    import yaml
+    active_rules = yaml.safe_load(UBO_CONFIG_PATH.read_text(encoding="utf-8")) if UBO_CONFIG_PATH.is_file() else {}
+    dil_pct = active_rules.get("diligence_trigger_pct", 20.0)
+    dil_lbl = active_rules.get("diligence_trigger_label", "Company SOP 20% diligence trigger")
+    in_pct = active_rules.get("india_bo_marker_pct", 10.0)
+    bis_cfg = active_rules.get("bis_affiliates", {})
+    bis_pct = bis_cfg.get("entity_list_threshold_pct", 50.0)
+    bis_lbl = bis_cfg.get("flag_label", "verify current rule")
+    ws_verd.append([dil_lbl, f">= {dil_pct}%", "-", f"{len(result.diligence_triggers)} flagged", dil_lbl, "Internal diligence trigger threshold."])
+    ws_verd.append(["India BO Marker", f">= {in_pct}%", "-", f"{len(result.india_bo_markers)} flagged", f"India BO threshold >= {in_pct}%", "Indian Beneficial Owner threshold marker."])
+    ws_verd.append(["BIS Entity List Affiliates", f">= {bis_pct}%", "-", f"{len(result.bis_affiliate_flags)} flagged", bis_lbl, "Regulatory review indicator (not an automatic legal conclusion)."])
 
     out.parent.mkdir(parents=True, exist_ok=True)
     wb.save(str(out))
