@@ -58,7 +58,7 @@ def test_c1_no_decorative_emojis_in_ui():
     Part C1/C2: Assert that only functional markers or Rule 9 signature emojis
     appear in UI strings and templates in app.py and modules/ownership/ui.py.
     """
-    target_files = [PROJECT_ROOT / "app.py", PROJECT_ROOT / "modules" / "ownership" / "ui.py"]
+    target_files = [PROJECT_ROOT / "app" / "app.py", PROJECT_ROOT / "modules" / "ownership" / "ui.py"]
     violations = []
 
     for path in target_files:
@@ -87,7 +87,7 @@ def test_c2_status_markers_paired_with_words():
     Part C2: Assert that every functional status marker in UI strings
     is paired with an accompanying text word (never standing alone).
     """
-    target_files = [PROJECT_ROOT / "app.py", PROJECT_ROOT / "modules" / "ownership" / "ui.py"]
+    target_files = [PROJECT_ROOT / "app" / "app.py", PROJECT_ROOT / "modules" / "ownership" / "ui.py"]
     alone_markers = []
 
     # Standalone check: symbol in user-facing UI statements must be followed by a word

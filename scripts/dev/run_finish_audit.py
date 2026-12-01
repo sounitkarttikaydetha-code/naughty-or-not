@@ -61,7 +61,7 @@ def main() -> int:
     git_exe = _find_git()
     baseline_tag = "v1.2.1"
     tracked_files = [
-        "app.py",
+        "app/app.py",
         "app/static/theme.css",
         "modules/engine/engine.py",
         "modules/common/source_manager.py",

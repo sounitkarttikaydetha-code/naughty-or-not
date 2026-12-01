@@ -10,5 +10,5 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 os.chdir(str(ROOT))
 
-app_path = ROOT / "app.py"
+app_path = ROOT / "app" / "app.py"
 runpy.run_path(str(app_path), run_name="__main__")

@@ -137,7 +137,7 @@ def get_project_root() -> Path:
     """Get project base directory whether running from script or PyInstaller."""
     if getattr(sys, "frozen", False):
         return Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
-    return Path(__file__).resolve().parent
+    return Path(__file__).resolve().parent.parent
 
 
 def shutdown_cleanly():
@@ -275,7 +275,7 @@ def main():
     except Exception:
         pass
 
-    app_py_path = str(root / "app.py")
+    app_py_path = str(root / "app" / "app.py")
     server_thread = threading.Thread(
         target=lambda: bootstrap.run(app_py_path, is_hello=False, args=[], flag_options={}),
         daemon=True,

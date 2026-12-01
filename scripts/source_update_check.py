@@ -164,8 +164,27 @@ def fetch_publisher_live(source_id: str, spec: Dict[str, Any]) -> Dict[str, Any]
                         "in_mha_fourth_schedule": "fourth_schedule",
                         "in_mha_unlawful_assoc": "unlawful_associations",
                     }
-                    res["discovered_link"] = discovered.get(key_map[source_id], landing)
-                    res["publisher_date"] = _parse_http_last_modified(resp) or "Not stated by publisher"
+                    doc_url = discovered.get(key_map[source_id], "")
+                    res["discovered_link"] = doc_url or landing
+                    res["publisher_date"] = "Not stated by publisher"
+                    if doc_url and check_domain_allowed(doc_url, allowed_domains):
+                        try:
+                            with _open_url_with_ua_policy(doc_url, allowed_domains, timeout=15) as dresp:
+                                res["http_status"] = dresp.status
+                                raw_bytes = dresp.read()
+                                remote_sha = hashlib.sha256(raw_bytes).hexdigest()
+                                local_p = get_source_file_path(source_id)
+                                local_sha = compute_sha256(local_p) if (local_p and local_p.is_file()) else ""
+                                res["remote_sha256"] = remote_sha
+                                res["sha256_match"] = (remote_sha == local_sha)
+                                if res["sha256_match"] and local_p:
+                                    p_date, _ = extract_publication_date(source_id, local_p)
+                                    res["publisher_date"] = p_date or "Not stated by publisher"
+                                else:
+                                    doc_lm = _parse_http_last_modified(dresp)
+                                    res["publisher_date"] = doc_lm or "Not stated by publisher"
+                        except Exception:
+                            pass
             except Exception:
                 nia = get_nia_mirror_entry(source_id.replace("in_mha_", ""))
                 res["discovered_link"] = f"{nia.get('url', landing)} (NIA mirror)"

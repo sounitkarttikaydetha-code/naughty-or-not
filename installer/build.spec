@@ -27,18 +27,17 @@ reportlab_datas = [d for d in collect_data_files('reportlab') if datas_filter(d)
 reportlab_metadata = [d for d in copy_metadata('reportlab') if datas_filter(d)]
 
 datas = [
-    ('app.py', '.'),
-    ('.streamlit', '.streamlit'),
-    ('app', 'app'),
-    ('config', 'config'),
-    ('modules', 'modules'),
-    ('assets', 'assets'),
-    ('data/raw', 'data/raw'),
-    ('data/aviation', 'data/aviation'),
-    ('data/india', 'data/india'),
-    ('USER_GUIDE.pdf', '.'),
-    ('THIRD_PARTY_NOTICES.md', '.'),
-    ('LICENSE.md', '.'),
+    ('../.streamlit', '.streamlit'),
+    ('../app', 'app'),
+    ('../config', 'config'),
+    ('../modules', 'modules'),
+    ('../assets', 'assets'),
+    ('../data/raw', 'data/raw'),
+    ('../data/aviation', 'data/aviation'),
+    ('../data/india', 'data/india'),
+    ('../docs/USER_GUIDE.pdf', '.'),
+    ('../THIRD_PARTY_NOTICES.md', '.'),
+    ('../LICENSE.md', '.'),
 ] + streamlit_datas + streamlit_metadata + webview_datas + reportlab_datas + reportlab_metadata + anyascii_datas
 
 hidden_imports = (
@@ -65,8 +64,8 @@ hidden_imports = (
 )
 
 a = Analysis(
-    ['desktop_launcher.py'],
-    pathex=['.'],
+    ['../app/desktop_launcher.py'],
+    pathex=['..'],
     binaries=[],
     datas=[d for d in datas if datas_filter(d)],
     hiddenimports=hidden_imports,
@@ -117,31 +116,11 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon='assets/icon.ico',
-)
-
-exe_legacy = EXE(
-    pyz,
-    a.scripts,
-    [],
-    exclude_binaries=True,
-    name='Naughty or not',
-    debug=False,
-    bootloader_ignore_signals=False,
-    strip=False,
-    upx=False,
-    console=False,
-    disable_windowed_traceback=False,
-    argv_emulation=False,
-    target_arch=None,
-    codesign_identity=None,
-    entitlements_file=None,
-    icon='assets/icon.ico',
+    icon='../assets/icon.ico',
 )
 
 coll = COLLECT(
     exe,
-    exe_legacy,
     a.binaries,
     a.zipfiles,
     a.datas,

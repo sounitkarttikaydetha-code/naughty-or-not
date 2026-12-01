@@ -121,7 +121,8 @@
         "matched_name": "VTB BANK PUBLIC JOINT STOCK COMPANY",
         "source_id": "17013",
         "program": "UKRAINE-EO13662, IRAN-EO13902, RUSSIA-EO14024",
-        "verified": false
+        "verified": true,
+        "evidence": "list_record_id: 17013"
       },
       "us_csl": {
         "tier": "POTENTIAL_MATCH",
@@ -131,7 +132,8 @@
         "matched_name": "VTB BANK PUBLIC JOINT STOCK COMPANY",
         "source_id": "17013",
         "program": "Sectoral Sanctions Identifications List (SSI) - Treasury Department",
-        "verified": false
+        "verified": true,
+        "evidence": "list_record_id: 17013"
       },
       "uk_csl": {
         "tier": "POTENTIAL_MATCH",
@@ -152,7 +154,8 @@
         "matched_name": "VTB Bank",
         "source_id": "139001",
         "program": "UKR",
-        "verified": false
+        "verified": true,
+        "evidence": "list_record_id: 139001"
       },
       "un_csl": {
         "tier": "NO_MATCH",

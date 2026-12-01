@@ -413,7 +413,19 @@ def _flatten_csl_json_val(val: Any) -> str:
 
 
 def _normalize_fallback_to_csv(tmp_path: Path, source_url: str, spec: Dict[str, Any]) -> None:
-    """Convert .tsv or .json fallback downloads into canonical CSV when spec expects csv."""
+    """Convert .tsv or .json fallback downloads into canonical CSV, or normalize FATF GOV.UK JSON."""
+    if spec.get("id") == "fatf_jurisdictions":
+        try:
+            jdata = json.loads(tmp_path.read_text(encoding="utf-8", errors="replace"))
+            if isinstance(jdata, dict) and isinstance(jdata.get("details"), dict) and "body" in jdata["details"]:
+                from modules.fatf.republication import parse_hm_treasury_html
+                ft_res = parse_hm_treasury_html(jdata["details"]["body"], jdata.get("public_updated_at"))
+                if ft_res and (ft_res.get("black_list") or ft_res.get("grey_list")):
+                    ft_res["source_url"] = source_url
+                    tmp_path.write_text(json.dumps(ft_res, indent=2, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+        return
     if spec.get("expected", {}).get("format", "").lower() != "csv":
         return
     clean_path = urllib.parse.urlparse(source_url).path.lower()
@@ -989,6 +1001,22 @@ class SourceManager:
                         retry_after = he.headers.get("Retry-After", "60") if hasattr(he, "headers") else "60"
                         rejection_reason = f"HTTP 429 Rate Limited (Retry-After: {retry_after}s)"
                         log_source_event(source_id, "RATE_LIMITED_429", url, "", count_before, count_before, hash_before, hash_before, rejection_reason)
+                        delay_s = min(int(retry_after), 10) if str(retry_after).strip().isdigit() else 2
+                        if delay_s > 0:
+                            time.sleep(delay_s)
+                            try:
+                                req_retry = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+                                with opener.open(req_retry, timeout=25) as resp_retry:
+                                    with open(tmp_path, "wb") as out_f:
+                                        shutil.copyfileobj(resp_retry, out_f)
+                                    _normalize_fallback_to_csv(tmp_path, resp_retry.geturl(), spec)
+                                    is_valid, v_msg, count_after = validate_file(tmp_path, spec, last_good_count=count_before)
+                                    if is_valid:
+                                        downloaded_tmp = tmp_path
+                                        successful_url = resp_retry.geturl()
+                                        break
+                            except Exception:
+                                pass
                     elif 500 <= he.code < 600:
                         # Exponential backoff retry once
                         time.sleep(1.0)
@@ -1085,7 +1113,7 @@ class SourceManager:
                         logger.warning("Incremental raw index rebuild failed for %s: %s", source_id, idx_ex)
                     try:
                         from modules.common.records_store import rebuild_source_records_cache
-                        rebuild_source_records_cache(source_id, content_hash=new_hash)
+                        rebuild_source_records_cache(source_id, content_hash=compute_sha256(current_file))
                     except Exception as rec_ex:
                         logger.warning("Incremental records cache rebuild failed for %s: %s", source_id, rec_ex)
 
@@ -1243,7 +1271,7 @@ class SourceManager:
 
             try:
                 from modules.common.records_store import rebuild_source_records_cache
-                rebuild_source_records_cache(source_id, content_hash=new_hash)
+                rebuild_source_records_cache(source_id, content_hash=compute_sha256(current_file))
             except Exception as e:
                 logger.warning(f"Error rebuilding records cache post-manual-import: {e}")
 

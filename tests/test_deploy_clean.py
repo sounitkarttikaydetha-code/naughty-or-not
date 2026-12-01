@@ -13,7 +13,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 def test_build_spec_excludes_developer_artifacts():
     """Verify that build.spec excludes tests, reviews, scripts, pycache, and logs."""
-    spec_path = PROJECT_ROOT / "build.spec"
+    spec_path = PROJECT_ROOT / "installer" / "build.spec"
     assert spec_path.is_file(), "build.spec not found"
 
     with open(spec_path, "r", encoding="utf-8") as f:
