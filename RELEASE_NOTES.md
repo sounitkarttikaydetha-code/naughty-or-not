@@ -2,7 +2,7 @@
 
 **Prepared by: Antigravity (AI assistant), for review by Sounit Karttikay**
 
-## v1.2.5-rc1 (01 Dec 2026)
+## v1.2.5 (01 Dec 2026)
 - **India MHA List Coverage in Benchmark & Search:** Integrated `in_mha_first_schedule`, `in_mha_fourth_schedule`, and `in_mha_unlawful_assoc` into `scripts/run_query_set.py` and fixed substring-in-word matching in `modules/india/client.py`.
 - **False-Positive Caps on Clean Names:** Added one-word reverse partial cap, short-name review cap (`<= 3` chars), generic-word-only overlap cap, Person alias-only differing word-set cap, transliteration-only cap (`POSSIBLE` max), UK CSL ship/aircraft type mapping, and `"Common name: add date of birth or nationality"` prompt.
 - **Edge Input Hardening:** Rejected 1–2 char queries (except identifier/airline alias routes such as `S7`) and no-letter inputs (`*`, `%`, `..`), capped single generic words below `LIKELY`, enforced 200-char limit, and preserved non-Latin warnings.
