@@ -15,7 +15,7 @@ from streamlit.testing.v1 import AppTest
 from modules.reporting.logger import DB_PATH, APP_VERSION
 
 REPORTS_DIR = Path(__file__).resolve().parent.parent / "reports"
-APP_FILE = str(Path(__file__).resolve().parent.parent / "app.py")
+APP_FILE = str(Path(__file__).resolve().parent.parent / "app" / "app.py")
 
 
 class TestSanctionCheckUI(unittest.TestCase):
@@ -194,6 +194,32 @@ class TestSanctionCheckUI(unittest.TestCase):
         at.query_params["tab"] = "raw"
         at.run(timeout=15)
         self.assertFalse(at.exception, f"AppTest raised unexpected exception: {at.exception}")
+
+    def test_ui_identifier_propagation_to_screening(self):
+        """Verify entering an identifier in the UI propagates to screen_query_all_lists."""
+        captured = {}
+
+        def _fake_screen(*args, **kwargs):
+            captured["identifiers"] = kwargs.get("identifiers")
+            return {
+                s: {"best_hit": {}, "red_hits": [], "orange_hits": [], "info_hits": [], "all_candidates": []}
+                for s in ("us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl")
+            }
+
+        at = AppTest.from_file(APP_FILE, default_timeout=60)
+        at.session_state["acknowledged"] = True
+        with patch("modules.screening.tiering.screen_query_all_lists", side_effect=_fake_screen):
+            at.run(timeout=60)
+            at.selectbox[0].select("Vessel")
+            at.run(timeout=30)
+            at.text_input[0].input("Test Vessel Co")
+            for ti in at.text_input:
+                if "imo" in (ti.label or "").lower():
+                    ti.input("IMO 9123456")
+                    break
+            at.button[0].click().run(timeout=60)
+        self.assertTrue(captured.get("identifiers"), f"Expected identifiers to propagate, got: {captured}")
+        self.assertIn("IMO 9123456", captured["identifiers"])
 
 
 

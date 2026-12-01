@@ -712,6 +712,21 @@ def _build_pdf(
                 [Paragraph("<b>UK Sanctions List (FCDO) (>50% / Majority)</b>", cell_style_bold), Paragraph(sanitize_for_pdf(str(uk_v)), cell_style)],
                 [Paragraph("<b>Undisclosed Ownership Shortfall</b>", cell_style_bold), Paragraph(sanitize_for_pdf(f"{shortfall}%"), cell_style)],
             ])
+            rules = ubo_data.get("active_rules") or {}
+            if rules:
+                rules_summary = (
+                    f"OFAC {rules.get('ofac', {}).get('operator', '>=')} {rules.get('ofac', {}).get('threshold_percent', 50.0)}% | "
+                    f"EU {rules.get('eu', {}).get('operator', '>=')} {rules.get('eu', {}).get('threshold_percent', 50.0)}% | "
+                    f"UK {rules.get('uk', {}).get('operator', '>')} {rules.get('uk', {}).get('threshold_percent', 50.0)}% | "
+                    f"{rules.get('diligence_trigger_label', 'Company SOP 20% diligence trigger')} ({rules.get('diligence_trigger_pct', 20.0)}%) | "
+                    f"India BO Marker ({rules.get('india_bo_marker_pct', 10.0)}%) | "
+                    f"BIS Affiliates >= {rules.get('bis_affiliates', {}).get('entity_list_threshold_pct', 50.0)}% "
+                    f"({rules.get('bis_affiliates', {}).get('flag_label', 'verify current rule')})"
+                )
+                ubo_info.append([
+                    Paragraph("<b>Active UBO Rules</b>", cell_style_bold),
+                    Paragraph(sanitize_for_pdf(rules_summary), cell_style),
+                ])
         else:
             ubo_info.append([Paragraph("<b>Analysis</b>", cell_style_bold), Paragraph(sanitize_for_pdf("Ownership and control structure analyzed in compliance with multilateral sanctions rules."), cell_style)])
 

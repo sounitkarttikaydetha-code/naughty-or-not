@@ -622,8 +622,10 @@ def load_eu_csl(path: Path) -> Tuple[List[EntityRecord], str]:
             tag = elem.tag.split("}")[-1]
             if tag == "sanctionEntity":
                 logical_id = elem.attrib.get("logicalId", "")
-                subject_type = elem.attrib.get("subjectType", "").lower()
-                mapped_type = "person" if subject_type == "p" else "business"
+                st_el = elem.find(".//{*}subjectType")
+                st_code = (st_el.attrib.get("code", "") if st_el is not None else elem.attrib.get("subjectType", "")).lower()
+                st_cls = (st_el.attrib.get("classificationCode", "") if st_el is not None else "").lower()
+                mapped_type = "person" if (st_code in ("person", "p") or st_cls == "p") else "business"
                 alias_nodes = elem.findall(".//{*}nameAlias")
                 # Watchman orders EU CSL aliases by their integer logicalId
                 alias_nodes.sort(key=lambda x: int(x.attrib.get("logicalId", 0)) if x.attrib.get("logicalId", "").isdigit() else 99999999)

@@ -1,0 +1,1002 @@
+id,query,search_type,category,expected,note
+1,Aeroflot,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+2,Rosneft,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+3,Gazprombank,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+4,Sberbank,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+5,VTB Bank,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+6,Alfa-Bank,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+7,Rostec,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+8,Sovcomflot,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+9,Mahan Air,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+10,Iran Air,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+11,Islamic Revolutionary Guard Corps,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+12,Hamas,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+13,Hizballah,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+14,Al-Qaida,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+15,Taliban,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+16,Lashkar-e-Tayyiba,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+17,Jaish-e-Mohammed,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+18,Islamic State of Iraq and the Levant,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+19,Wagner Group,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+20,Azur Air,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+21,UTair,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+22,Nordwind Airlines,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+23,Ural Airlines,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+24,Siberia Airlines,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+25,Rossiya Airlines,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+26,Pobeda,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+27,Belavia,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+28,Novatek,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+29,Promsvyazbank,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+30,Bank Rossiya,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+31,Sovcombank,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+32,Otkritie,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+33,Rosoboronexport,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+34,United Aircraft Corporation,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+35,Kalashnikov Concern,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+36,Almaz-Antey,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+37,Huawei Technologies,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+38,Hikvision,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+39,Korea Mining Development Trading Corporation,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+40,Bank Melli Iran,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+41,Bank Saderat Iran,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+42,National Iranian Oil Company,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+43,Islamic Republic of Iran Shipping Lines,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+44,Hezbollah,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+45,Hayat Tahrir al-Sham,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+46,Houthis,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+47,Ansarallah,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+48,The Resistance Front,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+49,Babbar Khalsa International,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+50,Indian Mujahideen,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+51,Students Islamic Movement of India,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+52,Popular Front of India,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+53,Al-Shabaab,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+54,Boko Haram,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+55,Abu Sayyaf Group,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+56,Tehrik-e-Taliban Pakistan,Organisation,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+57,Vladimir Putin,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+58,Kim Jong Un,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+59,Hafiz Saeed,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+60,Masood Azhar,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+61,Dawood Ibrahim,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+62,Bashar al-Assad,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+63,Ayman al-Zawahiri,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+64,Sergei Lavrov,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+65,Roman Abramovich,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+66,Alisher Usmanov,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+67,Oleg Deripaska,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+68,Viktor Vekselberg,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+69,Igor Sechin,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+70,Alexei Miller,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+71,Yevgeny Prigozhin,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+72,Ramzan Kadyrov,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+73,Alexander Lukashenko,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+74,Nicolas Maduro,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+75,Qasem Soleimani,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+76,Zakiur Rehman Lakhvi,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+77,Syed Salahuddin,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+78,Muammar Qadhafi,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+79,Saif al-Islam Qadhafi,Person,A_known_listed,LIKELY_or_POSSIBLE,public listing; confirm record ID
+80,Aeorflot,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Aeroflot
+81,AEROFLOT,Organisation,B_variant_case,same_as_original,Aeroflot
+82,Aeroflot LLC,Organisation,B_variant_legal_form,same_as_original,Aeroflot
+83,Ronseft,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Rosneft
+84,ROSNEFT,Organisation,B_variant_case,same_as_original,Rosneft
+85,Rosneft LLC,Organisation,B_variant_legal_form,same_as_original,Rosneft
+86,Gapzrombank,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Gazprombank
+87,GAZPROMBANK,Organisation,B_variant_case,same_as_original,Gazprombank
+88,Gazprombank LLC,Organisation,B_variant_legal_form,same_as_original,Gazprombank
+89,Sbrbank,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Sberbank
+90,SBERBANK,Organisation,B_variant_case,same_as_original,Sberbank
+91,Sberbank Ltd,Organisation,B_variant_legal_form,same_as_original,Sberbank
+92,VTB aBnk,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of VTB Bank
+93,VTB BANK,Organisation,B_variant_case,same_as_original,VTB Bank
+94,Bank VTB,Organisation,B_variant_order,same_or_close,VTB Bank
+95,VTB Bank Limited,Organisation,B_variant_legal_form,same_as_original,VTB Bank
+96,Alfa-Bnak,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Alfa-Bank
+97,ALFA-BANK,Organisation,B_variant_case,same_as_original,Alfa-Bank
+98,Alfa-Bank PJSC,Organisation,B_variant_legal_form,same_as_original,Alfa-Bank
+99,Rosstec,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Rostec
+100,ROSTEC,Organisation,B_variant_case,same_as_original,Rostec
+101,Rostec Limited,Organisation,B_variant_legal_form,same_as_original,Rostec
+102,Sovcomfflot,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Sovcomflot
+103,SOVCOMFLOT,Organisation,B_variant_case,same_as_original,Sovcomflot
+104,Sovcomflot Limited,Organisation,B_variant_legal_form,same_as_original,Sovcomflot
+105,Mahan Aiir,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Mahan Air
+106,MAHAN AIR,Organisation,B_variant_case,same_as_original,Mahan Air
+107,Air Mahan,Organisation,B_variant_order,same_or_close,Mahan Air
+108,Mahan Air PJSC,Organisation,B_variant_legal_form,same_as_original,Mahan Air
+109,IranAir,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Iran Air
+110,IRAN AIR,Organisation,B_variant_case,same_as_original,Iran Air
+111,Air Iran,Organisation,B_variant_order,same_or_close,Iran Air
+112,Iran Air Limited,Organisation,B_variant_legal_form,same_as_original,Iran Air
+113,Islamic Revolutionarry Guard Corps,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Islamic Revolutionary Guard Corps
+114,ISLAMIC REVOLUTIONARY GUARD CORPS,Organisation,B_variant_case,same_as_original,Islamic Revolutionary Guard Corps
+115,Corps Guard Revolutionary Islamic,Organisation,B_variant_order,same_or_close,Islamic Revolutionary Guard Corps
+116,Islamic Revolutionary Guard Corps Ltd,Organisation,B_variant_legal_form,same_as_original,Islamic Revolutionary Guard Corps
+117,Hams,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Hamas
+118,HAMAS,Organisation,B_variant_case,same_as_original,Hamas
+119,Hamas Limited,Organisation,B_variant_legal_form,same_as_original,Hamas
+120,Hizblalah,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Hizballah
+121,HIZBALLAH,Organisation,B_variant_case,same_as_original,Hizballah
+122,Hizballah Co.,Organisation,B_variant_legal_form,same_as_original,Hizballah
+123,Al-Qaia,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Al-Qaida
+124,AL-QAIDA,Organisation,B_variant_case,same_as_original,Al-Qaida
+125,Al-Qaida PJSC,Organisation,B_variant_legal_form,same_as_original,Al-Qaida
+126,Taiban,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Taliban
+127,TALIBAN,Organisation,B_variant_case,same_as_original,Taliban
+128,Taliban Ltd,Organisation,B_variant_legal_form,same_as_original,Taliban
+129,Lashkar--e-Tayyiba,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Lashkar-e-Tayyiba
+130,LASHKAR-E-TAYYIBA,Organisation,B_variant_case,same_as_original,Lashkar-e-Tayyiba
+131,Lashkar-e-Tayyiba PJSC,Organisation,B_variant_legal_form,same_as_original,Lashkar-e-Tayyiba
+132,Jaih-e-Mohammed,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Jaish-e-Mohammed
+133,JAISH-E-MOHAMMED,Organisation,B_variant_case,same_as_original,Jaish-e-Mohammed
+134,Jaish-e-Mohammed JSC,Organisation,B_variant_legal_form,same_as_original,Jaish-e-Mohammed
+135,Islamic tSate of Iraq and the Levant,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Islamic State of Iraq and the Levant
+136,ISLAMIC STATE OF IRAQ AND THE LEVANT,Organisation,B_variant_case,same_as_original,Islamic State of Iraq and the Levant
+137,Levant the and Iraq of State Islamic,Organisation,B_variant_order,same_or_close,Islamic State of Iraq and the Levant
+138,Islamic State of Iraq and the Levant Limited,Organisation,B_variant_legal_form,same_as_original,Islamic State of Iraq and the Levant
+139,Wagner GGroup,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Wagner Group
+140,WAGNER GROUP,Organisation,B_variant_case,same_as_original,Wagner Group
+141,Group Wagner,Organisation,B_variant_order,same_or_close,Wagner Group
+142,Wagner Group PJSC,Organisation,B_variant_legal_form,same_as_original,Wagner Group
+143,Azur Aiir,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Azur Air
+144,AZUR AIR,Organisation,B_variant_case,same_as_original,Azur Air
+145,Air Azur,Organisation,B_variant_order,same_or_close,Azur Air
+146,Azur Air JSC,Organisation,B_variant_legal_form,same_as_original,Azur Air
+147,UaTir,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of UTair
+148,UTAIR,Organisation,B_variant_case,same_as_original,UTair
+149,UTair Limited,Organisation,B_variant_legal_form,same_as_original,UTair
+150,Norddwind Airlines,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Nordwind Airlines
+151,NORDWIND AIRLINES,Organisation,B_variant_case,same_as_original,Nordwind Airlines
+152,Airlines Nordwind,Organisation,B_variant_order,same_or_close,Nordwind Airlines
+153,Nordwind Airlines PJSC,Organisation,B_variant_legal_form,same_as_original,Nordwind Airlines
+154,Ural Airlins,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Ural Airlines
+155,URAL AIRLINES,Organisation,B_variant_case,same_as_original,Ural Airlines
+156,Airlines Ural,Organisation,B_variant_order,same_or_close,Ural Airlines
+157,Ural Airlines JSC,Organisation,B_variant_legal_form,same_as_original,Ural Airlines
+158,Siberia Airlinse,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Siberia Airlines
+159,SIBERIA AIRLINES,Organisation,B_variant_case,same_as_original,Siberia Airlines
+160,Airlines Siberia,Organisation,B_variant_order,same_or_close,Siberia Airlines
+161,Siberia Airlines Limited,Organisation,B_variant_legal_form,same_as_original,Siberia Airlines
+162,Rossiya Ailrines,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Rossiya Airlines
+163,ROSSIYA AIRLINES,Organisation,B_variant_case,same_as_original,Rossiya Airlines
+164,Airlines Rossiya,Organisation,B_variant_order,same_or_close,Rossiya Airlines
+165,Rossiya Airlines Limited,Organisation,B_variant_legal_form,same_as_original,Rossiya Airlines
+166,Pobda,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Pobeda
+167,POBEDA,Organisation,B_variant_case,same_as_original,Pobeda
+168,Pobeda Ltd,Organisation,B_variant_legal_form,same_as_original,Pobeda
+169,Beavia,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Belavia
+170,BELAVIA,Organisation,B_variant_case,same_as_original,Belavia
+171,Belavia Ltd,Organisation,B_variant_legal_form,same_as_original,Belavia
+172,Novatke,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Novatek
+173,NOVATEK,Organisation,B_variant_case,same_as_original,Novatek
+174,Novatek Limited,Organisation,B_variant_legal_form,same_as_original,Novatek
+175,Promsvyazbannk,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Promsvyazbank
+176,PROMSVYAZBANK,Organisation,B_variant_case,same_as_original,Promsvyazbank
+177,Promsvyazbank Limited,Organisation,B_variant_legal_form,same_as_original,Promsvyazbank
+178,Bank Roossiya,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Bank Rossiya
+179,BANK ROSSIYA,Organisation,B_variant_case,same_as_original,Bank Rossiya
+180,Rossiya Bank,Organisation,B_variant_order,same_or_close,Bank Rossiya
+181,Bank Rossiya LLC,Organisation,B_variant_legal_form,same_as_original,Bank Rossiya
+182,Sovcomabnk,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Sovcombank
+183,SOVCOMBANK,Organisation,B_variant_case,same_as_original,Sovcombank
+184,Sovcombank PJSC,Organisation,B_variant_legal_form,same_as_original,Sovcombank
+185,Otkrite,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Otkritie
+186,OTKRITIE,Organisation,B_variant_case,same_as_original,Otkritie
+187,Otkritie Limited,Organisation,B_variant_legal_form,same_as_original,Otkritie
+188,Rooboronexport,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Rosoboronexport
+189,ROSOBORONEXPORT,Organisation,B_variant_case,same_as_original,Rosoboronexport
+190,Rosoboronexport LLC,Organisation,B_variant_legal_form,same_as_original,Rosoboronexport
+191,United Airrcraft Corporation,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of United Aircraft Corporation
+192,UNITED AIRCRAFT CORPORATION,Organisation,B_variant_case,same_as_original,United Aircraft Corporation
+193,Corporation Aircraft United,Organisation,B_variant_order,same_or_close,United Aircraft Corporation
+194,United Aircraft Corporation Limited,Organisation,B_variant_legal_form,same_as_original,United Aircraft Corporation
+195,Kalashnikov Conecrn,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Kalashnikov Concern
+196,KALASHNIKOV CONCERN,Organisation,B_variant_case,same_as_original,Kalashnikov Concern
+197,Concern Kalashnikov,Organisation,B_variant_order,same_or_close,Kalashnikov Concern
+198,Kalashnikov Concern Co.,Organisation,B_variant_legal_form,same_as_original,Kalashnikov Concern
+199,Almaz-Anety,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Almaz-Antey
+200,ALMAZ-ANTEY,Organisation,B_variant_case,same_as_original,Almaz-Antey
+201,Almaz-Antey PJSC,Organisation,B_variant_legal_form,same_as_original,Almaz-Antey
+202,Huawie Technologies,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Huawei Technologies
+203,HUAWEI TECHNOLOGIES,Organisation,B_variant_case,same_as_original,Huawei Technologies
+204,Technologies Huawei,Organisation,B_variant_order,same_or_close,Huawei Technologies
+205,Huawei Technologies Limited,Organisation,B_variant_legal_form,same_as_original,Huawei Technologies
+206,Hivkision,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Hikvision
+207,HIKVISION,Organisation,B_variant_case,same_as_original,Hikvision
+208,Hikvision JSC,Organisation,B_variant_legal_form,same_as_original,Hikvision
+209,Korrea Mining Development Trading Corporation,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Korea Mining Development Trading Corporation
+210,KOREA MINING DEVELOPMENT TRADING CORPORATION,Organisation,B_variant_case,same_as_original,Korea Mining Development Trading Corporation
+211,Corporation Trading Development Mining Korea,Organisation,B_variant_order,same_or_close,Korea Mining Development Trading Corporation
+212,Korea Mining Development Trading Corporation LLC,Organisation,B_variant_legal_form,same_as_original,Korea Mining Development Trading Corporation
+213,Bank Mellli Iran,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Bank Melli Iran
+214,BANK MELLI IRAN,Organisation,B_variant_case,same_as_original,Bank Melli Iran
+215,Iran Melli Bank,Organisation,B_variant_order,same_or_close,Bank Melli Iran
+216,Bank Melli Iran Ltd,Organisation,B_variant_legal_form,same_as_original,Bank Melli Iran
+217,Bank Saderatt Iran,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Bank Saderat Iran
+218,BANK SADERAT IRAN,Organisation,B_variant_case,same_as_original,Bank Saderat Iran
+219,Iran Saderat Bank,Organisation,B_variant_order,same_or_close,Bank Saderat Iran
+220,Bank Saderat Iran Ltd,Organisation,B_variant_legal_form,same_as_original,Bank Saderat Iran
+221,National Iraanian Oil Company,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of National Iranian Oil Company
+222,NATIONAL IRANIAN OIL COMPANY,Organisation,B_variant_case,same_as_original,National Iranian Oil Company
+223,Company Oil Iranian National,Organisation,B_variant_order,same_or_close,National Iranian Oil Company
+224,National Iranian Oil Company PJSC,Organisation,B_variant_legal_form,same_as_original,National Iranian Oil Company
+225,Islamic Republic of Iran Shippinng Lines,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Islamic Republic of Iran Shipping Lines
+226,ISLAMIC REPUBLIC OF IRAN SHIPPING LINES,Organisation,B_variant_case,same_as_original,Islamic Republic of Iran Shipping Lines
+227,Lines Shipping Iran of Republic Islamic,Organisation,B_variant_order,same_or_close,Islamic Republic of Iran Shipping Lines
+228,Islamic Republic of Iran Shipping Lines JSC,Organisation,B_variant_legal_form,same_as_original,Islamic Republic of Iran Shipping Lines
+229,Hezbbollah,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Hezbollah
+230,HEZBOLLAH,Organisation,B_variant_case,same_as_original,Hezbollah
+231,Hezbollah LLC,Organisation,B_variant_legal_form,same_as_original,Hezbollah
+232,Hayat aThrir al-Sham,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Hayat Tahrir al-Sham
+233,HAYAT TAHRIR AL-SHAM,Organisation,B_variant_case,same_as_original,Hayat Tahrir al-Sham
+234,al-Sham Tahrir Hayat,Organisation,B_variant_order,same_or_close,Hayat Tahrir al-Sham
+235,Hayat Tahrir al-Sham Ltd,Organisation,B_variant_legal_form,same_as_original,Hayat Tahrir al-Sham
+236,Huthis,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Houthis
+237,HOUTHIS,Organisation,B_variant_case,same_as_original,Houthis
+238,Houthis Ltd,Organisation,B_variant_legal_form,same_as_original,Houthis
+239,Ansarallh,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Ansarallah
+240,ANSARALLAH,Organisation,B_variant_case,same_as_original,Ansarallah
+241,Ansarallah Ltd,Organisation,B_variant_legal_form,same_as_original,Ansarallah
+242,The Resistance FFront,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of The Resistance Front
+243,THE RESISTANCE FRONT,Organisation,B_variant_case,same_as_original,The Resistance Front
+244,Front Resistance The,Organisation,B_variant_order,same_or_close,The Resistance Front
+245,The Resistance Front Limited,Organisation,B_variant_legal_form,same_as_original,The Resistance Front
+246,Babbar Khalsa Intenational,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Babbar Khalsa International
+247,BABBAR KHALSA INTERNATIONAL,Organisation,B_variant_case,same_as_original,Babbar Khalsa International
+248,International Khalsa Babbar,Organisation,B_variant_order,same_or_close,Babbar Khalsa International
+249,Babbar Khalsa International Limited,Organisation,B_variant_legal_form,same_as_original,Babbar Khalsa International
+250,Indian Muahideen,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Indian Mujahideen
+251,INDIAN MUJAHIDEEN,Organisation,B_variant_case,same_as_original,Indian Mujahideen
+252,Mujahideen Indian,Organisation,B_variant_order,same_or_close,Indian Mujahideen
+253,Indian Mujahideen Ltd,Organisation,B_variant_legal_form,same_as_original,Indian Mujahideen
+254,Students Islamic Movement ofI ndia,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Students Islamic Movement of India
+255,STUDENTS ISLAMIC MOVEMENT OF INDIA,Organisation,B_variant_case,same_as_original,Students Islamic Movement of India
+256,India of Movement Islamic Students,Organisation,B_variant_order,same_or_close,Students Islamic Movement of India
+257,Students Islamic Movement of India JSC,Organisation,B_variant_legal_form,same_as_original,Students Islamic Movement of India
+258,Popular rFont of India,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Popular Front of India
+259,POPULAR FRONT OF INDIA,Organisation,B_variant_case,same_as_original,Popular Front of India
+260,India of Front Popular,Organisation,B_variant_order,same_or_close,Popular Front of India
+261,Popular Front of India JSC,Organisation,B_variant_legal_form,same_as_original,Popular Front of India
+262,Al-Shaabab,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Al-Shabaab
+263,AL-SHABAAB,Organisation,B_variant_case,same_as_original,Al-Shabaab
+264,Al-Shabaab Limited,Organisation,B_variant_legal_form,same_as_original,Al-Shabaab
+265,Boko Hraam,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Boko Haram
+266,BOKO HARAM,Organisation,B_variant_case,same_as_original,Boko Haram
+267,Haram Boko,Organisation,B_variant_order,same_or_close,Boko Haram
+268,Boko Haram PJSC,Organisation,B_variant_legal_form,same_as_original,Boko Haram
+269,Abu Syayaf Group,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Abu Sayyaf Group
+270,ABU SAYYAF GROUP,Organisation,B_variant_case,same_as_original,Abu Sayyaf Group
+271,Group Sayyaf Abu,Organisation,B_variant_order,same_or_close,Abu Sayyaf Group
+272,Abu Sayyaf Group LLC,Organisation,B_variant_legal_form,same_as_original,Abu Sayyaf Group
+273,Tehrik-e-Talbian Pakistan,Organisation,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Tehrik-e-Taliban Pakistan
+274,TEHRIK-E-TALIBAN PAKISTAN,Organisation,B_variant_case,same_as_original,Tehrik-e-Taliban Pakistan
+275,Pakistan Tehrik-e-Taliban,Organisation,B_variant_order,same_or_close,Tehrik-e-Taliban Pakistan
+276,Tehrik-e-Taliban Pakistan PJSC,Organisation,B_variant_legal_form,same_as_original,Tehrik-e-Taliban Pakistan
+277,Vlladimir Putin,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Vladimir Putin
+278,VLADIMIR PUTIN,Person,B_variant_case,same_as_original,Vladimir Putin
+279,Putin Vladimir,Person,B_variant_order,same_or_close,Vladimir Putin
+280,Kim Joong Un,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Kim Jong Un
+281,KIM JONG UN,Person,B_variant_case,same_as_original,Kim Jong Un
+282,Un Jong Kim,Person,B_variant_order,same_or_close,Kim Jong Un
+283,HafizSaeed,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Hafiz Saeed
+284,HAFIZ SAEED,Person,B_variant_case,same_as_original,Hafiz Saeed
+285,Saeed Hafiz,Person,B_variant_order,same_or_close,Hafiz Saeed
+286,Masood zAhar,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Masood Azhar
+287,MASOOD AZHAR,Person,B_variant_case,same_as_original,Masood Azhar
+288,Azhar Masood,Person,B_variant_order,same_or_close,Masood Azhar
+289,Dawoodd Ibrahim,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Dawood Ibrahim
+290,DAWOOD IBRAHIM,Person,B_variant_case,same_as_original,Dawood Ibrahim
+291,Ibrahim Dawood,Person,B_variant_order,same_or_close,Dawood Ibrahim
+292,Basha al-Assad,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Bashar al-Assad
+293,BASHAR AL-ASSAD,Person,B_variant_case,same_as_original,Bashar al-Assad
+294,al-Assad Bashar,Person,B_variant_order,same_or_close,Bashar al-Assad
+295,Amyan al-Zawahiri,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Ayman al-Zawahiri
+296,AYMAN AL-ZAWAHIRI,Person,B_variant_case,same_as_original,Ayman al-Zawahiri
+297,al-Zawahiri Ayman,Person,B_variant_order,same_or_close,Ayman al-Zawahiri
+298,Sergeei Lavrov,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Sergei Lavrov
+299,SERGEI LAVROV,Person,B_variant_case,same_as_original,Sergei Lavrov
+300,Lavrov Sergei,Person,B_variant_order,same_or_close,Sergei Lavrov
+301,Roman Arbamovich,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Roman Abramovich
+302,ROMAN ABRAMOVICH,Person,B_variant_case,same_as_original,Roman Abramovich
+303,Abramovich Roman,Person,B_variant_order,same_or_close,Roman Abramovich
+304,Alisherr Usmanov,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Alisher Usmanov
+305,ALISHER USMANOV,Person,B_variant_case,same_as_original,Alisher Usmanov
+306,Usmanov Alisher,Person,B_variant_order,same_or_close,Alisher Usmanov
+307,Oleg Dripaska,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Oleg Deripaska
+308,OLEG DERIPASKA,Person,B_variant_case,same_as_original,Oleg Deripaska
+309,Deripaska Oleg,Person,B_variant_order,same_or_close,Oleg Deripaska
+310,Viktor Vekselerg,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Viktor Vekselberg
+311,VIKTOR VEKSELBERG,Person,B_variant_case,same_as_original,Viktor Vekselberg
+312,Vekselberg Viktor,Person,B_variant_order,same_or_close,Viktor Vekselberg
+313,Igor Sechn,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Igor Sechin
+314,IGOR SECHIN,Person,B_variant_case,same_as_original,Igor Sechin
+315,Sechin Igor,Person,B_variant_order,same_or_close,Igor Sechin
+316,Alexei Miler,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Alexei Miller
+317,ALEXEI MILLER,Person,B_variant_case,same_as_original,Alexei Miller
+318,Miller Alexei,Person,B_variant_order,same_or_close,Alexei Miller
+319,YevgenyPrigozhin,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Yevgeny Prigozhin
+320,YEVGENY PRIGOZHIN,Person,B_variant_case,same_as_original,Yevgeny Prigozhin
+321,Prigozhin Yevgeny,Person,B_variant_order,same_or_close,Yevgeny Prigozhin
+322,Ramzan Kadyyrov,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Ramzan Kadyrov
+323,RAMZAN KADYROV,Person,B_variant_case,same_as_original,Ramzan Kadyrov
+324,Kadyrov Ramzan,Person,B_variant_order,same_or_close,Ramzan Kadyrov
+325,Alexander Lukshenko,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Alexander Lukashenko
+326,ALEXANDER LUKASHENKO,Person,B_variant_case,same_as_original,Alexander Lukashenko
+327,Lukashenko Alexander,Person,B_variant_order,same_or_close,Alexander Lukashenko
+328,Nicolas  Maduro,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Nicolas Maduro
+329,NICOLAS MADURO,Person,B_variant_case,same_as_original,Nicolas Maduro
+330,Maduro Nicolas,Person,B_variant_order,same_or_close,Nicolas Maduro
+331,Qasem Solemiani,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Qasem Soleimani
+332,QASEM SOLEIMANI,Person,B_variant_case,same_as_original,Qasem Soleimani
+333,Soleimani Qasem,Person,B_variant_order,same_or_close,Qasem Soleimani
+334,Zakuir Rehman Lakhvi,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Zakiur Rehman Lakhvi
+335,ZAKIUR REHMAN LAKHVI,Person,B_variant_case,same_as_original,Zakiur Rehman Lakhvi
+336,Lakhvi Rehman Zakiur,Person,B_variant_order,same_or_close,Zakiur Rehman Lakhvi
+337,Syeed Salahuddin,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Syed Salahuddin
+338,SYED SALAHUDDIN,Person,B_variant_case,same_as_original,Syed Salahuddin
+339,Salahuddin Syed,Person,B_variant_order,same_or_close,Syed Salahuddin
+340,Mammar Qadhafi,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Muammar Qadhafi
+341,MUAMMAR QADHAFI,Person,B_variant_case,same_as_original,Muammar Qadhafi
+342,Qadhafi Muammar,Person,B_variant_order,same_or_close,Muammar Qadhafi
+343,Saif al-Islam Qaddhafi,Person,B_variant_typo,POSSIBLE_or_INFO,one-character typo of Saif al-Islam Qadhafi
+344,SAIF AL-ISLAM QADHAFI,Person,B_variant_case,same_as_original,Saif al-Islam Qadhafi
+345,Qadhafi al-Islam Saif,Person,B_variant_order,same_or_close,Saif al-Islam Qadhafi
+346,Gaddafi,Person,B_variant_transliteration,POSSIBLE_or_INFO,variant of Qadhafi
+347,Kadhafi,Person,B_variant_transliteration,POSSIBLE_or_INFO,variant of Qadhafi
+348,Gadhafi,Person,B_variant_transliteration,POSSIBLE_or_INFO,variant of Qadhafi
+349,Qaddafi,Person,B_variant_transliteration,POSSIBLE_or_INFO,variant of Qadhafi
+350,Poutine,Person,B_variant_transliteration,POSSIBLE_or_INFO,variant of Putin
+351,Hizbullah,Organisation,B_variant_transliteration,POSSIBLE_or_INFO,variant of Hezbollah
+352,Hizbollah,Organisation,B_variant_transliteration,POSSIBLE_or_INFO,variant of Hezbollah
+353,Muhammad,Person,B_variant_transliteration,POSSIBLE_or_INFO,variant of Mohammed
+354,Mohamed,Person,B_variant_transliteration,POSSIBLE_or_INFO,variant of Mohammed
+355,Mohd,Person,B_variant_transliteration,POSSIBLE_or_INFO,variant of Mohammed
+356,Sayeed,Person,B_variant_transliteration,POSSIBLE_or_INFO,variant of Saeed
+357,Said,Person,B_variant_transliteration,POSSIBLE_or_INFO,variant of Saeed
+358,Azhar Alvi,Person,B_variant_transliteration,POSSIBLE_or_INFO,variant of Azhar
+359,Usmanoff,Person,B_variant_transliteration,POSSIBLE_or_INFO,variant of Usmanov
+360,Setchin,Person,B_variant_transliteration,POSSIBLE_or_INFO,variant of Sechin
+361,Lavroff,Person,B_variant_transliteration,POSSIBLE_or_INFO,variant of Lavrov
+362,Deripasca,Person,B_variant_transliteration,POSSIBLE_or_INFO,variant of Deripaska
+363,Kadirov,Person,B_variant_transliteration,POSSIBLE_or_INFO,variant of Kadyrov
+364,Lukashenka,Person,B_variant_transliteration,POSSIBLE_or_INFO,variant of Lukashenko
+365,Aéroflot,Organisation,B_variant_transliteration,POSSIBLE_or_INFO,variant of Aeroflot
+366,AEROFLOT PJSC,Organisation,B_variant_transliteration,POSSIBLE_or_INFO,variant of Aeroflot
+367,PJSC Aeroflot,Organisation,B_variant_transliteration,POSSIBLE_or_INFO,variant of Aeroflot
+368,Sberbank of Russia,Organisation,B_variant_transliteration,POSSIBLE_or_INFO,variant of Sberbank
+369,PJSC Sberbank,Organisation,B_variant_transliteration,POSSIBLE_or_INFO,variant of Sberbank
+370,Harakat al-Muqawama al-Islamiya,Organisation,B_variant_transliteration,POSSIBLE_or_INFO,variant of Hamas
+371,Taleban,Organisation,B_variant_transliteration,POSSIBLE_or_INFO,variant of Taliban
+372,Lashkar e Taiba,Organisation,B_variant_transliteration,POSSIBLE_or_INFO,variant of Lashkar-e-Tayyiba
+373,LeT,Organisation,B_variant_transliteration,POSSIBLE_or_INFO,variant of Lashkar-e-Tayyiba
+374,Jaish e Muhammad,Organisation,B_variant_transliteration,POSSIBLE_or_INFO,variant of Jaish-e-Mohammed
+375,JeM,Organisation,B_variant_transliteration,POSSIBLE_or_INFO,variant of Jaish-e-Mohammed
+376,Jaipur International Airport Limited,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+377,Adani Airport Holdings Limited,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+378,Adani Enterprises Limited,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+379,Air India,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+380,IndiGo,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+381,InterGlobe Aviation Limited,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+382,SpiceJet,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+383,Akasa Air,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+384,Air India Express,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+385,Alliance Air,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+386,Tata Steel Limited,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+387,Tata Consultancy Services,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+388,Infosys Limited,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+389,Wipro Limited,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+390,Larsen & Toubro,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+391,Reliance Industries Limited,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+392,Bharat Petroleum Corporation Limited,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+393,Indian Oil Corporation,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+394,Hindustan Petroleum,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+395,Oil and Natural Gas Corporation,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+396,State Bank of India,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+397,HDFC Bank,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+398,ICICI Bank,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+399,Axis Bank,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+400,Kotak Mahindra Bank,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+401,Punjab National Bank,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+402,Bank of Baroda,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+403,Mahindra & Mahindra,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+404,Maruti Suzuki India,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+405,Bajaj Auto,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+406,Hero MotoCorp,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+407,Asian Paints,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+408,ITC Limited,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+409,Hindustan Unilever,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+410,Sun Pharmaceutical,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+411,Dr Reddys Laboratories,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+412,Cipla,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+413,Bharti Airtel,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+414,Vodafone Idea,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+415,Jio Platforms,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+416,Zomato,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+417,Swiggy,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+418,Flipkart,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+419,Paytm,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+420,Ola Cabs,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+421,Delhivery,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+422,Blue Dart Express,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+423,GMR Airports,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+424,GVK Airport Developers,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+425,Celebi Aviation,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+426,Bird Group,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+427,Menzies Aviation,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+428,Swissport,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+429,Dnata,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+430,WFS India,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+431,Air Works,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+432,AAI Cargo Logistics,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+433,Cochin International Airport,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+434,Bangalore International Airport Limited,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+435,Mumbai International Airport Limited,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+436,Delhi International Airport Limited,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+437,Emirates,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+438,Qatar Airways,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+439,Etihad Airways,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+440,Lufthansa,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+441,British Airways,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+442,Singapore Airlines,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+443,Thai Airways,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+444,Air France,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+445,KLM,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+446,Turkish Airlines,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+447,Oman Air,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+448,Gulf Air,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+449,Saudia,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+450,flydubai,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+451,Air Arabia,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+452,Airbus,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+453,Boeing,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+454,Rolls-Royce,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+455,Safran,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+456,GE Aerospace,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+457,Pratt & Whitney,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+458,Honeywell,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+459,Thales,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+460,Siemens,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+461,Schneider Electric,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+462,ABB,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+463,Larsen and Toubro Infotech,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+464,Hindustan Aeronautics Limited,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+465,Bharat Electronics Limited,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+466,Shell,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+467,BP,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+468,TotalEnergies,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+469,ExxonMobil,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+470,Chevron,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+471,Microsoft,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+472,Google,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+473,Amazon,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+474,Apple,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+475,Oracle,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+476,SAP,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+477,Accenture,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+478,Deloitte,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+479,KPMG,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+480,EY,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+481,PwC,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+482,McKinsey,Organisation,C_clean_control,no_LIKELY,expected clean; any LIKELY needs review
+483,Rahul Sharma,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+484,Priya Patel,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+485,Amit Kumar,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+486,Sunita Verma,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+487,Rajesh Kumar,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+488,Anjali Singh,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+489,Vikram Mehta,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+490,Neha Gupta,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+491,Suresh Reddy,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+492,Kavita Nair,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+493,Arjun Iyer,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+494,Pooja Joshi,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+495,Sanjay Desai,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+496,Meena Pillai,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+497,Ravi Shankar,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+498,Deepak Chopra,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+499,Anita Rao,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+500,Manoj Tiwari,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+501,Shalini Agarwal,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+502,Karan Malhotra,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+503,Sneha Kulkarni,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+504,Rohit Saxena,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+505,Divya Menon,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+506,Nikhil Bansal,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+507,Ritu Kapoor,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+508,Harish Chandra,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+509,Lakshmi Narayanan,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+510,Gaurav Jain,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+511,Swati Mishra,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+512,Abhishek Bhatt,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+513,Mohammed Rafi,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+514,Abdul Rahman,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+515,Fatima Begum,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+516,Imran Khan,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+517,Salman Sheikh,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+518,Ayesha Siddiqui,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+519,John Smith,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+520,Mary Johnson,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+521,David Brown,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+522,Sarah Wilson,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+523,Michael Lee,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+524,Emma Davis,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+525,James Taylor,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+526,Olivia Martin,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+527,Ivan Petrov,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+528,Olga Ivanova,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+529,Sergei Smirnov,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+530,Natalia Volkova,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+531,Ahmed Hassan,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+532,Fatma Ali,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+533,Omar Farouk,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+534,Layla Haddad,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+535,Wei Zhang,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+536,Li Na,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+537,Hiroshi Tanaka,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+538,Yuki Sato,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+539,Carlos Garcia,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+540,Maria Rodriguez,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+541,Pierre Dubois,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+542,Anna Schmidt,Person,C_clean_control,no_LIKELY,"common name; POSSIBLE/INFO acceptable, check"
+543,Zoya Khanna,Person,D_synthetic_random,CLEAR_or_INFO,invented
+544,Ananya Bhandari,Person,D_synthetic_random,CLEAR_or_INFO,invented
+545,Ananya Sethi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+546,Ira Vyas,Person,D_synthetic_random,CLEAR_or_INFO,invented
+547,Ananya Modi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+548,Dev Sen,Person,D_synthetic_random,CLEAR_or_INFO,invented
+549,Ira Dutta,Person,D_synthetic_random,CLEAR_or_INFO,invented
+550,Vihaan Purohit,Person,D_synthetic_random,CLEAR_or_INFO,invented
+551,Aryan Bose,Person,D_synthetic_random,CLEAR_or_INFO,invented
+552,Meera Vyas,Person,D_synthetic_random,CLEAR_or_INFO,invented
+553,Nisha Sethi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+554,Ira Sethi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+555,Ishaan Bhandari,Person,D_synthetic_random,CLEAR_or_INFO,invented
+556,Ishaan Kohli,Person,D_synthetic_random,CLEAR_or_INFO,invented
+557,Vihaan Dutta,Person,D_synthetic_random,CLEAR_or_INFO,invented
+558,Riya Thakur,Person,D_synthetic_random,CLEAR_or_INFO,invented
+559,Dev Sen,Person,D_synthetic_random,CLEAR_or_INFO,invented
+560,Riya Kohli,Person,D_synthetic_random,CLEAR_or_INFO,invented
+561,Ananya Chauhan,Person,D_synthetic_random,CLEAR_or_INFO,invented
+562,Ira Kohli,Person,D_synthetic_random,CLEAR_or_INFO,invented
+563,Tara Vyas,Person,D_synthetic_random,CLEAR_or_INFO,invented
+564,Kabir Dutta,Person,D_synthetic_random,CLEAR_or_INFO,invented
+565,Ananya Dutta,Person,D_synthetic_random,CLEAR_or_INFO,invented
+566,Nisha Dutta,Person,D_synthetic_random,CLEAR_or_INFO,invented
+567,Aryan Vyas,Person,D_synthetic_random,CLEAR_or_INFO,invented
+568,Arav Purohit,Person,D_synthetic_random,CLEAR_or_INFO,invented
+569,Arav Dutta,Person,D_synthetic_random,CLEAR_or_INFO,invented
+570,Siya Thakur,Person,D_synthetic_random,CLEAR_or_INFO,invented
+571,Kabir Vyas,Person,D_synthetic_random,CLEAR_or_INFO,invented
+572,Meera Bhandari,Person,D_synthetic_random,CLEAR_or_INFO,invented
+573,Kabir Modi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+574,Reyansh Modi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+575,Dev Purohit,Person,D_synthetic_random,CLEAR_or_INFO,invented
+576,Aryan Sethi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+577,Ishaan Chauhan,Person,D_synthetic_random,CLEAR_or_INFO,invented
+578,Tara Purohit,Person,D_synthetic_random,CLEAR_or_INFO,invented
+579,Tara Chauhan,Person,D_synthetic_random,CLEAR_or_INFO,invented
+580,Dev Negi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+581,Ishaan Vyas,Person,D_synthetic_random,CLEAR_or_INFO,invented
+582,Kabir Thakur,Person,D_synthetic_random,CLEAR_or_INFO,invented
+583,Ananya Rawat,Person,D_synthetic_random,CLEAR_or_INFO,invented
+584,Vihaan Purohit,Person,D_synthetic_random,CLEAR_or_INFO,invented
+585,Tara Sethi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+586,Vihaan Negi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+587,Siya Purohit,Person,D_synthetic_random,CLEAR_or_INFO,invented
+588,Reyansh Sen,Person,D_synthetic_random,CLEAR_or_INFO,invented
+589,Tara Raghavan,Person,D_synthetic_random,CLEAR_or_INFO,invented
+590,Vihaan Bhandari,Person,D_synthetic_random,CLEAR_or_INFO,invented
+591,Ishaan Raghavan,Person,D_synthetic_random,CLEAR_or_INFO,invented
+592,Arav Chauhan,Person,D_synthetic_random,CLEAR_or_INFO,invented
+593,Ira Dutta,Person,D_synthetic_random,CLEAR_or_INFO,invented
+594,Kabir Sethi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+595,Nisha Thakur,Person,D_synthetic_random,CLEAR_or_INFO,invented
+596,Meera Modi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+597,Tara Thakur,Person,D_synthetic_random,CLEAR_or_INFO,invented
+598,Vihaan Rawat,Person,D_synthetic_random,CLEAR_or_INFO,invented
+599,Ananya Negi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+600,Dev Thakur,Person,D_synthetic_random,CLEAR_or_INFO,invented
+601,Arav Khanna,Person,D_synthetic_random,CLEAR_or_INFO,invented
+602,Tara Sethi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+603,Siya Sethi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+604,Reyansh Dutta,Person,D_synthetic_random,CLEAR_or_INFO,invented
+605,Tara Thakur,Person,D_synthetic_random,CLEAR_or_INFO,invented
+606,Ira Sethi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+607,Ananya Modi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+608,Meera Thakur,Person,D_synthetic_random,CLEAR_or_INFO,invented
+609,Tara Sethi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+610,Zoya Bhandari,Person,D_synthetic_random,CLEAR_or_INFO,invented
+611,Meera Chauhan,Person,D_synthetic_random,CLEAR_or_INFO,invented
+612,Zoya Sethi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+613,Ananya Rawat,Person,D_synthetic_random,CLEAR_or_INFO,invented
+614,Vihaan Vyas,Person,D_synthetic_random,CLEAR_or_INFO,invented
+615,Dev Khanna,Person,D_synthetic_random,CLEAR_or_INFO,invented
+616,Tara Vyas,Person,D_synthetic_random,CLEAR_or_INFO,invented
+617,Arav Sen,Person,D_synthetic_random,CLEAR_or_INFO,invented
+618,Ananya Rawat,Person,D_synthetic_random,CLEAR_or_INFO,invented
+619,Reyansh Vyas,Person,D_synthetic_random,CLEAR_or_INFO,invented
+620,Siya Bose,Person,D_synthetic_random,CLEAR_or_INFO,invented
+621,Reyansh Dutta,Person,D_synthetic_random,CLEAR_or_INFO,invented
+622,Ananya Vyas,Person,D_synthetic_random,CLEAR_or_INFO,invented
+623,Tara Thakur,Person,D_synthetic_random,CLEAR_or_INFO,invented
+624,Dev Sen,Person,D_synthetic_random,CLEAR_or_INFO,invented
+625,Reyansh Sen,Person,D_synthetic_random,CLEAR_or_INFO,invented
+626,Ananya Thakur,Person,D_synthetic_random,CLEAR_or_INFO,invented
+627,Siya Negi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+628,Ananya Raghavan,Person,D_synthetic_random,CLEAR_or_INFO,invented
+629,Dev Vyas,Person,D_synthetic_random,CLEAR_or_INFO,invented
+630,Dev Bose,Person,D_synthetic_random,CLEAR_or_INFO,invented
+631,Riya Rawat,Person,D_synthetic_random,CLEAR_or_INFO,invented
+632,Tara Sethi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+633,Zoya Raghavan,Person,D_synthetic_random,CLEAR_or_INFO,invented
+634,Riya Sethi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+635,Vihaan Dutta,Person,D_synthetic_random,CLEAR_or_INFO,invented
+636,Kabir Modi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+637,Zoya Purohit,Person,D_synthetic_random,CLEAR_or_INFO,invented
+638,Reyansh Dutta,Person,D_synthetic_random,CLEAR_or_INFO,invented
+639,Reyansh Vyas,Person,D_synthetic_random,CLEAR_or_INFO,invented
+640,Zoya Sethi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+641,Ananya Modi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+642,Reyansh Kohli,Person,D_synthetic_random,CLEAR_or_INFO,invented
+643,Ananya Dutta,Person,D_synthetic_random,CLEAR_or_INFO,invented
+644,Aryan Bose,Person,D_synthetic_random,CLEAR_or_INFO,invented
+645,Ishaan Bose,Person,D_synthetic_random,CLEAR_or_INFO,invented
+646,Riya Sethi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+647,Ishaan Chauhan,Person,D_synthetic_random,CLEAR_or_INFO,invented
+648,Aryan Raghavan,Person,D_synthetic_random,CLEAR_or_INFO,invented
+649,Nisha Dutta,Person,D_synthetic_random,CLEAR_or_INFO,invented
+650,Aryan Modi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+651,Siya Khanna,Person,D_synthetic_random,CLEAR_or_INFO,invented
+652,Ira Bhandari,Person,D_synthetic_random,CLEAR_or_INFO,invented
+653,Reyansh Kohli,Person,D_synthetic_random,CLEAR_or_INFO,invented
+654,Dev Purohit,Person,D_synthetic_random,CLEAR_or_INFO,invented
+655,Vihaan Sen,Person,D_synthetic_random,CLEAR_or_INFO,invented
+656,Riya Kohli,Person,D_synthetic_random,CLEAR_or_INFO,invented
+657,Meera Modi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+658,Vihaan Negi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+659,Vihaan Sethi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+660,Aryan Negi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+661,Zoya Sethi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+662,Ira Sethi,Person,D_synthetic_random,CLEAR_or_INFO,invented
+663,Sahyadri Aviation Services Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+664,Konkan Fuel Services LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+665,Monsoon Security Services LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+666,Indus Ground Handling LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+667,Konkan Cargo Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+668,Vindhya Security Services Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+669,Peacock Logistics LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+670,Nilgiri Fuel Services Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+671,Vindhya Cargo LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+672,Ganga Fuel Services Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+673,Peacock Duty Free LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+674,Lotus Duty Free Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+675,Indus Logistics Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+676,Monsoon Aviation Services Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+677,Malabar Fuel Services LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+678,Sahyadri Retail Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+679,Deccan Infra Projects Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+680,Peacock Retail Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+681,Vindhya Ground Handling Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+682,Thar Ground Handling LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+683,Deccan Infra Projects Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+684,Sahyadri Cargo Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+685,Nilgiri Retail Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+686,Deccan Security Services Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+687,Vindhya Fuel Services LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+688,Monsoon Cargo Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+689,Konkan Logistics LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+690,Thar Security Services Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+691,Vindhya Fuel Services Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+692,Nilgiri Infra Projects Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+693,Lotus Logistics Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+694,Monsoon Aviation Services Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+695,Ganga Retail Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+696,Saffron Retail LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+697,Peacock Logistics Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+698,Saffron Security Services LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+699,Thar Aviation Services LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+700,Lotus Retail Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+701,Malabar Fuel Services Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+702,Sahyadri Logistics Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+703,Monsoon Infra Projects Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+704,Sahyadri Infra Projects Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+705,Aravalli Cargo Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+706,Peacock Technologies LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+707,Ganga Ground Handling LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+708,Himalaya Fuel Services Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+709,Nilgiri Ground Handling Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+710,Aravalli Security Services Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+711,Deccan Fuel Services LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+712,Nilgiri Catering Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+713,Konkan Infra Projects Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+714,Malabar Security Services Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+715,Indus Aviation Services Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+716,Himalaya Facility Management Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+717,Aravalli Ground Handling Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+718,Monsoon Technologies Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+719,Lotus Ground Handling Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+720,Peacock Facility Management Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+721,Deccan Fuel Services LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+722,Ganga Technologies Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+723,Vindhya Cargo Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+724,Thar Duty Free LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+725,Malabar Cargo Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+726,Indus Retail Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+727,Nilgiri Duty Free Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+728,Sahyadri Catering Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+729,Vindhya Security Services Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+730,Indus Infra Projects Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+731,Ganga Cargo Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+732,Himalaya Ground Handling Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+733,Vindhya Security Services Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+734,Himalaya Catering Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+735,Deccan Infra Projects Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+736,Malabar Security Services Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+737,Konkan Catering Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+738,Thar Facility Management Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+739,Ganga Retail LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+740,Konkan Retail Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+741,Nilgiri Security Services LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+742,Deccan Cargo Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+743,Indus Technologies Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+744,Malabar Retail LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+745,Lotus Catering Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+746,Monsoon Technologies LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+747,Malabar Catering Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+748,Saffron Duty Free Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+749,Indus Infra Projects Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+750,Deccan Security Services Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+751,Malabar Aviation Services Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+752,Monsoon Logistics LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+753,Peacock Cargo Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+754,Ganga Infra Projects Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+755,Malabar Ground Handling Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+756,Nilgiri Cargo Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+757,Monsoon Technologies Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+758,Lotus Duty Free Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+759,Vindhya Technologies Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+760,Peacock Infra Projects Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+761,Ganga Security Services Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+762,Thar Logistics LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+763,Himalaya Infra Projects Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+764,Monsoon Aviation Services LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+765,Ganga Fuel Services Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+766,Lotus Facility Management Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+767,Thar Logistics Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+768,Konkan Infra Projects Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+769,Konkan Retail Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+770,Sahyadri Duty Free Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+771,Konkan Retail Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+772,Nilgiri Technologies Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+773,Malabar Security Services LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+774,Himalaya Facility Management LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+775,Thar Ground Handling LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+776,Monsoon Retail Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+777,Malabar Security Services Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+778,Peacock Infra Projects LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+779,Vindhya Ground Handling LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+780,Ganga Duty Free LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+781,Konkan Duty Free Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+782,Ganga Retail Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+783,Deccan Logistics Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+784,Thar Aviation Services Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+785,Lotus Security Services Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+786,Aravalli Aviation Services LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+787,Aravalli Ground Handling LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+788,Konkan Logistics Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+789,Ganga Logistics Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+790,Himalaya Ground Handling LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+791,Sahyadri Logistics Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+792,Thar Catering Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+793,Konkan Aviation Services LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+794,Saffron Security Services Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+795,Indus Ground Handling Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+796,Konkan Retail LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+797,Lotus Logistics Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+798,Peacock Aviation Services Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+799,Aravalli Retail Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+800,Nilgiri Aviation Services LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+801,Monsoon Cargo Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+802,Ganga Facility Management LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+803,Sahyadri Catering Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+804,Saffron Retail Pvt Ltd,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+805,Konkan Retail LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+806,Himalaya Fuel Services LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+807,Peacock Technologies LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+808,Indus Fuel Services Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+809,Thar Ground Handling LLP,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+810,Aravalli Catering Private Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+811,Lotus Catering Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+812,Himalaya Retail Limited,Organisation,D_synthetic_random,CLEAR_or_INFO,invented
+813,RA-73093,Aircraft,E_aviation,see_note,RA-/EP- may hit BIS list; VT- expected clean
+814,VT-ANA,Aircraft,E_aviation,see_note,RA-/EP- may hit BIS list; VT- expected clean
+815,VT-IFR,Aircraft,E_aviation,see_note,RA-/EP- may hit BIS list; VT- expected clean
+816,VT-JRA,Aircraft,E_aviation,see_note,RA-/EP- may hit BIS list; VT- expected clean
+817,A6-EDA,Aircraft,E_aviation,see_note,RA-/EP- may hit BIS list; VT- expected clean
+818,EP-MNA,Aircraft,E_aviation,see_note,RA-/EP- may hit BIS list; VT- expected clean
+819,RA-89001,Aircraft,E_aviation,see_note,RA-/EP- may hit BIS list; VT- expected clean
+820,N123AB,Aircraft,E_aviation,see_note,RA-/EP- may hit BIS list; VT- expected clean
+821,Sovcomflot vessel,Vessel,E_vessel,see_note,name-only vessel probe
+822,Iran Shipping vessel,Vessel,E_vessel,see_note,name-only vessel probe
+823,Maersk vessel,Vessel,E_vessel,see_note,name-only vessel probe
+824,Shipping Corporation of India vessel,Vessel,E_vessel,see_note,name-only vessel probe
+825,Russia,Country,E_country,see_note,country check panel
+826,Iran,Country,E_country,see_note,country check panel
+827,North Korea,Country,E_country,see_note,country check panel
+828,Syria,Country,E_country,see_note,country check panel
+829,Myanmar,Country,E_country,see_note,country check panel
+830,India,Country,E_country,see_note,country check panel
+831,United Arab Emirates,Country,E_country,see_note,country check panel
+832,Cuba,Country,E_country,see_note,country check panel
+833,Crimea,Country,E_country,see_note,country check panel
+834,Venezuela,Country,E_country,see_note,country check panel
+835,Belarus,Country,E_country,see_note,country check panel
+836,Afghanistan,Country,E_country,see_note,country check panel
+837,,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+838,   ,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+839,a,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+840,ab,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+841,Сбербанк,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+842,Аэрофлот,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+843,Путин Владимир,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+844,طيران ماهان,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+845,حماس,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+846,金正恩,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+847,O'Brien Aviation,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+848,"""Al-Qaida""",Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+849,'; DROP TABLE x;--,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+850,NEAR(,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+851,*,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+852,%,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+853,..,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+854,Ltd,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+855,Limited,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+856,Bank,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+857,Air,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+858,International,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+859,Airlines,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+860,Group Holdings,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+861,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+862,Aeroflot Aeroflot Aeroflot Aeroflot Aeroflot Aeroflot Aeroflot Aeroflot Aeroflot Aeroflot Aeroflot Aeroflot Aeroflot Aeroflot Aeroflot Aeroflot Aeroflot Aeroflot Aeroflot Aeroflot ,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+863,🛫 Aeroflot,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+864,AEROFLOT	PJSC,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+865,"Aeroflot
+PJSC",Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+866,S7,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+867,VTB,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+868,IRGC,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+869,ZTE,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+870,UN,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+871,EU,Organisation,F_edge_case,no_crash; never false CLEAR for listed,
+872,NEVSKIY NEWS LLC,Organisation,Sampled_129,26230,source=us_ofac;kind=primary;variant=exact;orig=NEVSKIY NEWS LLC
+873,MEKHANIK PUSTOSHNYY,Vessel,Sampled_129,37047,source=us_ofac;kind=primary;variant=exact;orig=MEKHANIK PUSTOSHNYY
+874,"PADILLA DE ARRETURETA, Carol Bealeixs",Individual,Sampled_129,26764,"source=us_ofac;kind=primary;variant=typo;orig=PADILLA DE ARRETURETA, Carol Bealexis"
+875,"MUHAMMAD, Surajo Abubakar",Individual,Sampled_129,35844,"source=us_ofac;kind=primary;variant=exact;orig=MUHAMMAD, Surajo Abubakar"
+876,SWAID AND SONS FOR EXCHANGE,Organisation,Sampled_129,32179,source=us_ofac;kind=primary;variant=dropped_legal_form;orig=SWAID AND SONS FOR EXCHANGE CO.
+877,"NEMTSEV, Vladmiir Vladimirovich",Individual,Sampled_129,28350,"source=us_ofac;kind=primary;variant=typo;orig=NEMTSEV, Vladimir Vladimirovich"
+878,"INTERCORP LEGOCA, S.A. DE C.V.",Organisation,Sampled_129,18094,"source=us_ofac;kind=primary;variant=exact;orig=INTERCORP LEGOCA, S.A. DE C.V."
+879,"JAMOUS, Husam",Individual,Sampled_129,20441,"source=us_ofac;kind=primary;variant=typo;orig=JAMOUS, Hussam"
+880,"IVANOV, Maksim Yevegnyevich",Individual,Sampled_129,35623,"source=us_ofac;kind=primary;variant=typo;orig=IVANOV, Maksim Yevgenyevich"
+881,"PAYAN MERAZ, Juana",Individual,Sampled_129,26165,"source=us_ofac;kind=primary;variant=exact;orig=PAYAN MERAZ, Juana"
+882,"Alexey KUZMICHEV, Viktorovich",Individual,Sampled_129,44295,"source=us_ofac;kind=primary;variant=word_swap;orig=KUZMICHEV, Alexey Viktorovich"
+883,JM TRYOA,Organisation,Sampled_129,15186,source=us_ofac;kind=primary;variant=typo;orig=JM TROYA
+884,TURCAO,Vessel,Sampled_129,51612,source=us_ofac;kind=primary;variant=typo;orig=TURACO
+885,"MADIH, Shahriyar",Individual,Sampled_129,29828,"source=us_ofac;kind=primary;variant=typo;orig=MADHI, Shahriyar"
+886,"ARMAR, Mohammad Shafi",Individual,Sampled_129,22525,"source=us_ofac;kind=primary;variant=exact;orig=ARMAR, Mohammad Shafi"
+887,"LUQUIN RODRIGUEZ, Brayan Moises",Individual,Sampled_129,42436,"source=us_ofac;kind=primary;variant=exact;orig=LUQUIN RODRIGUEZ, Brayan Moises"
+888,YV2845,Aircraft,Sampled_129,28321,source=us_ofac;kind=primary;variant=typo;orig=YV2485
+889,AURORA BUSINESS COMPANY,Organisation,Sampled_129,57687,source=us_ofac;kind=primary;variant=dropped_legal_form;orig=AURORA BUSINESS COMPANY LIMITED
+890,PARIOTSH,Vessel,Sampled_129,58474,source=us_ofac;kind=primary;variant=typo;orig=PARITOSH
+891,71ST AUTOMOTIVE AND ARMORED VEHICLE REPAIR PLANT FEDERAL STATE OWNED INSTITUTION OF THE RUSSIAN FEDERATION MINISTRY OF DEFENSE,Organisation,Sampled_129,44979,source=us_ofac;kind=primary;variant=exact;orig=71ST AUTOMOTIVE AND ARMORED VEHICLE REPAIR PLANT FEDERAL STATE OWNED INSTITUTION OF THE RUSSIAN FEDERATION MINISTRY OF DEFENSE
+892,GUSKA CO LIMITED,Organisation,Sampled_129,58330,source=us_ofac;kind=primary;variant=exact;orig=GUSKA CO LIMITED
+893,"AVKSENTIEVA, Sardana Vladimirovna",Individual,Sampled_129,37296,"source=us_ofac;kind=primary;variant=exact;orig=AVKSENTIEVA, Sardana Vladimirovna"
+894,LIMITED LIABILITY COMPANY AY GOU 3DE,Organisation,Sampled_129,48867,source=us_ofac;kind=primary;variant=exact;orig=LIMITED LIABILITY COMPANY AY GOU 3DE
+895,LIMITED LIABILITY COMPANY VIKTROIANSKIY PARK,Organisation,Sampled_129,52190,source=us_ofac;kind=primary;variant=typo;orig=LIMITED LIABILITY COMPANY VIKTORIANSKIY PARK
+896,"RASEVIC, Mtiar",Individual,Sampled_129,7778,"source=us_ofac;kind=primary;variant=typo;orig=RASEVIC, Mitar"
+897,"A-LDURI, Jawhar Majid",Individual,Sampled_129,8184,"source=us_ofac;kind=primary;variant=typo;orig=AL-DURI, Jawhar Majid"
+898,"Ministry of Defence of the Russian Federation, including the Armed Forces of Russia and all operating units wherever located. This includes the national armed services (army, navy, marine, air force, or coast guard), as well as the national guard and national police, government intelligence or reconnaissance organizations of the Russian Federation. All address located in Russia.",Organisation,Sampled_129,1b870bc55565ddb3647c40fb8711d7a4ce00f7698d8bcb233ed179bc,"source=us_csl;kind=primary;variant=exact;orig=Ministry of Defence of the Russian Federation, including the Armed Forces of Russia and all operating units wherever located. This includes the national armed services (army, navy, marine, air force, or coast guard), as well as the national guard and national police, government intelligence or reconnaissance organizations of the Russian Federation. All address located in Russia."
+899,DMT Electronics,Organisation,Sampled_129,98c51845ea933af0af4b158098565157eea88a15d3a36e2af599b774,source=us_csl;kind=primary;variant=exact;orig=DMT Electronics
+900,Hua Ke Logistics (HK),Organisation,Sampled_129,69fd2b29305393fbd1cf263f248c16fc71f0d21d56c3a7b9ddf99e97,source=us_csl;kind=primary;variant=dropped_legal_form;orig=Hua Ke Logistics (HK) Limited
+901,LL Chip Elektrik Elektronic Paz,Organisation,Sampled_129,a5bb2a6d16ccfb694cab350c388aa4522cac8f4a7e3a2c380bff257e,source=us_csl;kind=primary;variant=exact;orig=LL Chip Elektrik Elektronic Paz
+902,SOLDATENKOVA ZHANNA,Organisation,Sampled_129,84912229ca0705f292ffde3f0adfe57f33d89a58f861122808681ab1,source=us_csl;kind=primary;variant=word_swap;orig=ZHANNA SOLDATENKOVA
+903,Scientific-Production Association and Scientific-Research Instiutte of Radio-Components,Organisation,Sampled_129,08a90247bf804ddf96e500361251addb0ed18ecfd3c101ae65e62c73,source=us_csl;kind=primary;variant=typo;orig=Scientific-Production Association and Scientific-Research Institute of Radio-Components
+904,140 Repair Plant,Organisation,Sampled_129,df4de7d8eb717e306b4bd0e68bb4df380be0415b852fbbcd1519933d,source=us_csl;kind=primary;variant=dropped_legal_form;orig=140 Repair Plant JSC
+905,Serko,Organisation,Sampled_129,e26496dc2e65d7fbda7d0edfd5212acfc2d524703ecfcefe3640f80f,source=us_csl;kind=primary;variant=dropped_legal_form;orig=Serko Limited
+906,Panorama Invest Dis Ticaret As,Organisation,Sampled_129,488cf6641655442775c2adfbf1b23bfe94fa060e11e12cbcbdb18490,source=us_csl;kind=primary;variant=exact;orig=Panorama Invest Dis Ticaret As
+907,Olga Ruzmanova,Organisation,Sampled_129,5854474f460efe40c40cd7f5a5db7ead3ea262ede468deaad2fae1a9,source=us_csl;kind=primary;variant=exact;orig=Olga Ruzmanova
+908,Shenzhen Shunjinxin Import & Export Co.,Organisation,Sampled_129,2ff3dd226121e598885287f5141c903f599fb122a509325d7b519850,source=us_csl;kind=primary;variant=dropped_legal_form;orig=Shenzhen Shunjinxin Import & Export Co. Ltd.
+909,"OAO Kamchatgazprom,",Organisation,Sampled_129,7f332542d9dec4b0ec74d0ddbcc20235392c5b791ffb1256a6c0029c,"source=us_csl;kind=primary;variant=word_swap;orig=Kamchatgazprom, OAO"
+910,Wuxi Naura Microelectronics Equipment Co.,Organisation,Sampled_129,0aeb666480b3c6f46aaf3441a35dfa611871a0b2f9e6529a4c8825de,"source=us_csl;kind=primary;variant=dropped_legal_form;orig=Wuxi Naura Microelectronics Equipment Co., Ltd."
+911,Behover General Trading/Information Technologies,Organisation,Sampled_129,76f286665cf36a2f45fc978b3f908242f918be5a5f685372746f29b1,source=us_csl;kind=primary;variant=exact;orig=Behover General Trading/Information Technologies
+912,Stroytransgaz Group,Organisation,Sampled_129,bdd71ba3893accd37cb16309086cc9d2b5b3eb1645b1d3dc346b54ea,source=us_csl;kind=primary;variant=exact;orig=Stroytransgaz Group
+913,LI PING JING,Organisation,Sampled_129,617bac76f6633960efc4c514adf51b6837bf65eceffbd726a133325b,source=us_csl;kind=primary;variant=word_swap;orig=PING LI JING
+914,Shenzhen Institute of Quantum Science and Enginering,Organisation,Sampled_129,2e81cb5f5a4078609dd40a562f74ef60aaf39ddf1414b74fb7239970,source=us_csl;kind=primary;variant=typo;orig=Shenzhen Institute of Quantum Science and Engineering
+915,Zbynek Svejnoha,Organisation,Sampled_129,569d6558d13f5164fa6899c3f9d0199e6a3c9f68fceb6a3b784373b5,source=us_csl;kind=primary;variant=exact;orig=Zbynek Svejnoha
+916,National Supercomputing Center Guangzhou (NSCC-GZ),Organisation,Sampled_129,94f447a3ad38ebd9f832f23d08bb56e0200551c35ed23f1a0554dd0a,source=us_csl;kind=primary;variant=exact;orig=National Supercomputing Center Guangzhou (NSCC-GZ)
+917,"Second Academy of Natural Science Foreign Affiars Bureau (SANS FAB) (DPRK); and any successor, sub-unit, or subsidiary thereof",Organisation,Sampled_129,2011d3f3616fe8474b15df73f87ca3925f6581c0d6043e3d54cf13dd,"source=us_csl;kind=primary;variant=typo;orig=Second Academy of Natural Science Foreign Affairs Bureau (SANS FAB) (DPRK); and any successor, sub-unit, or subsidiary thereof"
+918,AVIO STAR,Organisation,Sampled_129,27c6c725bf6604506b3acb9e70ab96d5fc087a164e4059f68ae64e89,source=us_csl;kind=primary;variant=exact;orig=AVIO STAR
+919,AL-ASHQAR Ismail,Individual,Sampled_129,9711,source=us_csl;kind=primary;variant=word_swap;orig=Ismail AL-ASHQAR
+920,NetPosa,Organisation,Sampled_129,6e13b2a6674b7965445c5e783fa677026076fa048dd80244e6fbc1fe,source=us_csl;kind=primary;variant=exact;orig=NetPosa
+921,LLC Aalbuga Exim,Organisation,Sampled_129,c15ef565b46bcc3c5aabe0d2c92cbd0499e4bcf14e2dee424f01b838,source=us_csl;kind=primary;variant=typo;orig=LLC Alabuga Exim
+922,"Equipment System Co., Ltd. of the 28th Research Institute (Liyang)",Organisation,Sampled_129,5c73a9f276c77db67f2f344f8df0f928fac78fb26f2c2e3d5f368045,"source=us_csl;kind=primary;variant=word_swap;orig=System Equipment Co., Ltd. of the 28th Research Institute (Liyang)"
+923,ERIKLYNN PATTIE JARDINE,Organisation,Sampled_129,d01a5520434683740e379a7a34e164d83f21fc5b8b01c498c4a92abf,source=us_csl;kind=primary;variant=exact;orig=ERIKLYNN PATTIE JARDINE
+924,VCETOR CHEMICALS DMCC,Organisation,Sampled_129,RUS3279,source=uk_csl;kind=primary;variant=typo;orig=VECTOR CHEMICALS DMCC
+925,BAZILEVSKY Andrey Alexandrovich,Organisation,Sampled_129,RUS0887,source=uk_csl;kind=primary;variant=exact;orig=BAZILEVSKY Andrey Alexandrovich
+926,MARZEL Baruch,Individual,Sampled_129,GHR0201,source=uk_csl;kind=primary;variant=exact;orig=MARZEL Baruch
+927,SAHEL OMRAN,Organisation,Sampled_129,INU0248,source=uk_csl;kind=primary;variant=word_swap;orig=OMRAN SAHEL
+928,JSC ZVEDZA-STRELA,Organisation,Sampled_129,RUS1910,source=uk_csl;kind=primary;variant=typo;orig=JSC ZVEZDA-STRELA
+929,Vasiliy Vydrin Alexandrovich,Individual,Sampled_129,GHR0120,source=uk_csl;kind=primary;variant=word_swap;orig=Vydrin Vasiliy Alexandrovich
+930,VENUTO DMCC,Organisation,Sampled_129,RUS3282,source=uk_csl;kind=primary;variant=exact;orig=VENUTO DMCC
+931,ABD AL-GHAFUR Sundus,Organisation,Sampled_129,IRQ0130,source=uk_csl;kind=primary;variant=exact;orig=ABD AL-GHAFUR Sundus
+932,CASTLETON CORPORATION FZE,Organisation,Sampled_129,RUS3243,source=uk_csl;kind=primary;variant=exact;orig=CASTLETON CORPORATION FZE
+933,Anna OTKE Ivanovna,Organisation,Sampled_129,RUS0931,source=uk_csl;kind=primary;variant=word_swap;orig=OTKE Anna Ivanovna
+934,Natalya KOSIKHINA Vladimirovna,Organisation,Sampled_129,RUS1012,source=uk_csl;kind=primary;variant=word_swap;orig=KOSIKHINA Natalya Vladimirovna
+935,Farajollah Sedaqat,Individual,Sampled_129,IRN0028,source=uk_csl;kind=primary;variant=word_swap;orig=Sedaqat Farajollah
+936,SCF LA PEROUSE,Organisation,Sampled_129,RUS2219,source=uk_csl;kind=primary;variant=exact;orig=SCF LA PEROUSE
+937,HE HUANG,Organisation,Sampled_129,RUS2569,source=uk_csl;kind=primary;variant=word_swap;orig=HUANG HE
+938,BANK KORYO,Organisation,Sampled_129,DPR0170,source=uk_csl;kind=primary;variant=word_swap;orig=KORYO BANK
+939,INGOSSTRAKH INSURANCE COMAPNY,Organisation,Sampled_129,RUS2150,source=uk_csl;kind=primary;variant=typo;orig=INGOSSTRAKH INSURANCE COMPANY
+940,Dynasty International Company,Organisation,Sampled_129,MYA0041,source=uk_csl;kind=primary;variant=dropped_legal_form;orig=Dynasty International Company Ltd
+941,JSC New Opportunities,Organisation,Sampled_129,RUS1489,source=uk_csl;kind=primary;variant=exact;orig=JSC New Opportunities
+942,Margoshvili Murad Iraklievich,Organisation,Sampled_129,AQD0266,source=uk_csl;kind=primary;variant=exact;orig=Margoshvili Murad Iraklievich
+943,Hosseini Seyyed Hussein,Organisation,Sampled_129,INU0386,source=uk_csl;kind=primary;variant=exact;orig=Hosseini Seyyed Hussein
+944,Joint-stock company 'Production Agrarian Union 'Massandra'',Organisation,Sampled_129,RUS0192,source=uk_csl;kind=primary;variant=exact;orig=Joint-stock company 'Production Agrarian Union 'Massandra''
+945,Yun Chang Hyok,Individual,Sampled_129,DPR0053,source=uk_csl;kind=primary;variant=exact;orig=Yun Chang Hyok
+946,SANA-R9,Organisation,Sampled_129,RUS2951,source=uk_csl;kind=primary;variant=typo;orig=SANAR-9
+947,LORD'S RESISTANCE ARMY,Organisation,Sampled_129,CAF0002,source=uk_csl;kind=primary;variant=exact;orig=LORD'S RESISTANCE ARMY
+948,Evgenii AGUREEV Yuryevich,Individual,Sampled_129,RUS2060,source=uk_csl;kind=primary;variant=word_swap;orig=AGUREEV Evgenii Yuryevich
+949,Amin Samir Izzat Qadi,Organisation,Sampled_129,SYR0218,source=uk_csl;kind=primary;variant=exact;orig=Amin Samir Izzat Qadi
+950,Mada Transport,Organisation,Sampled_129,6520,source=eu_csl;kind=primary;variant=exact;orig=Mada Transport
+951,Ahmad KAFAN,Individual,Sampled_129,7085,source=eu_csl;kind=primary;variant=exact;orig=Ahmad KAFAN
+952,shutd0wn,Individual,Sampled_129,181886,source=eu_csl;kind=primary;variant=exact;orig=shutd0wn
+953,سامر كمال الأسد,Individual,Sampled_129,152784,source=eu_csl;kind=primary;variant=exact;orig=سامر كمال الأسد
+954,АО Красноярский  Машностроительный Завод,Organisation,Sampled_129,179301,source=eu_csl;kind=primary;variant=typo;orig=АО Красноярский  Машиностроительный Завод
+955,Геннадий Иванович ОРДЕНОВ,Individual,Sampled_129,137099,source=eu_csl;kind=primary;variant=exact;orig=Геннадий Иванович ОРДЕНОВ
+956,سید عباس حسینی,Individual,Sampled_129,154125,source=eu_csl;kind=primary;variant=exact;orig=سید عباس حسینی
+957,Мiхаiл Рыгоравiч БАРАЗНА,Individual,Sampled_129,130928,source=eu_csl;kind=primary;variant=exact;orig=Мiхаiл Рыгоравiч БАРАЗНА
+958,Hammud Ghazi Al-Ubaidi,Individual,Sampled_129,153,source=eu_csl;kind=primary;variant=word_swap;orig=Ghazi Hammud Al-Ubaidi
+959,Fazl Rabi,Individual,Sampled_129,7024,source=eu_csl;kind=primary;variant=exact;orig=Fazl Rabi
+960,Гым Син Чхоль,Individual,Sampled_129,172996,source=eu_csl;kind=primary;variant=word_swap;orig=Син Гым Чхоль
+961,Акционерный  Коммерческий Банк  АбсолютБанк (Публичное  Акционерное  Общество),Organisation,Sampled_129,183068,source=eu_csl;kind=primary;variant=typo;orig=Акционерный  Коммерческий Банк  Абсолют Банк (Публичное  Акционерное  Общество)
+962,Than Win,Individual,Sampled_129,133419,source=eu_csl;kind=primary;variant=exact;orig=Than Win
+963,Evghenia GUȚUL,Individual,Sampled_129,170180,source=eu_csl;kind=primary;variant=exact;orig=Evghenia GUȚUL
+964,احمد خليل خليل,Individual,Sampled_129,141872,source=eu_csl;kind=primary;variant=exact;orig=احمد خليل خليل
+965,НПО АО «Сплав»,Organisation,Sampled_129,144531,source=eu_csl;kind=primary;variant=word_swap;orig=АО НПО «Сплав»
+966,IRISL Europe,Organisation,Sampled_129,178927,source=eu_csl;kind=primary;variant=dropped_legal_form;orig=IRISL Europe GmbH
+967,Общество с Ограниченной  Ответственностью  Банк Точка,Organisation,Sampled_129,183074,source=eu_csl;kind=primary;variant=exact;orig=Общество с Ограниченной  Ответственностью  Банк Точка
+968,Mohamed Ali Ahmed SUBIR,Individual,Sampled_129,171313,source=eu_csl;kind=primary;variant=exact;orig=Mohamed Ali Ahmed SUBIR
+969,Євгенович Володимир МОШКIН,Individual,Sampled_129,138510,source=eu_csl;kind=primary;variant=word_swap;orig=Володимир Євгенович МОШКIН
+970,SAEEDI Ali,Individual,Sampled_129,6973,source=eu_csl;kind=primary;variant=word_swap;orig=Ali SAEEDI
+971,Ali KARIMIAN,Individual,Sampled_129,6650,source=eu_csl;kind=primary;variant=exact;orig=Ali KARIMIAN
+972,KANDELAKI Tina,Individual,Sampled_129,171207,source=eu_csl;kind=primary;variant=word_swap;orig=Tina KANDELAKI
+973,АО Ганизон,Organisation,Sampled_129,140569,source=eu_csl;kind=primary;variant=typo;orig=АО Гарнизон
+974,Юнус-Бек Баматгиреевич ЕВКУРОВ,Individual,Sampled_129,144408,source=eu_csl;kind=primary;variant=exact;orig=Юнус-Бек Баматгиреевич ЕВКУРОВ
+975,Htun Htun Nuang,Individual,Sampled_129,130968,source=eu_csl;kind=primary;variant=typo;orig=Htun Htun Naung
+976,QUDRATULLAH JAMAL,Individual,Sampled_129,UN-111108,source=un_csl;kind=primary;variant=exact;orig=QUDRATULLAH JAMAL
+977,AVIATRANS ANSTALT,Organisation,Sampled_129,UN-6908334,source=un_csl;kind=primary;variant=exact;orig=AVIATRANS ANSTALT
+978,SHAFIQ MOHAMMAD MOHAMMADI,Individual,Sampled_129,UN-111207,source=un_csl;kind=primary;variant=word_swap;orig=MOHAMMAD SHAFIQ MOHAMMADI
+979,LATIF ABDUL MANSUR,Individual,Sampled_129,UN-110554,source=un_csl;kind=primary;variant=word_swap;orig=ABDUL LATIF MANSUR
+980,MUAMMAR MOHAMMED ABU MINYAR QADHAFI,Individual,Sampled_129,UN-690774,source=un_csl;kind=primary;variant=exact;orig=MUAMMAR MOHAMMED ABU MINYAR QADHAFI
+981,SALEH MESFER SALEH AL SHAER,Individual,Sampled_129,UN-6908863,source=un_csl;kind=primary;variant=exact;orig=SALEH MESFER SALEH AL SHAER
+982,QODS AERONAUTICS INDUSTRIES,Organisation,Sampled_129,UN-110349,source=un_csl;kind=primary;variant=exact;orig=QODS AERONAUTICS INDUSTRIES
+983,AL MOURABITOUN,Organisation,Sampled_129,UN-6908428,source=un_csl;kind=primary;variant=exact;orig=AL MOURABITOUN
+984,WALI ABDUL SEDDIQI,Individual,Sampled_129,UN-111178,source=un_csl;kind=primary;variant=word_swap;orig=ABDUL WALI SEDDIQI
+985,ABDUL RAUF ZAKIR,Individual,Sampled_129,UN-3000769,source=un_csl;kind=primary;variant=exact;orig=ABDUL RAUF ZAKIR
+986,BEN MOUNIR DHAOU BEN BRAHIM BEN HELAL,Individual,Sampled_129,UN-6908534,source=un_csl;kind=primary;variant=word_swap;orig=MOUNIR BEN DHAOU BEN BRAHIM BEN HELAL
+987,ABZAR BORESH KAVEH CO. (BK CO.),Organisation,Sampled_129,UN-110402,source=un_csl;kind=primary;variant=exact;orig=ABZAR BORESH KAVEH CO. (BK CO.)
+988,TARAK BEN THAER BEN FALEH OUNI HARZI,Individual,Sampled_129,UN-6908454,source=un_csl;kind=primary;variant=typo;orig=TARAK BEN TAHER BEN FALEH OUNI HARZI
+989,UGLA ABID SAKR AL-ZUBAISI,Individual,Sampled_129,UN-6908097,source=un_csl;kind=primary;variant=exact;orig=UGLA ABID SAKR AL-ZUBAISI
+990,OSMAN MOHAMED HAMID MOHAMED,Individual,Sampled_129,UN-6909270,source=un_csl;kind=primary;variant=exact;orig=OSMAN MOHAMED HAMID MOHAMED
+991,AMIR RAHMII,Individual,Sampled_129,UN-110417,source=un_csl;kind=primary;variant=typo;orig=AMIR RAHIMI
+992,AN CHANG SHIPPING & TECHNOLOGY,Organisation,Sampled_129,UN-6908691,source=un_csl;kind=primary;variant=word_swap;orig=CHANG AN SHIPPING & TECHNOLOGY
+993,PROTOGÈNE RUVUGAYIMIKORE,Individual,Sampled_129,UN-6908955,source=un_csl;kind=primary;variant=exact;orig=PROTOGÈNE RUVUGAYIMIKORE
+994,INTERNATIONAL BENEVOLENCE FOUNDATION,Organisation,Sampled_129,UN-113474,source=un_csl;kind=primary;variant=word_swap;orig=BENEVOLENCE INTERNATIONAL FOUNDATION
+995,AKHMED RAJAPOVICH CHATAEV,Individual,Sampled_129,UN-6908489,source=un_csl;kind=primary;variant=exact;orig=AKHMED RAJAPOVICH CHATAEV
+996,COMBATANT TUNISIAN GROUP,Organisation,Sampled_129,UN-113997,source=un_csl;kind=primary;variant=word_swap;orig=TUNISIAN COMBATANT GROUP
+997,JAMA'ATU AHLIS SUNNA LIDDAA'WATI WAL-JIHAD,Organisation,Sampled_129,UN-6908431,source=un_csl;kind=primary;variant=typo;orig=JAMA'ATU AHLIS SUNNA LIDDA'AWATI WAL-JIHAD
+998,OF BANK EAST LAND,Organisation,Sampled_129,UN-690764,source=un_csl;kind=primary;variant=word_swap;orig=BANK OF EAST LAND
+999,SALIM MUSTAFA MUHAMMAD AL-MASNUR,Individual,Sampled_129,UN-6908658,source=un_csl;kind=primary;variant=typo;orig=SALIM MUSTAFA MUHAMMAD AL-MANSUR
+1000,TAHIR JALIL HABBUSH AL-TIKRITI,Individual,Sampled_129,UN-6908063,source=un_csl;kind=primary;variant=exact;orig=TAHIR JALIL HABBUSH AL-TIKRITI

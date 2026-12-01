@@ -170,6 +170,23 @@ def _collect_records_for_source(source_id: str, now_str: str) -> List[Tuple[str,
     return batch
 
 
+def _get_source_disk_hash(source_id: str) -> str:
+    """Compute SHA-256 of the primary source file on disk (matches raw_index.source_meta.file_hash)."""
+    import hashlib
+    try:
+        from modules.common.source_manager import get_source_file_path
+        p = get_source_file_path(source_id)
+        if p and p.is_file():
+            h = hashlib.sha256()
+            with open(p, "rb") as fh:
+                while chunk := fh.read(65536):
+                    h.update(chunk)
+            return h.hexdigest()
+    except Exception:
+        pass
+    return ""
+
+
 def rebuild_source_records_cache(
     source_id: str,
     content_hash: Optional[str] = None,
@@ -177,16 +194,17 @@ def rebuild_source_records_cache(
 ) -> int:
     """Rebuild records table rows for a single source when its content hash changes."""
     norm_id = _normalize_records_source_id(source_id)
+    effective_hash = content_hash or _get_source_disk_hash(source_id)
     now_str = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     conn = get_connection(db_path)
     try:
         init_records_table(conn)
-        if content_hash:
+        if effective_hash:
             row = conn.execute(
                 "SELECT content_hash FROM records_meta WHERE source_id = ?",
-                (norm_id,),
+                (source_id,),
             ).fetchone()
-            if row and row[0] == content_hash:
+            if row and row[0] == effective_hash:
                 return 0
         batch = _collect_records_for_source(norm_id, now_str)
         conn.execute("DELETE FROM records WHERE source_id = ?", (norm_id,))
@@ -200,182 +218,61 @@ def rebuild_source_records_cache(
             )
         conn.execute(
             "INSERT OR REPLACE INTO records_meta (source_id, content_hash, updated_at) VALUES (?, ?, ?)",
-            (norm_id, content_hash or now_str, now_str),
+            (source_id, effective_hash or now_str, now_str),
         )
+        if norm_id != source_id:
+            conn.execute(
+                "INSERT OR REPLACE INTO records_meta (source_id, content_hash, updated_at) VALUES (?, ?, ?)",
+                (norm_id, effective_hash or now_str, now_str),
+            )
         conn.commit()
         return len(batch)
     finally:
         conn.close()
+
+
+ALL_RECORD_SOURCES = [
+    "us_ofac",
+    "us_csl",
+    "uk_csl",
+    "eu_csl",
+    "un_csl",
+    "in_mha_first_schedule",
+    "in_mha_fourth_schedule",
+    "in_mha_unlawful_assoc",
+    "bis_aircraft",
+    "eu_air_safety_list",
+    "faa_iasa",
+    "fatf_jurisdictions",
+]
 
 
 def populate_records_cache(db_path: Optional[Path] = None, force: bool = False) -> int:
     """
-    Populate records table from all loaded sources, or incrementally rebuild sources
-    whose content hash in sources_state.json changed since last build.
+    Populate or incrementally update records table from all loaded sources.
+    Always checks content hashes per source (no row-count skip shortcut).
     """
     conn = get_connection(db_path)
     try:
         init_records_table(conn)
-        if not force:
-            cur = conn.cursor()
-            cur.execute("SELECT COUNT(*) FROM records")
-            count = cur.fetchone()[0]
-            if count > 1000:
-                try:
-                    from modules.common.source_manager import load_sources_state
-                    states = load_sources_state()
-                    meta_rows = dict(cur.execute("SELECT source_id, content_hash FROM records_meta").fetchall())
-                    changed = []
-                    for s_id, st in states.items():
-                        norm_id = _normalize_records_source_id(s_id)
-                        h = st.get("sha256", "")
-                        if h and meta_rows.get(norm_id) != h:
-                            changed.append((norm_id, h))
-                    if not changed:
-                        logger.debug(f"Records table already populated with {count} records and hashes match.")
-                        return count
-                    conn.close()
-                    for norm_id, h in changed:
-                        rebuild_source_records_cache(norm_id, content_hash=h, db_path=db_path)
-                    c2 = get_connection(db_path)
-                    try:
-                        return c2.execute("SELECT COUNT(*) FROM records").fetchone()[0]
-                    finally:
-                        c2.close()
-                except Exception:
-                    return count
-
-        now_str = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        batch: List[Tuple[str, str, str, str, str, str]] = []
-
-        # 1. Main Watchman sources (OFAC, US CSL, UK CSL, EU CSL, UN CSL)
-        from modules.watchman.client import get_python_engine
-        eng = get_python_engine()
-        for src_id, entities in eng.records_by_source.items():
-            for rec in entities:
-                batch.append((
-                    src_id,
-                    str(rec.source_id),
-                    rec.name or "",
-                    rec.entity_type or "",
-                    json.dumps(rec.raw_entity, ensure_ascii=False),
-                    now_str,
-                ))
-
-        # 2. India MHA (First Schedule, Fourth Schedule, Unlawful Associations)
-        try:
-            from modules.india.client import IndiaClient
-            ic = IndiaClient()
-            for item in ic.first_schedule.get("entities", []):
-                rid = str(item.get("id") or item.get("authority_id") or item.get("serial_number") or item.get("name") or "")
-                if rid:
-                    batch.append((
-                        "in_mha",
-                        rid,
-                        item.get("name") or "",
-                        item.get("schema") or "Organisation",
-                        json.dumps(item, ensure_ascii=False),
-                        now_str,
-                    ))
-            for item in ic.fourth_schedule.get("entities", []):
-                rid = str(item.get("id") or item.get("authority_id") or "")
-                if rid:
-                    batch.append((
-                        "in_mha",
-                        rid,
-                        item.get("name") or "",
-                        item.get("schema") or "Person",
-                        json.dumps(item, ensure_ascii=False),
-                        now_str,
-                    ))
-            for item in ic.unlawful_associations.get("entities", []):
-                rid = str(item.get("id") or item.get("authority_id") or "")
-                if rid:
-                    batch.append((
-                        "in_mha",
-                        rid,
-                        item.get("name") or "",
-                        item.get("schema") or "Organisation",
-                        json.dumps(item, ensure_ascii=False),
-                        now_str,
-                    ))
-        except Exception as e:
-            logger.warning(f"Failed to load MHA records for records store: {e}")
-
-        # 3. Aviation: BIS Aircraft & EU Air Safety & FAA IASA
-        try:
-            from modules.aviation.client import AviationClient
-            ac = AviationClient()
-            for item in ac.bis_data.get("active", []):
-                tail = item.get("current_tail_number") or ""
-                msn = item.get("msn") or ""
-                rid = tail or msn
-                if rid:
-                    batch.append((
-                        "bis_aircraft",
-                        rid,
-                        f"{tail} ({item.get('aircraft_type', 'Aircraft')})",
-                        "Aircraft",
-                        json.dumps(item, ensure_ascii=False),
-                        now_str,
-                    ))
-            for item in ac.eu_data.get("annex_a", []) + ac.eu_data.get("annex_b", []):
-                airline = item.get("airline") or ""
-                aoc = item.get("aoc_number") or ""
-                rid = aoc or airline
-                if rid:
-                    batch.append((
-                        "eu_air_safety",
-                        rid,
-                        airline,
-                        "Airline",
-                        json.dumps(item, ensure_ascii=False),
-                        now_str,
-                    ))
-            for item in ac.faa_data.get("countries", []):
-                cname = item.get("country") or ""
-                if cname:
-                    batch.append((
-                        "faa_iasa",
-                        cname,
-                        cname,
-                        "Country",
-                        json.dumps(item, ensure_ascii=False),
-                        now_str,
-                    ))
-        except Exception as e:
-            logger.warning(f"Failed to load Aviation records for records store: {e}")
-
-        # 4. FATF Jurisdictions
-        try:
-            from modules.fatf.client import FATFClient
-            fc = FATFClient()
-            for item in getattr(fc, "high_risk", []) + getattr(fc, "monitored", []):
-                cname = item.get("country") or ""
-                if cname:
-                    batch.append((
-                        "fatf_jurisdictions",
-                        cname,
-                        cname,
-                        "Country",
-                        json.dumps(item, ensure_ascii=False),
-                        now_str,
-                    ))
-        except Exception as e:
-            logger.warning(f"Failed to load FATF records for records store: {e}")
-
-        conn.executemany(
-            """
-            INSERT OR REPLACE INTO records (source_id, record_id, primary_name, entity_type, payload_json, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            batch,
-        )
-        conn.commit()
-        logger.info(f"Populated records table with {len(batch)} records.")
-        return len(batch)
+        meta_rows = dict(conn.execute("SELECT source_id, content_hash FROM records_meta").fetchall())
     finally:
         conn.close()
+
+    for sid in ALL_RECORD_SOURCES:
+        disk_hash = _get_source_disk_hash(sid)
+        if force or not disk_hash or meta_rows.get(sid) != disk_hash:
+            rebuild_source_records_cache(
+                sid,
+                content_hash=(None if force else disk_hash) or None,
+                db_path=db_path,
+            )
+
+    c2 = get_connection(db_path)
+    try:
+        return c2.execute("SELECT COUNT(*) FROM records").fetchone()[0]
+    finally:
+        c2.close()
 
 
 def get_record(source_id: str, record_id: str, db_path: Optional[Path] = None) -> Optional[Dict[str, Any]]:

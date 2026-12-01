@@ -123,6 +123,21 @@ class AviationClient:
         self.eu_data = parse_eu_air_safety_list()
         self.faa_data = parse_faa_iasa()
 
+    def get_faa_category(self, country: str) -> str:
+        """Return 'Category 2', 'Category 1', or 'Unknown' for a country under FAA IASA."""
+        target = normalize_token(country)
+        if not target:
+            return "Unknown"
+        for item in self.faa_data.get("countries", []):
+            c_norm = normalize_token(item.get("country", ""))
+            if c_norm and (target == c_norm or c_norm in target or target in c_norm):
+                return "Category 2"
+        for item in self.faa_data.get("cat1_countries", []):
+            c_norm = normalize_token(item.get("country", ""))
+            if c_norm and (target == c_norm or c_norm in target or target in c_norm):
+                return "Category 1"
+        return "Unknown"
+
     def resolve_airline(
         self,
         name: Optional[str] = None,

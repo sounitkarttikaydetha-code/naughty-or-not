@@ -119,14 +119,25 @@ def map_country_to_iso(name: str) -> str:
     return COUNTRY_TO_ISO.get(clean, COUNTRY_TO_ISO.get(clean_no_apos, "UNMAPPED"))
 
 
-def parse_hm_treasury_html(body_html: str, updated_at: str = "2026-06-22") -> Dict[str, Any]:
-    """Parse jurisdictions from HM Treasury notice HTML body."""
+def parse_hm_treasury_html(body_html: str, updated_at: Optional[str] = None) -> Dict[str, Any]:
+    """Parse jurisdictions from HM Treasury notice HTML body or GOV.UK Content API JSON."""
     black_list: List[str] = []
     grey_list: List[str] = []
 
+    raw_str = (body_html or "").strip()
+    if raw_str.startswith("{"):
+        try:
+            payload = json.loads(raw_str)
+            if isinstance(payload, dict) and isinstance(payload.get("details"), dict):
+                raw_str = payload["details"].get("body", "") or ""
+                if not updated_at:
+                    updated_at = payload.get("public_updated_at") or payload.get("updated_at")
+        except Exception:
+            pass
+
     # Clean HTML entities and non-ascii apostrophes/quotes
     text = (
-        body_html.replace("&rsquo;", "'")
+        raw_str.replace("&rsquo;", "'")
         .replace("&#039;", "'")
         .replace("&lsquo;", "'")
         .replace("\ufffd", "'")
@@ -160,20 +171,22 @@ def parse_hm_treasury_html(body_html: str, updated_at: str = "2026-06-22") -> Di
             if clean and clean not in black_list:
                 black_list.append(clean)
 
-    # Extract plenary statement date from body e.g. "On 19 June 2026, the FATF published"
-    plenary_m = re.search(r'On\s+(\d{1,2}\s+[A-Za-z]+\s+202[56]),\s+the\s+FATF', text)
-    plenary_date = plenary_m.group(1) if plenary_m else "19 June 2026"
+    # Extract plenary statement date from body e.g. "On 30 October 2026, the FATF published"
+    plenary_m = re.search(r'On\s+(\d{1,2}\s+[A-Za-z]+\s+202\d),\s+the\s+FATF', text)
+    plenary_date = plenary_m.group(1) if plenary_m else ""
 
-    # Format official attribution
-    pub_date_str = updated_at[:10] if updated_at else "2026-06-22"
-    attribution = f"FATF lists ({plenary_date} plenary) — via HM Treasury advisory notice, updated {pub_date_str}"
+    pub_date_str = str(updated_at)[:10] if updated_at else ""
+    iso_date = pub_date_str
+    if plenary_date:
+        try:
+            iso_date = datetime.strptime(plenary_date, "%d %B %Y").strftime("%Y-%m-%d")
+        except ValueError:
+            pass
 
-    # Normalize date
-    iso_date = "2026-06-19"
-    if "June 2026" in plenary_date:
-        iso_date = "2026-06-19"
-    elif "October 2026" in plenary_date:
-        iso_date = "2026-10-30"
+    attribution = (
+        f"FATF lists ({plenary_date or iso_date} plenary) — via HM Treasury advisory notice"
+        + (f", updated {pub_date_str}" if pub_date_str else "")
+    )
 
     return {
         "statement_date": iso_date,

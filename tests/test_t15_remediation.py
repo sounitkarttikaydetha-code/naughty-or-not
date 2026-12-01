@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 from modules.common.records_store import (
     get_record,
@@ -161,6 +162,294 @@ class TestT15Remediation(unittest.TestCase):
         self.assertFalse(hasattr(suc, "save_sources_state"))
         after = state_file.read_bytes() if state_file.is_file() else None
         self.assertEqual(before, after)
+
+    def test_12_ofac_refresh_downloads_alt_csv_companion(self):
+        """Section 4.4: Behavioural test - OFAC refresh downloads alt.csv and alias only in alt.csv is searchable."""
+        from modules.common import source_manager
+        from modules.engine.engine import PythonEngine
+
+        # Real execution against mocked HTTP opener in a temp directory
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            raw_dir = td_path / "raw"
+            cache_dir = td_path / "cache"
+            raw_dir.mkdir(parents=True)
+            cache_dir.mkdir(parents=True)
+            sdn_file = raw_dir / "us_ofac_sdn.csv"
+            sdn_file.write_text('1,"OLD ENTITY",individual,,,,,,,,,,\n', encoding="utf-8")
+            sdn_payload = (
+                b'1,"PRIMARY ENTITY ONE",individual,,,,,,,,,,\n'
+                + b"".join(f'{i},"FILLER ENTITY {i}",entity,,,,,,,,,,\n'.encode() for i in range(2, 62))
+            )
+            alt_payload = b'1,100,"aka","ZORRO_T17_ALIAS",\n' * 60
+
+            class _FakeResp:
+                def __init__(self, data: bytes, url: str):
+                    self._data = data
+                    self._pos = 0
+                    self.status = 200
+                    self.headers = {"Last-Modified": "Mon, 23 Nov 2026 12:00:00 GMT"}
+                def geturl(self):
+                    return "https://www.treasury.gov/ofac/downloads/sdn.csv"
+                def read(self, n=-1):
+                    if n is None or n < 0:
+                        d = self._data[self._pos:]
+                        self._pos = len(self._data)
+                        return d
+                    d = self._data[self._pos:self._pos + n]
+                    self._pos += len(d)
+                    return d
+                def __enter__(self): return self
+                def __exit__(self, *a): return False
+
+            class _FakeOpener:
+                def open(self, req, timeout=25):
+                    u = req.full_url if hasattr(req, "full_url") else str(req)
+                    if u.lower().endswith("alt.csv"):
+                        return _FakeResp(alt_payload, u)
+                    return _FakeResp(sdn_payload, u)
+
+            with patch.object(source_manager, "get_source_file_path", return_value=sdn_file), \
+                 patch.object(source_manager, "load_sources_registry", return_value={
+                     "us_ofac": {
+                         "id": "us_ofac",
+                         "candidate_urls": ["https://www.treasury.gov/ofac/downloads/sdn.csv"],
+                         "allowed_domains": ["treasury.gov"],
+                         "expected": {"format": "csv", "min_bytes": 100, "min_records": 10},
+                     }
+                 }), \
+                 patch.object(source_manager, "load_sources_state", return_value={}), \
+                 patch.object(source_manager, "save_sources_state"), \
+                 patch.object(source_manager, "log_source_event"), \
+                 patch.object(source_manager.urllib.request, "build_opener", return_value=_FakeOpener()):
+                sm = source_manager.SourceManager()
+                sm.refresh_source("us_ofac")
+            alt_file = raw_dir / "us_ofac_alt.csv"
+            self.assertTrue(alt_file.is_file(), "us_ofac_alt.csv must be downloaded with sdn.csv")
+            self.assertGreater(alt_file.stat().st_size, 1000)
+
+            with patch("modules.common.paths.get_cache_dir", return_value=cache_dir):
+                eng = PythonEngine(data_dir=raw_dir)
+                res = eng.search("ZORRO_T17_ALIAS", min_match=0.6)
+                ids = [str(e.get("sourceID")) for e in res["results"]["entities"]]
+                self.assertIn("1", ids)
+
+    def test_13_engine_cache_invalidates_on_source_hash_change(self):
+        """Verify PythonEngine rebuilds index instead of using stale cache when source file changes."""
+        from modules.engine.engine import PythonEngine
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            raw_dir = td_path / "raw"
+            cache_dir = td_path / "cache"
+            raw_dir.mkdir(parents=True)
+            cache_dir.mkdir(parents=True)
+            sdn = raw_dir / "us_ofac_sdn.csv"
+            sdn.write_text('9001,"ALPHA SANCTIONED CORP",entity,,,,,,,,,,\n', encoding="utf-8")
+
+            with patch("modules.common.paths.get_cache_dir", return_value=cache_dir):
+                eng1 = PythonEngine(data_dir=raw_dir)
+                r1 = eng1.search("BETA NEWLY LISTED", min_match=0.6)
+                self.assertEqual(len(r1["results"]["entities"]), 0)
+
+                # Mutate source CSV after cache was written
+                sdn.write_text('9002,"BETA NEWLY LISTED CORP",entity,,,,,,,,,,\n', encoding="utf-8")
+                eng2 = PythonEngine(data_dir=raw_dir)
+                r2 = eng2.search("BETA NEWLY LISTED", min_match=0.6)
+                self.assertGreaterEqual(len(r2["results"]["entities"]), 1)
+
+    def test_14_golden_health_gate_forbids_skip(self):
+        """Verify test_golden.py raises AssertionError (never SkipTest) on unhealthy engine."""
+        from tests import test_golden
+        bad_client = MagicMock()
+        bad_client.health.return_value = {"healthy": False, "status": "unavailable"}
+        with patch.object(test_golden, "WatchmanClient", return_value=bad_client):
+            raised = None
+            try:
+                test_golden.TestGoldenRegression.setUpClass()
+            except BaseException as exc:
+                raised = exc
+            self.assertIsNotNone(raised, "Expected AssertionError on unhealthy engine")
+            self.assertIsInstance(raised, AssertionError, f"Expected AssertionError, got {type(raised).__name__}")
+
+    def test_15_refresh_rebuilds_raw_index_on_change(self):
+        """Verify SourceManager.refresh_source calls rebuild_source_raw_index when content changes."""
+        from modules.common import source_manager
+        import modules.raw_search.indexer as indexer_mod
+        with tempfile.TemporaryDirectory() as td:
+            raw_dir = Path(td) / "raw"
+            raw_dir.mkdir(parents=True)
+            sdn_file = raw_dir / "us_ofac_sdn.csv"
+            sdn_file.write_text('1,"OLD",individual,,,,,,,,,,\n', encoding="utf-8")
+            new_payload = b'1,"NEW ENTITY",individual,,,,,,,,,,\n' * 60
+
+            class _FakeResp:
+                status = 200
+                headers = {"Last-Modified": "Mon, 30 Nov 2026 12:00:00 GMT"}
+                def __init__(self): self._pos = 0
+                def geturl(self): return "https://www.treasury.gov/ofac/downloads/sdn.csv"
+                def read(self, n=-1):
+                    if n is None or n < 0:
+                        d = new_payload[self._pos:]; self._pos = len(new_payload); return d
+                    d = new_payload[self._pos:self._pos + n]; self._pos += len(d); return d
+                def __enter__(self): return self
+                def __exit__(self, *a): return False
+
+            class _FakeOpener:
+                def open(self, req, timeout=25): return _FakeResp()
+
+            with patch.object(source_manager, "get_source_file_path", return_value=sdn_file), \
+                 patch.object(source_manager, "load_sources_registry", return_value={
+                     "us_ofac": {
+                         "id": "us_ofac",
+                         "candidate_urls": ["https://www.treasury.gov/ofac/downloads/sdn.csv"],
+                         "allowed_domains": ["treasury.gov"],
+                         "expected": {"format": "csv", "min_bytes": 100, "min_records": 10},
+                     }
+                 }), \
+                 patch.object(source_manager, "load_sources_state", return_value={}), \
+                 patch.object(source_manager, "save_sources_state"), \
+                 patch.object(source_manager, "log_source_event"), \
+                 patch.object(source_manager.urllib.request, "build_opener", return_value=_FakeOpener()), \
+                 patch.object(indexer_mod, "rebuild_source_raw_index") as mock_rebuild:
+                sm = source_manager.SourceManager()
+                state, msg = sm.refresh_source("us_ofac")
+                self.assertEqual(state, source_manager.STATE_OK, msg)
+                mock_rebuild.assert_called_once_with("us_ofac")
+
+    def test_16_engine_phonetic_retrieval_finds_kadhafi(self):
+        """Verify PythonEngine phonetic pass retrieves QADHAFI for Kadhafi when no token/prefix matches."""
+        from modules.engine.engine import PythonEngine
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            raw_dir = td_path / "raw"
+            cache_dir = td_path / "cache"
+            raw_dir.mkdir(parents=True)
+            cache_dir.mkdir(parents=True)
+            sdn = raw_dir / "us_ofac_sdn.csv"
+            # Add enough rows so partition > 50% scan is not triggered
+            rows = [f'{i},"UNRELATED ENTITY {i}",entity,,,,,,,,,,\n' for i in range(1, 29)]
+            rows.append('29,"ALPHA TARGET ONE",entity,,,,,,,,,,\n')
+            rows.append('30,"ALPHA TARGET TWO",entity,,,,,,,,,,\n')
+            rows.append('999,"QADHAFI, Muammar",individual,,,,,,,,,,\n')
+            sdn.write_text("".join(rows), encoding="utf-8")
+            with patch("modules.common.paths.get_cache_dir", return_value=cache_dir):
+                eng = PythonEngine(data_dir=raw_dir)
+                res = eng.search("Kadhafi ALPHA", min_match=0.0)
+                names = [e["name"] for e in res["results"]["entities"]]
+                self.assertIn("QADHAFI, Muammar", names)
+
+    def test_17_refresh_updates_full_record_and_pdf(self):
+        """Section 1.4: Refreshing a changed source updates both records_db (full-record panel) and PDF."""
+        from pypdf import PdfReader
+        from modules.common import source_manager
+        from modules.common.records_store import get_record, build_13_sections
+        from modules.reporting.generator import generate_reports
+        from modules.engine.engine import PythonEngine
+        import modules.raw_search.indexer as indexer_mod
+        import modules.watchman.client as wc_mod
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            raw_dir = td_path / "raw"
+            raw_dir.mkdir(parents=True)
+            db_p = td_path / "screening.db"
+            sdn_file = raw_dir / "us_ofac_sdn.csv"
+            sdn_file.write_text('9001,"OLD ENTITY NAME",entity,,,"OLD_PROGRAM",,,,,,"DOB 1970;",\n', encoding="utf-8")
+
+            # Seed initial records_db for us_ofac
+            eng_init = PythonEngine(data_dir=raw_dir)
+            with patch.object(wc_mod, "get_python_engine", return_value=eng_init), \
+                 patch.object(wc_mod, "reset_python_engine"), \
+                 patch("modules.common.records_store.DB_PATH", db_p):
+                from modules.common.records_store import rebuild_source_records_cache
+                rebuild_source_records_cache("us_ofac", db_path=db_p)
+
+            # Now refresh with updated remarks/program in fixture payload
+            updated_payload = (
+                '9001,"OLD ENTITY NAME",entity,,,"UPDATED_T17_PROGRAM",,,,,,"DOB 1975; alt. UPDATED_ALIAS_T17",\n'
+                + ('9999,"FILLER ENTITY",entity,,,,,,,,,,\n' * 30)
+            ).encode("utf-8")
+
+            class _FakeResp:
+                status = 200
+                headers = {"Last-Modified": "Tue, 01 Dec 2026 06:00:00 GMT"}
+                def __init__(self): self._pos = 0
+                def geturl(self): return "https://www.treasury.gov/ofac/downloads/sdn.csv"
+                def read(self, n=-1):
+                    if n is None or n < 0:
+                        d = updated_payload[self._pos:]; self._pos = len(updated_payload); return d
+                    d = updated_payload[self._pos:self._pos + n]; self._pos += len(d); return d
+                def __enter__(self): return self
+                def __exit__(self, *a): return False
+
+            class _FakeOpener:
+                def open(self, req, timeout=25): return _FakeResp()
+
+            def _reloaded_engine():
+                return PythonEngine(data_dir=raw_dir)
+
+            with patch.object(source_manager, "get_source_file_path", return_value=sdn_file), \
+                 patch.object(source_manager, "load_sources_registry", return_value={
+                     "us_ofac": {
+                         "id": "us_ofac",
+                         "candidate_urls": ["https://www.treasury.gov/ofac/downloads/sdn.csv"],
+                         "allowed_domains": ["treasury.gov"],
+                         "expected": {"format": "csv", "min_bytes": 100, "min_records": 10},
+                     }
+                 }), \
+                 patch.object(source_manager, "load_sources_state", return_value={}), \
+                 patch.object(source_manager, "save_sources_state"), \
+                 patch.object(source_manager, "log_source_event"), \
+                 patch.object(source_manager.urllib.request, "build_opener", return_value=_FakeOpener()), \
+                 patch.object(indexer_mod, "rebuild_source_raw_index"), \
+                 patch.object(wc_mod, "get_python_engine", side_effect=_reloaded_engine), \
+                 patch.object(wc_mod, "reset_python_engine"), \
+                 patch("modules.common.records_store.DB_PATH", db_p), \
+                 patch("modules.reporting.generator.get_record", side_effect=lambda s, r: get_record(s, r, db_path=db_p)):
+                sm = source_manager.SourceManager()
+                state, msg = sm.refresh_source("us_ofac")
+                self.assertEqual(state, source_manager.STATE_OK, msg)
+
+                rec = get_record("us_ofac", "9001", db_path=db_p)
+                self.assertIsNotNone(rec)
+                sections = build_13_sections(rec, "us_ofac")
+                flat_text = str(sections)
+                self.assertIn("UPDATED_T17_PROGRAM", flat_text)
+
+                pdf_path, _ = generate_reports(
+                    search_type="organisation",
+                    inputs={"query": "OLD ENTITY NAME"},
+                    overall_banner="POTENTIAL_MATCH",
+                    source_statuses=[],
+                    sanctions_hits=[{
+                        "source": "us_ofac",
+                        "source_list": "us_ofac",
+                        "source_id": "9001",
+                        "tier": "POTENTIAL_MATCH",
+                        "primary_name": "OLD ENTITY NAME",
+                        "matched_name": "OLD ENTITY NAME",
+                        "score": 0.99,
+                        "reason": "exact_match",
+                        "program": "UPDATED_T17_PROGRAM",
+                    }],
+                    aviation_hits=[],
+                    country_risk_hits=[],
+                    include_full_records=True,
+                )
+                pdf_text = "\n".join(p.extract_text() or "" for p in PdfReader(str(pdf_path)).pages)
+                self.assertIn("UPDATED_T17_PROGRAM", pdf_text)
+
+    def test_18_eu_csl_persons_mapped_as_person(self):
+        """Section 4.2: Verify EU CSL person entries (6239, 125228) map to 'person', not 'business'."""
+        from modules.engine.loader import load_eu_csl
+        eu_path = Path("data/raw/eu_csl.xml")
+        if not eu_path.is_file():
+            self.fail("data/raw/eu_csl.xml missing")
+        recs, _ = load_eu_csl(eu_path)
+        by_id = {str(r.source_id): r for r in recs}
+        self.assertEqual(by_id["6239"].entity_type, "person")
+        self.assertEqual(by_id["125228"].entity_type, "person")
+
 
 
 if __name__ == "__main__":

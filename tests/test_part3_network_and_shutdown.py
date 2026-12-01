@@ -10,7 +10,7 @@ import pytest
 from pathlib import Path
 from modules.raw_search.engine import RawSearchEngine
 from modules.reporting.logger import log_manual_check, DB_PATH
-from desktop_launcher import shutdown_cleanly
+from app.desktop_launcher import shutdown_cleanly
 
 
 def test_zero_network_during_text_search(monkeypatch):
@@ -103,7 +103,7 @@ def test_deploy_and_toolbar_hidden():
     assert 'toolbarMode = "viewer"' in cfg_text
     assert "showDeployButton = false" in cfg_text
 
-    app_path = Path(__file__).resolve().parent.parent / "app.py"
+    app_path = Path(__file__).resolve().parent.parent / "app" / "app.py"
     app_text = app_path.read_text(encoding="utf-8")
     assert ".stDeployButton" in app_text
     assert "#MainMenu" in app_text

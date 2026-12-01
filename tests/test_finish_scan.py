@@ -65,8 +65,8 @@ def test_no_banned_phrases_in_ui_and_docs():
         "empower india foundation",
     ]
     files_to_scan = [
-        PROJECT_ROOT / "app.py",
-        PROJECT_ROOT / "desktop_launcher.py",
+        PROJECT_ROOT / "app" / "app.py",
+        PROJECT_ROOT / "app" / "desktop_launcher.py",
         PROJECT_ROOT / "README.md",
         PROJECT_ROOT / "RELEASE_NOTES.md",
         PROJECT_ROOT / "docs" / "USER_GUIDE.md",

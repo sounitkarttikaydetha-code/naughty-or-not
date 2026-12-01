@@ -65,7 +65,7 @@ class TestSignatureGuard(unittest.TestCase):
 
     def test_05_about_box_link_location(self):
         """(d) About box in app.py behind small '…' link."""
-        app_py = PROJECT_ROOT / "app.py"
+        app_py = PROJECT_ROOT / "app" / "app.py"
         self.assertTrue(app_py.is_file())
         content = app_py.read_text(encoding="utf-8")
         self.assertIn(self.expected_signature, content, "app.py About box must contain exact signature")

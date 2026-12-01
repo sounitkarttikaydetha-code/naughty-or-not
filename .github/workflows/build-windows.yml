@@ -30,6 +30,31 @@ jobs:
         run: |
           python scripts/check_evidence_integrity.py
 
+  query_set_benchmark:
+    name: Query Set Benchmark (Non-blocking)
+    needs: evidence_integrity
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+      - name: Install hash-pinned dependencies
+        run: |
+          python -m venv .ci-venv
+          .ci-venv/bin/python -m pip install --upgrade pip
+          .ci-venv/bin/pip install --require-hashes -r requirements.lock
+      - name: Initialize Official Sanctions Data Snapshot
+        run: |
+          .ci-venv/bin/python scripts/init_data.py
+      - name: Run 1,000-query benchmark
+        run: |
+          .ci-venv/bin/python scripts/run_query_set.py
+
   test_and_build:
     name: Test, Verify & Package
     needs: evidence_integrity
@@ -74,8 +99,7 @@ jobs:
                   nm = tc.attrib.get('name', '')
                   print(f'SKIPPED: {cn}::{nm}')
                   is_live_os = 'test_opensanctions_api' in cn and 'TestOpenSanctionsLive' in cn
-                  is_live_watchman = 'test_watchman_client' in cn and nm == 'test_live_watchman_when_running'
-                  if not (is_live_os or is_live_watchman):
+                  if not is_live_os:
                       disallowed_skips.append(f'{cn}::{nm}')
           if disallowed_skips:
               print('DISALLOWED SKIPS:', disallowed_skips)
@@ -103,7 +127,7 @@ jobs:
 
       - name: Build PyInstaller Desktop App
         run: |
-          .\.ci-venv\Scripts\pyinstaller.exe build.spec --clean --noconfirm
+          .\.ci-venv\Scripts\pyinstaller.exe installer/build.spec --clean --noconfirm
 
       - name: Run Release Hygiene Check on App Bundle
         run: |
@@ -112,3 +136,39 @@ jobs:
       - name: Run Desktop Bundle Smoke Test
         run: |
           .\.ci-venv\Scripts\python.exe scripts/dev/bundle_smoke_test.py dist/NaughtyOrNot
+
+      - name: Package Installer, Portable Zip, and SHA256.txt
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $ver = $tag.TrimStart('v')
+          New-Item -ItemType Directory -Force -Path dist/release | Out-Null
+          Compress-Archive -Path "dist/NaughtyOrNot/*" -DestinationPath "dist/release/ClearanceCheck_${tag}_Portable.zip" -Force
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $isccPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          } else {
+            $isccPath = $iscc.Source
+          }
+          & $isccPath "installer\setup.iss"
+          $setupExe = Get-ChildItem "dist\installer\ClearanceCheck_Setup_*.exe" | Select-Object -First 1
+          Copy-Item $setupExe.FullName "dist\release\ClearanceCheck_Setup_${tag}.exe" -Force
+          Copy-Item "RELEASE_NOTES.md" "dist\release\RELEASE_NOTES.md" -Force
+          $setupHash = (Get-FileHash -Algorithm SHA256 "dist\release\ClearanceCheck_Setup_${tag}.exe").Hash.ToLower()
+          $zipHash = (Get-FileHash -Algorithm SHA256 "dist\release\ClearanceCheck_${tag}_Portable.zip").Hash.ToLower()
+          @(
+            "$setupHash  ClearanceCheck_Setup_${tag}.exe",
+            "$zipHash  ClearanceCheck_${tag}_Portable.zip"
+          ) | Set-Content -Path "dist\release\SHA256.txt" -Encoding UTF8
+
+      - name: Upload Release Assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: RELEASE_NOTES.md
+          prerelease: ${{ contains(github.ref_name, '-rc') }}
+          files: |
+            dist/release/ClearanceCheck_Setup_${{ github.ref_name }}.exe
+            dist/release/ClearanceCheck_${{ github.ref_name }}_Portable.zip
+            dist/release/SHA256.txt
+            dist/release/RELEASE_NOTES.md
