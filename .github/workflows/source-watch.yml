@@ -1,4 +1,4 @@
-name: Daily Regulatory Source Watch
+name: Daily source check
 
 on:
   schedule:

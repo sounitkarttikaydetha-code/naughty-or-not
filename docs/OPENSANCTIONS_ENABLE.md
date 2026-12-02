@@ -1,6 +1,6 @@
 # Enabling OpenSanctions Bulk Ingestion
 
-This guide outlines the mandatory governance and operational steps required to activate OpenSanctions bulk data in **Naughty or not (Sanction checK)** once formal written authorization or a commercial license has been obtained from OpenSanctions.
+This guide outlines the mandatory governance and operational steps required to activate OpenSanctions bulk data in **Clearance Check** once formal written authorization or a commercial license has been obtained from OpenSanctions.
 
 ---
 
@@ -16,7 +16,7 @@ Before modifying any configuration or attempting to ingest data:
 
 ---
 
-## 2. Setting the Three Bulk Gate Conditions (T10-1)
+## 2. Setting the Three Bulk Gate Conditions
 
 To protect against inadvertent or unauthorized bulk usage, the bulk ingestion module enforces a strict **three-part gate**. Ingestion **refuses to run** unless ALL THREE conditions are met:
 
@@ -45,7 +45,7 @@ OPENSANCTIONS_BULK_PERMISSION_REF=OS-LIC-2026-XXXX
 
 ---
 
-## 3. Ingestion & File Layout Verification (T10-2)
+## 3. Ingestion & File Layout Verification
 
 1. Place the official OpenSanctions FollowTheMoney (FtM) newline-delimited JSON export at:
    ```

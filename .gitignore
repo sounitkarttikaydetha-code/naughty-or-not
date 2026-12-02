@@ -39,5 +39,9 @@ junit_ci.xml
 .ci-venv/
 
 
-# Handover pack (never pushed)
+# Handover pack and internal reviews (never pushed)
 handover/
+prompts/
+SUMMARY.md
+REVIEW_*.md
+evidence.json

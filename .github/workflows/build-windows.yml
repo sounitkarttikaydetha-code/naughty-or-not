@@ -1,4 +1,4 @@
-name: Build & Release Windows Desktop App
+name: Build and test
 
 on:
   push:
