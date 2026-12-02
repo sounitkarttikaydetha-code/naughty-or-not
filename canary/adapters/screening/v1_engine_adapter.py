@@ -3,21 +3,30 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from modules.common.records_store import get_record as v1_get_record
-from modules.common.source_manager import SourceManager
-from modules.reporting.generator import generate_reports
-from modules.screening.country import CountryEngine
-from modules.screening.tiering import screen_query_all_lists
-
 
 class V1EngineAdapter:
     """Delegates screening and reporting to the proven v1.2.1 engine for 100% parity."""
 
     def __init__(self) -> None:
-        self._country_engine = CountryEngine()
-        self._source_manager = SourceManager()
+        self._country_engine_inst = None
+        self._source_manager_inst = None
+
+    @property
+    def _country_engine(self):
+        if self._country_engine_inst is None:
+            from modules.screening.country import CountryEngine
+            self._country_engine_inst = CountryEngine()
+        return self._country_engine_inst
+
+    @property
+    def _source_manager(self):
+        if self._source_manager_inst is None:
+            from modules.common.source_manager import SourceManager
+            self._source_manager_inst = SourceManager()
+        return self._source_manager_inst
 
     def screen_entity(self, query: str, query_type: str = "organisation") -> Dict[str, Any]:
+        from modules.screening.tiering import screen_query_all_lists
         t0 = time.perf_counter()
         raw_lists = screen_query_all_lists(query, query_type=query_type)
         elapsed_ms = int((time.perf_counter() - t0) * 1000)
@@ -101,6 +110,7 @@ class V1EngineAdapter:
         return out
 
     def get_record(self, source: str, record_id: str) -> Optional[Dict[str, Any]]:
+        from modules.common.records_store import get_record as v1_get_record
         return v1_get_record(source, record_id)
 
     def generate_pdf(self, payload: Dict[str, Any]) -> bytes:
@@ -112,6 +122,7 @@ class V1EngineAdapter:
         return Path(excel_path).read_bytes()
 
     def _generate_pair(self, payload: Dict[str, Any]):
+        from modules.reporting.generator import generate_reports
         query = payload.get("query", "Unknown")
         lists = payload.get("lists", {})
         hits: List[Dict[str, Any]] = []
