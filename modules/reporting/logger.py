@@ -85,7 +85,7 @@ def emit_structured_stdout_log(
     except (ImportError, OSError) as exc:
         logging.getLogger(__name__).debug("Logger data dir fallback: %s", exc)
 
-APP_VERSION = "1.1.3"
+APP_VERSION = "1.2.7"
 
 
 def get_db_connection(db_path: Optional[Path] = None) -> sqlite3.Connection:

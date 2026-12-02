@@ -732,7 +732,7 @@ with st.sidebar:
         st.markdown(
             f"**{APP_NAME}** {VERSION_LABEL}\n\n"
             f"**Internal codename:** Naughty or not\n\n"
-            f"**Build date:** 10 Nov 2026  \n"
+            f"**Build date:** 02 Dec 2026  \n"
             f"**Regulatory lists date:** {l_dates}\n\n"
             "Self-contained desktop sanctions and compliance screening engine.\n\n"
             "• Zero background services\n"
