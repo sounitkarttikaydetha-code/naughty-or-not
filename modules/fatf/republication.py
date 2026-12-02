@@ -21,6 +21,7 @@ import logging
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
+import urllib.parse
 import urllib.request
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,7 @@ HMT_DOC_API_URL = (
 
 COUNTRY_TO_ISO = {
     "democratic people's republic of korea": "KP",
+    "democratic people's republic of korea (dprk)": "KP",
     "democratic peoples republic of korea": "KP",
     "north korea": "KP",
     "dprk": "KP",
@@ -50,6 +52,9 @@ COUNTRY_TO_ISO = {
     "bolivia": "BO",
     "bosnia and herzegovina": "BA",
     "british virgin islands": "VG",
+    "virgin islands (uk)": "VG",
+    "virgin islands uk": "VG",
+    "virgin islands, british": "VG",
     "bulgaria": "BG",
     "burkina faso": "BF",
     "cameroon": "CM",
@@ -288,3 +293,320 @@ def evaluate_republication_lag(
         "status_label": "Current",
         "note": "Current republication notice is up to date.",
     }
+
+
+def _strip_html_text(raw_html: str) -> str:
+    txt = (
+        (raw_html or "")
+        .replace("&rsquo;", "'")
+        .replace("&#039;", "'")
+        .replace("&lsquo;", "'")
+        .replace("\u2019", "'")
+        .replace("\u2018", "'")
+        .replace("&amp;", "&")
+    )
+    txt = re.sub(r"<[^>]+>", " ", txt)
+    return re.sub(r"\s+", " ", txt).strip()
+
+
+def _extract_countries_from_clause(clause: str) -> List[str]:
+    """Extract known country names/aliases from a prose sentence or list."""
+    found: List[str] = []
+    low = re.sub(r"\s+", " ", clause.lower().replace("\u2019", "'").replace("\u2018", "'"))
+    for alias in sorted(COUNTRY_TO_ISO.keys(), key=len, reverse=True):
+        if re.search(rf"(?<![a-z]){re.escape(alias)}(?![a-z])", low):
+            iso = COUNTRY_TO_ISO[alias]
+            if iso not in [COUNTRY_TO_ISO.get(x.lower()) for x in found]:
+                found.append(alias.title())
+    return found
+
+
+def _extract_plenary_iso_date(text: str) -> str:
+    m = re.search(
+        r"(?:On|dated|published|Release)\s+(\d{1,2}\s+[A-Za-z]+\s+202\d|[A-Za-z]+\s+\d{1,2},\s+202\d)",
+        text,
+        re.I,
+    )
+    if not m:
+        m = re.search(r"(\d{1,2}\s+[A-Za-z]+\s+202\d|[A-Za-z]+\s+\d{1,2},\s+202\d)", text, re.I)
+    if not m:
+        return ""
+    raw_d = m.group(1).strip()
+    for fmt in ("%d %B %Y", "%B %d, %Y", "%d %b %Y", "%b %d, %Y"):
+        try:
+            return datetime.strptime(raw_d, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return ""
+
+
+def parse_ifsca_fatf_html(body_html: str, source_url: str = "") -> Dict[str, Any]:
+    """Parse IFSCA FATF plenary press release/circular HTML into black/grey ISO sets."""
+    text = _strip_html_text(body_html)
+    iso_date = _extract_plenary_iso_date(text)
+
+    black_list: List[str] = []
+    grey_list: List[str] = []
+
+    cfa_m = re.search(
+        r"(?:High[- ]Risk Jurisdictions Subject to a Call for Action|Call for Action)(.*?)(?:Jurisdictions under Increased Monitoring|Increased Monitoring|$)",
+        text,
+        re.I,
+    )
+    if cfa_m:
+        black_list = _extract_countries_from_clause(cfa_m.group(1))
+
+    im_m = re.search(
+        r"(?:Jurisdictions under Increased Monitoring|Increased Monitoring)(.*?)(?:FATF|IFSCA|Note|$)",
+        text,
+        re.I,
+    )
+    if im_m:
+        grey_list = _extract_countries_from_clause(im_m.group(1))
+
+    return {
+        "source": "IFSCA",
+        "source_url": source_url,
+        "statement_date": iso_date,
+        "black_list": black_list,
+        "grey_list": grey_list,
+        "black_list_iso": sorted({map_country_to_iso(c) for c in black_list if map_country_to_iso(c) != "UNMAPPED"}),
+        "grey_list_iso": sorted({map_country_to_iso(c) for c in grey_list if map_country_to_iso(c) != "UNMAPPED"}),
+        "grey_list_partial": False,
+    }
+
+
+def parse_fincen_fatf_html(body_html: str, source_url: str = "") -> Dict[str, Any]:
+    """Parse FinCEN FATF news release/advisory HTML into call-for-action and increased-monitoring sets."""
+    text = _strip_html_text(body_html)
+    iso_date = _extract_plenary_iso_date(text)
+
+    black_list: List[str] = []
+    grey_list: List[str] = []
+    removed_grey: List[str] = []
+    grey_partial = False
+
+    for cfa_m in re.finditer(
+        r"High[- ]Risk Jurisdictions Subject to a Call for Action[^.]{0,160}(?:remains the same,?\s*with|includes?|are|:)\s*([^.]+)",
+        text,
+        re.I,
+    ):
+        for c in _extract_countries_from_clause(cfa_m.group(1)):
+            if c not in black_list:
+                black_list.append(c)
+
+    rem_m = re.search(
+        r"removed\s+([^.]+?)\s+from\s+(?:its\s+list\s+of\s+)?Jurisdictions\s+Under\s+Increased\s+Monitoring",
+        text,
+        re.I,
+    )
+    if rem_m:
+        removed_grey = _extract_countries_from_clause(rem_m.group(1))
+        grey_partial = True
+
+    im_full_m = re.search(
+        r"Jurisdictions\s+Under\s+Increased\s+Monitoring\s*(?:now\s+includes?|:)\s*([^.]+)",
+        text,
+        re.I,
+    )
+    if im_full_m:
+        grey_list = _extract_countries_from_clause(im_full_m.group(1))
+        grey_partial = False
+
+    return {
+        "source": "FinCEN",
+        "source_url": source_url,
+        "statement_date": iso_date,
+        "black_list": black_list,
+        "grey_list": grey_list,
+        "removed_grey": removed_grey,
+        "black_list_iso": sorted({map_country_to_iso(c) for c in black_list if map_country_to_iso(c) != "UNMAPPED"}),
+        "grey_list_iso": sorted({map_country_to_iso(c) for c in grey_list if map_country_to_iso(c) != "UNMAPPED"}),
+        "removed_grey_iso": sorted({map_country_to_iso(c) for c in removed_grey if map_country_to_iso(c) != "UNMAPPED"}),
+        "grey_list_partial": grey_partial,
+    }
+
+
+def reconcile_fatf_cross_checks(
+    primary: Dict[str, Any],
+    ifsca_result: Optional[Dict[str, Any]] = None,
+    fincen_result: Optional[Dict[str, Any]] = None,
+    ifsca_error: Optional[str] = None,
+    fincen_error: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Compare primary HM Treasury FATF lists against IFSCA and FinCEN for the same plenary.
+    - All agree -> 'Verified against HM Treasury and <IFSCA / FinCEN / both>' (with plenary date).
+    - Source has not published same plenary -> 'Cross-check pending (<source> not yet published)'.
+    - Disagreement -> 'FATF lists differ between sources: review' + exact country diffs + amber state.
+    - Fetch/parse error -> 'Cross-check not completed (<reason>)', never verified.
+    """
+    plenary_date = str(primary.get("statement_date") or "")
+    p_black = {map_country_to_iso(c) for c in primary.get("black_list", [])} - {"UNMAPPED"}
+    p_grey = {map_country_to_iso(c) for c in primary.get("grey_list", [])} - {"UNMAPPED"}
+
+    agreed_sources: List[str] = []
+    pending_sources: List[str] = []
+    error_reasons: List[str] = []
+    discrepancies: List[str] = []
+
+    for src_label, res, err in (
+        ("IFSCA", ifsca_result, ifsca_error),
+        ("FinCEN", fincen_result, fincen_error),
+    ):
+        if err:
+            error_reasons.append(f"{src_label}: {err}")
+            continue
+        if not res or not res.get("statement_date"):
+            pending_sources.append(src_label)
+            continue
+        if plenary_date and res["statement_date"] < plenary_date:
+            pending_sources.append(src_label)
+            continue
+
+        s_black = set(res.get("black_list_iso") or [])
+        s_grey = set(res.get("grey_list_iso") or [])
+        diff_b = sorted(p_black.symmetric_difference(s_black))
+        if diff_b:
+            discrepancies.append(f"{src_label} Call-for-Action differs on {diff_b}")
+
+        if res.get("grey_list_partial"):
+            rem_g = set(res.get("removed_grey_iso") or [])
+            still_present = sorted(p_grey.intersection(rem_g))
+            if still_present:
+                discrepancies.append(f"{src_label} reports removed from Increased Monitoring: {still_present}")
+        elif s_grey:
+            diff_g = sorted(p_grey.symmetric_difference(s_grey))
+            if diff_g:
+                discrepancies.append(f"{src_label} Increased-Monitoring differs on {diff_g}")
+
+        if not discrepancies or (not diff_b and not (res.get("grey_list_partial") and p_grey.intersection(set(res.get("removed_grey_iso") or []))) and (res.get("grey_list_partial") or not s_grey or p_grey == s_grey)):
+            agreed_sources.append(src_label)
+
+    if discrepancies:
+        detail = "; ".join(discrepancies)
+        return {
+            "status": "DISAGREEMENT",
+            "agreed": False,
+            "plenary_date": plenary_date,
+            "label": f"FATF lists differ between sources: review ({detail})",
+            "source_state_override": "UPDATE_DUE_REVIEW",
+            "discrepancies": discrepancies,
+            "agreed_sources": agreed_sources,
+            "pending_sources": pending_sources,
+            "errors": error_reasons,
+        }
+
+    if error_reasons and not agreed_sources:
+        return {
+            "status": "NOT_COMPLETED",
+            "agreed": False,
+            "plenary_date": plenary_date,
+            "label": f"Cross-check not completed ({'; '.join(error_reasons)})",
+            "source_state_override": None,
+            "discrepancies": [],
+            "agreed_sources": [],
+            "pending_sources": pending_sources,
+            "errors": error_reasons,
+        }
+
+    parts: List[str] = []
+    if len(agreed_sources) == 2:
+        parts.append(f"Verified against HM Treasury and both (IFSCA & FinCEN) (plenary {plenary_date})" if plenary_date else "Verified against HM Treasury and both (IFSCA & FinCEN)")
+    elif len(agreed_sources) == 1:
+        parts.append(f"Verified against HM Treasury and {agreed_sources[0]} (plenary {plenary_date})" if plenary_date else f"Verified against HM Treasury and {agreed_sources[0]}")
+
+    if pending_sources:
+        parts.append(f"Cross-check pending ({', '.join(pending_sources)} not yet published)")
+    if error_reasons:
+        parts.append(f"Cross-check not completed ({'; '.join(error_reasons)})")
+
+    if not parts:
+        parts.append("Cross-check pending (IFSCA and FinCEN not yet published)")
+
+    status = "VERIFIED" if len(agreed_sources) == 2 and not error_reasons else ("PARTIAL_VERIFIED" if agreed_sources else "PENDING")
+    return {
+        "status": status,
+        "agreed": True,
+        "plenary_date": plenary_date,
+        "label": "; ".join(parts),
+        "source_state_override": None,
+        "discrepancies": [],
+        "agreed_sources": agreed_sources,
+        "pending_sources": pending_sources,
+        "errors": error_reasons,
+    }
+
+
+def _discover_latest_url(html: str, base_url: str, pattern: str) -> Optional[str]:
+    m = re.search(pattern, html, re.I)
+    if not m:
+        return None
+    href = m.group(1).strip()
+    if href.startswith("http"):
+        return href
+    return urllib.parse.urljoin(base_url, href)
+
+
+def fetch_and_cross_check_fatf(
+    primary: Dict[str, Any],
+    cross_check_cfg: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Fetch IFSCA & FinCEN FATF pages via safe_http_get and compare with primary HM Treasury data."""
+    from modules.common.http_client import safe_http_get
+
+    cfg = cross_check_cfg or {}
+    ifsca_res: Optional[Dict[str, Any]] = None
+    fincen_res: Optional[Dict[str, Any]] = None
+    ifsca_err: Optional[str] = None
+    fincen_err: Optional[str] = None
+
+    # 1. IFSCA
+    ifsca_cfg = cfg.get("ifsca", {})
+    ifsca_url = ifsca_cfg.get("search_url") or ifsca_cfg.get("listing_url") or "https://ifsca.gov.in/PressRelease/Index/MEdJSLhva0M=?paginationRequest.SearchText=FATF"
+    try:
+        resp = safe_http_get(ifsca_url, allowed_domains=["ifsca.gov.in"], timeout=15)
+        pat = ifsca_cfg.get("discovery", r'href=(?:["\']([^"\']*PressRelease[^"\']*)["\']|([^\s>]*PressRelease[^\s>]*))')
+        target = _discover_latest_url(resp.text, "https://ifsca.gov.in/", pat)
+        if target and target != ifsca_url and "fatf" in target.lower():
+            resp2 = safe_http_get(target, allowed_domains=["ifsca.gov.in"], timeout=15)
+            ifsca_res = parse_ifsca_fatf_html(resp2.text, source_url=target)
+        else:
+            ifsca_res = parse_ifsca_fatf_html(resp.text, source_url=ifsca_url)
+    except Exception as exc:
+        ifsca_err = str(exc)
+
+    # 2. FinCEN
+    fincen_cfg = cfg.get("fincen", {})
+    fincen_listing = fincen_cfg.get("listing_url") or "https://www.fincen.gov/news/news-releases"
+    try:
+        resp = safe_http_get(fincen_listing, allowed_domains=["fincen.gov"], timeout=15)
+        m = re.search(
+            r'href=(?:["\']([^"\']*financial-action-task-force[^"\']*)["\']|([^\s>]*financial-action-task-force[^\s>]*))',
+            resp.text,
+            re.I,
+        )
+        target = None
+        if m:
+            raw_href = m.group(1) or m.group(2)
+            target = urllib.parse.urljoin("https://www.fincen.gov/", raw_href)
+        elif fincen_cfg.get("fallback_urls"):
+            target = fincen_cfg["fallback_urls"][0]
+        if target:
+            resp2 = safe_http_get(target, allowed_domains=["fincen.gov"], timeout=15)
+            fincen_res = parse_fincen_fatf_html(resp2.text, source_url=target)
+        else:
+            fincen_res = parse_fincen_fatf_html(resp.text, source_url=fincen_listing)
+    except Exception as exc:
+        fincen_err = str(exc)
+
+    out = reconcile_fatf_cross_checks(
+        primary,
+        ifsca_result=ifsca_res,
+        fincen_result=fincen_res,
+        ifsca_error=ifsca_err,
+        fincen_error=fincen_err,
+    )
+    out["ifsca_result"] = ifsca_res
+    out["fincen_result"] = fincen_res
+    return out

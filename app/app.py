@@ -416,6 +416,15 @@ if not st.session_state.first_run_init_done:
         ensure_text_search_index()
     st.session_state.first_run_init_done = True
 
+# 4b. Start-up >24h check & hourly background refresh worker (Item 3, 4, 12)
+if not st.session_state.get("bg_refresh_started"):
+    try:
+        from modules.common.source_manager import start_background_refresh_worker
+        start_background_refresh_worker(interval_seconds=3600)
+        st.session_state.bg_refresh_started = True
+    except Exception:
+        pass
+
 
 # Load Source Register
 def load_sources_registry() -> Dict[str, Any]:
@@ -616,6 +625,8 @@ with st.sidebar:
             status_label_map = {
                 "OK": "[OK]",
                 "STALE": "[STALE]",
+                "UPDATE_DUE": "[UPDATE DUE]",
+                "UPDATE_DUE_REVIEW": "[UPDATE DUE: REVIEW]",
                 "UNAVAILABLE": "[NOT CHECKED]",
                 "NOT_CHECKED": "[NOT CHECKED]",
                 "MISSING": "[NOT CHECKED]",
@@ -624,7 +635,7 @@ with st.sidebar:
             marker_key = (
                 "INFO" if is_ref_only
                 else ("CLEAR" if status == "OK"
-                      else ("POSSIBLE" if status == "STALE" else ("NOT_CHECKED" if status in ["UNAVAILABLE", "NOT_CHECKED", "MISSING"] else "LIKELY")))
+                      else ("POSSIBLE" if status in ("STALE", "UPDATE_DUE", "UPDATE_DUE_REVIEW") else ("NOT_CHECKED" if status in ["UNAVAILABLE", "NOT_CHECKED", "MISSING"] else "LIKELY")))
             )
             with st.expander(f"{status_tag} {fname}", expanded=False):
                 st.markdown(render_status_chip(marker_key), unsafe_allow_html=True)
@@ -636,9 +647,27 @@ with st.sidebar:
                     f"**Last checked:** {last_v[:19] if isinstance(last_v, str) and len(last_v) > 19 else last_v}",
                     f"**Status:** {status}",
                 ]
+                if sid == "fatf_jurisdictions":
+                    stmt_d = st_entry.get("statement_date") or pdate
+                    not_d = st_entry.get("notice_date") or "Not stated"
+                    caption_lines.append(f"**Attribution:** FATF lists (plenary {stmt_d}), via HM Treasury advisory notice dated {not_d}")
+                    if st_entry.get("cross_check_note"):
+                        caption_lines.append(f"**Cross-check:** {st_entry['cross_check_note']}")
                 if note:
                     caption_lines.append(f"**Note:** {note}")
                 st.caption("\n\n".join(caption_lines))
+
+                if sid == "fatf_jurisdictions" and st_entry.get("cross_check_status") in ("PENDING", "PARTIAL_VERIFIED", "NOT_COMPLETED"):
+                    if st.button("I checked, it matches", key="fatf_user_match"):
+                        import getpass
+                        from modules.common.source_manager import log_source_event, save_sources_state
+                        st_entry["cross_check_status"] = "USER_VERIFIED"
+                        st_entry["cross_check_note"] = f"User confirmed ({getpass.getuser()}): IFSCA/FinCEN matches HM Treasury"
+                        sm.state["fatf_jurisdictions"] = st_entry
+                        save_sources_state(sm.state)
+                        log_source_event("fatf_jurisdictions", "CROSS_CHECK_USER_VERIFIED", "", "", 0, 0, "", "", st_entry["cross_check_note"])
+                        get_cached_source_states.clear()
+                        st.rerun()
 
                 # User-assisted update & manual import UI
                 v_url = s.get("verify_url") or s.get("landing_page") or ""
@@ -665,6 +694,35 @@ with st.sidebar:
                         st.error(msg_imp)
     except Exception as ex:
         st.caption(f"Error loading source states: {ex}")
+
+    # Item 4: e-Gazette UAPA Tracker status & user-assisted controls
+    try:
+        eg_state = (sm.state.get("egazette_tracker") or {}) if "sm" in locals() else {}
+        if eg_state:
+            eg_stat = eg_state.get("status", "NOT_COMPLETED")
+            eg_msg = eg_state.get("message", "")
+            eg_last = str(eg_state.get("last_checked") or "")[:19]
+            eg_seen = eg_state.get("last_notification_date_seen") or "None recorded"
+            if eg_stat == "UPDATE_DUE":
+                st.warning(eg_msg)
+                st.link_button("Open official page", "https://egazette.gov.in/", use_container_width=True)
+                if st.button("I checked, already covered", key="egazette_covered"):
+                    import getpass
+                    sm.confirm_egazette_checked(getpass.getuser(), "checked, already covered")
+                    get_cached_source_states.clear()
+                    st.rerun()
+            elif eg_state.get("needs_help") or eg_stat == "NOT_COMPLETED":
+                st.warning(f"e-Gazette check needs your help: {eg_msg}")
+                st.link_button("Open official page", "https://egazette.gov.in/", use_container_width=True)
+                if st.button("I checked, nothing new", key="egazette_nothing_new"):
+                    import getpass
+                    sm.confirm_egazette_checked(getpass.getuser(), "I checked, nothing new")
+                    get_cached_source_states.clear()
+                    st.rerun()
+            else:
+                st.caption(f"e-Gazette UAPA Tracker: {eg_stat} ({eg_state.get('route_used', '')}) | Checked: {eg_last} | Latest seen: {eg_seen}")
+    except Exception:
+        pass
 
     if st.button("Update lists"):
         with st.spinner("Checking and updating all regulatory source lists..."):
@@ -731,11 +789,15 @@ with st.sidebar:
 
     with st.expander(f"About {APP_NAME}"):
         l_dates = get_lists_date()
+        _about_fatf = (sm.state.get("fatf_jurisdictions") or {}) if "sm" in locals() else {}
+        _about_eg = (sm.state.get("egazette_tracker") or {}) if "sm" in locals() else {}
         st.markdown(
             f"**{APP_NAME}** {VERSION_LABEL}\n\n"
             f"**Internal codename:** Naughty or not\n\n"
-            f"**Build date:** 02 Dec 2026  \n"
-            f"**Regulatory lists date:** {l_dates}\n\n"
+            f"**Build date:** 03 Dec 2026  \n"
+            f"**Regulatory lists date:** {l_dates}  \n"
+            f"**FATF cross-check:** {_about_fatf.get('cross_check_note') or 'Pending'}  \n"
+            f"**e-Gazette UAPA tracker:** {_about_eg.get('message') or 'Not yet run'}\n\n"
             "Self-contained desktop sanctions and compliance screening engine.\n\n"
             "• Zero background services\n"
             "• Local in-process evaluation\n"
@@ -1688,10 +1750,14 @@ with tab_screened:
         if res["country_risk_hits"]:
             for cr in res["country_risk_hits"]:
                 fatf_info = source_dict.get("fatf_jurisdictions", {})
+                _stmt_d = fatf_info.get("statement_date") or fatf_info.get("publication_date") or "2026-10-30"
+                _not_d = fatf_info.get("notice_date") or fatf_info.get("publication_date") or "Not stated"
+                _cc_note = fatf_info.get("cross_check_note") or ""
+                _cc_html = f"<br/><span style='color:#6B7280; font-size:0.8rem;'>Cross-check: {_cc_note}</span>" if _cc_note else ""
                 st.markdown(
                     f"<div class='result-card'>"
                     f"  <div class='result-card-line1'>{render_status_chip('POSSIBLE_MATCH_REVIEW')} <span class='result-card-name'>Country risk flag — {cr.get('country')}</span></div>"
-                    f"  <div class='result-card-line2'><b>FATF Status:</b> {cr.get('list_type')} — <i>{cr.get('call_to_action')}</i><br/><span style='color:#6B7280; font-size:0.8rem;'>Source: FATF (copy dated {fatf_info.get('publication_date')})</span></div>"
+                    f"  <div class='result-card-line2'><b>FATF Status:</b> {cr.get('list_type')} — <i>{cr.get('call_to_action')}</i><br/><span style='color:#6B7280; font-size:0.8rem;'>FATF lists (plenary {_stmt_d}), via HM Treasury advisory notice dated {_not_d}</span>{_cc_html}</div>"
                     f"</div>",
                     unsafe_allow_html=True,
                 )

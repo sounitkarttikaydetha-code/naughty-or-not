@@ -201,4 +201,141 @@ def test_t20_item1_salman_sheikh_not_likely_and_mutation_guard(monkeypatch):
     assert mutated["tier"] == tiering.TIER_POTENTIAL_MATCH, "Mutation check must detect bypassed tiering"
 
 
+def _sample_routes():
+    from modules.india.mha_discovery import _load_gazette_routes_from_yaml
+    return _load_gazette_routes_from_yaml()
+
+
+def test_egazette_newer_notification_raises_update_due():
+    """Item 4: Notification dated after copy raises UPDATE_DUE with exact banner text."""
+    from modules.india.mha_discovery import run_egazette_tracker
+
+    html = (
+        "<table><tr><td>Ministry of Home Affairs</td>"
+        "<td>Addition of Terrorist Organisation to First Schedule of UAPA (CG-DL-E-01112026-260001)</td>"
+        "<td>2026-11-01</td></tr></table>"
+    )
+    res = run_egazette_tracker(last_copy_date="2026-10-18", routes_cfg=_sample_routes(), fetcher=lambda u: html)
+    assert res["status"] == "UPDATE_DUE"
+    assert res["update_due"] is True
+    assert "New UAPA notification found (2026-11-01," in res["message"]
+    assert "Update lists, and check the official page." in res["message"]
+
+
+def test_egazette_older_notification_stays_ok():
+    """Item 4: Notification older than or equal to copy date does not raise UPDATE_DUE."""
+    from modules.india.mha_discovery import run_egazette_tracker
+
+    html = (
+        "<table><tr><td>Ministry of Home Affairs</td>"
+        "<td>First Schedule of UAPA (CG-DL-E-01102026-258000)</td>"
+        "<td>2026-10-01</td></tr></table>"
+    )
+    res = run_egazette_tracker(last_copy_date="2026-10-18", routes_cfg=_sample_routes(), fetcher=lambda u: html)
+    assert res["status"] == "OK"
+    assert res["update_due"] is False
+
+
+def test_egazette_each_fallback_route_in_turn():
+    """Item 4: Primary blocked -> each fallback route (2..6) returns the finding with route recorded."""
+    from modules.india.mha_discovery import run_egazette_tracker
+
+    routes = _sample_routes()
+    for target_idx in range(1, len(routes)):
+        target_route = routes[target_idx]
+        html = (
+            '<a href="/notif/uapa-2026">Designation of terrorist organisation under section 35 of the UAPA '
+            'S.O. 5080(E) entry 46 Shahzad Bhatti Network</a> 2026-11-05'
+        )
+
+        def _fetch(url, tid=target_route["url"], body=html):
+            if url != tid:
+                raise ConnectionError("Blocked / timeout")
+            return body
+
+        res = run_egazette_tracker(last_copy_date="2026-10-18", routes_cfg=routes, fetcher=_fetch)
+        assert res["status"] == "UPDATE_DUE", f"Fallback route {target_route['id']} failed"
+        assert res["route_used"] == target_route["id"]
+
+
+def test_egazette_merge_duplicate_notifications_across_routes():
+    """Item 4: Same notification reported by two routes merges into one finding showing both sources."""
+    from modules.india.mha_discovery import merge_uapa_notifications
+
+    cands = [
+        {"so_number": "S.O. 5080(E)", "notification_id": "S.O. 5080(E)", "date": "2026-09-16", "title": "Shahzad Bhatti Network", "entity_name": "Shahzad Bhatti Network", "source_route": "egazette"},
+        {"so_number": "S.O. 5080(E)", "notification_id": "S.O. 5080(E)", "date": "2026-09-24", "title": "RBI Circular on S.O. 5080(E)", "entity_name": "", "source_route": "rbi"},
+    ]
+    merged = merge_uapa_notifications(cands)
+    assert len(merged) == 1
+    assert set(merged[0]["sources"]) == {"egazette", "rbi"}
+
+
+def test_egazette_all_routes_fail_returns_not_completed():
+    """Item 4: All routes failing -> 'e-Gazette check not completed (tried: ...)', never OK."""
+    from modules.india.mha_discovery import run_egazette_tracker
+
+    def _fail(url):
+        raise TimeoutError("Connection timed out")
+
+    res = run_egazette_tracker(last_copy_date="2026-10-18", routes_cfg=_sample_routes(), fetcher=_fail)
+    assert res["status"] == "NOT_COMPLETED"
+    assert res["needs_help"] is True
+    assert "e-Gazette check not completed (tried:" in res["message"]
+    assert res["status"] != "OK"
+
+
+def test_egazette_bot_challenge_blocked_never_ok():
+    """Item 4: Bot challenge / CAPTCHA page is treated as blocked, never OK."""
+    from modules.india.mha_discovery import run_egazette_tracker
+
+    res = run_egazette_tracker(
+        last_copy_date="2026-10-18",
+        routes_cfg=_sample_routes(),
+        fetcher=lambda u: "<html><body>cf-browser-verification Verify you are human</body></html>",
+    )
+    assert res["status"] == "NOT_COMPLETED"
+    assert "e-Gazette check not completed" in res["message"]
+
+
+def test_egazette_unparseable_page_does_not_crash():
+    """Item 4: Malformed/binary/unparseable HTML does not crash and returns safely."""
+    from modules.india.mha_discovery import run_egazette_tracker
+
+    res = run_egazette_tracker(
+        last_copy_date="2026-10-18",
+        routes_cfg=_sample_routes(),
+        fetcher=lambda u: "<<<NOT HTML>>> \x00\x01\x02",
+    )
+    assert res["status"] in ("OK", "NOT_COMPLETED")
+
+
+def test_egazette_mutation_disabling_comparison_fails():
+    """Item 4 mutation: Comparing a future notification against an older copy must trigger UPDATE_DUE."""
+    from modules.india.mha_discovery import run_egazette_tracker
+
+    html = '<a href="/uapa">Section 35 UAPA notification CG-DL-E-15112026-260999</a> 2026-11-15'
+    res = run_egazette_tracker(last_copy_date="2026-10-18", routes_cfg=_sample_routes(), fetcher=lambda u: html)
+    assert res["update_due"] is True, "Disabling date comparison would fail to flag 2026-11-15 > 2026-10-18"
+
+
+def test_mha_publication_date_never_download_date():
+    """Item 9: MHA publication_date comes from list/notification date or 'Not stated by publisher', never download date."""
+    from datetime import datetime, timezone
+    from pathlib import Path
+    from modules.common.source_manager import extract_publication_date
+
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    today_http = datetime.now(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S GMT")
+    for sid, fpath in [
+        ("in_mha_first_schedule", Path("data/india/first_schedule.pdf")),
+        ("in_mha_fourth_schedule", Path("data/india/fourth_schedule.json")),
+        ("in_mha_unlawful_assoc", Path("data/india/unlawful_associations.json")),
+    ]:
+        pub_d, _ = extract_publication_date(sid, fpath, http_last_modified=today_http)
+        assert pub_d != today_str, f"{sid} leaked download date {today_str} as publication_date"
+
+
+
+
 

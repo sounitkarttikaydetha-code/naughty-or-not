@@ -8,6 +8,12 @@ from urllib.parse import urlparse
 
 import requests
 
+try:
+    import truststore
+    truststore.inject_into_ssl()
+except Exception:
+    pass
+
 logger = logging.getLogger(__name__)
 
 USER_AGENT = "ClearanceCheck/1.2 (+https://github.com/sounitkarttikaydetha-code/naughty-or-not)"

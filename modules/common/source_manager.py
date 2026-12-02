@@ -80,6 +80,7 @@ STATE_STALE = "STALE"
 STATE_CLOSED_SUSPECTED = "CLOSED_SUSPECTED"
 STATE_FAILED_NO_COPY = "FAILED_NO_COPY"
 STATE_UPDATE_NEEDS_HELP = "UPDATE_NEEDS_HELP"
+STATE_UPDATE_DUE_REVIEW = "UPDATE_DUE_REVIEW"
 
 
 # Default closure keywords
@@ -732,8 +733,34 @@ def extract_publication_date(
                     d = data.get("statement_date") or data.get("last_updated") or data.get("published_date")
                     if d:
                         return str(d)[:10], "FATF statement date"
-        except (ValueError, TypeError) as exc:
-            logger.debug("Invalid last_verified timestamp %r: %s", last_verified_str, exc)
+            elif source_id == "in_mha_first_schedule":
+                from modules.india.parser import parse_first_schedule
+                res = parse_first_schedule(file_path)
+                d = res.get("publication_date") or res.get("last_good_date")
+                if d:
+                    return str(d)[:10], "MHA First Schedule notification date"
+                return "Not stated by publisher", "Not stated by publisher"
+            elif source_id == "in_mha_fourth_schedule":
+                from modules.india.parser import parse_fourth_schedule
+                res = parse_fourth_schedule(file_path)
+                d = res.get("publication_date") or res.get("last_good_date")
+                if d:
+                    return str(d)[:10], "MHA Fourth Schedule notification date"
+                return "Not stated by publisher", "Not stated by publisher"
+            elif source_id == "in_mha_unlawful_assoc":
+                from modules.india.parser import parse_unlawful_associations
+                res = parse_unlawful_associations(file_path)
+                d = res.get("publication_date") or res.get("last_good_date")
+                if d:
+                    return str(d)[:10], "MHA Section 3 notification date"
+                return "Not stated by publisher", "Not stated by publisher"
+        except (ValueError, TypeError, ImportError, OSError) as exc:
+            logger.debug("Error extracting publication date for %s: %s", source_id, exc)
+            if source_id.startswith("in_mha_"):
+                return "Not stated by publisher", "Not stated by publisher"
+
+    if source_id.startswith("in_mha_"):
+        return "Not stated by publisher", "Not stated by publisher"
 
     lm_date = _parse_http_last_modified(http_last_modified)
     if lm_date:
@@ -1115,6 +1142,44 @@ class SourceManager:
 
                 new_state = STATE_ADDRESS_CHANGED if address_changed else STATE_OK
                 note = f"Source address changed to {successful_url}" if address_changed else "List verified and updated"
+
+                # Item 3: Automatic FATF cross-check against IFSCA and FinCEN on FATF refresh
+                cc_extra: Dict[str, Any] = {}
+                if source_id == "fatf_jurisdictions":
+                    try:
+                        from modules.fatf.republication import fetch_and_cross_check_fatf
+                        fatf_payload = json.loads(current_file.read_text(encoding="utf-8"))
+                        cc_res = fetch_and_cross_check_fatf(fatf_payload, spec.get("cross_check_sources"))
+                        cc_extra = {
+                            "cross_check_status": cc_res.get("status", ""),
+                            "cross_check_note": cc_res.get("label", ""),
+                            "cross_check_discrepancies": cc_res.get("discrepancies", []),
+                            "statement_date": fatf_payload.get("statement_date", ""),
+                            "notice_date": fatf_payload.get("notice_date", ""),
+                        }
+                        if cc_res.get("source_state_override") == STATE_UPDATE_DUE_REVIEW:
+                            new_state = STATE_UPDATE_DUE_REVIEW
+                            note = cc_res.get("label", "FATF lists differ between sources: review")
+                        elif cc_res.get("label"):
+                            note = cc_res["label"]
+                        log_source_event(
+                            source=source_id,
+                            event=f"CROSS_CHECK_{cc_res.get('status', 'UNKNOWN')}",
+                            old_url=successful_url,
+                            new_url="",
+                            count_before=new_count,
+                            count_after=new_count,
+                            hash_before=new_hash,
+                            hash_after=new_hash,
+                            message=cc_res.get("label", ""),
+                        )
+                    except Exception as cc_ex:
+                        logger.warning("FATF cross-check failed: %s", cc_ex)
+                        cc_extra = {
+                            "cross_check_status": "NOT_COMPLETED",
+                            "cross_check_note": f"Cross-check not completed ({cc_ex})",
+                        }
+
                 current_state.update({
                     "state": new_state,
                     "publication_date": pub_date,
@@ -1126,6 +1191,7 @@ class SourceManager:
                     "active_url": successful_url,
                     "note": note,
                     "last_error": None,
+                    **cc_extra,
                 })
                 save_sources_state(self.state)
 
@@ -1343,7 +1409,90 @@ class SourceManager:
         except Exception as e:
             logger.warning(f"Error resetting python engine post-refresh: {e}")
 
+        # Item 4: Run 6-route e-Gazette UAPA tracker after refresh
+        try:
+            self.run_egazette_check()
+        except Exception as e:
+            logger.warning(f"e-Gazette tracker check failed post-refresh: {e}")
+
         return results
+
+    def run_egazette_check(self) -> Dict[str, Any]:
+        """Run the 6-route e-Gazette UAPA tracker and record findings in state + source_events."""
+        from modules.india.mha_discovery import run_egazette_tracker
+
+        mha_ids = ("in_mha_first_schedule", "in_mha_fourth_schedule", "in_mha_unlawful_assoc")
+        dates = [
+            str(self.get_source_state(mid).get("publication_date") or "")
+            for mid in mha_ids
+        ]
+        valid_dates = [d for d in dates if re.match(r"^\d{4}-\d{2}-\d{2}$", d)]
+        last_copy_date = max(valid_dates) if valid_dates else "2026-10-18"
+
+        res = run_egazette_tracker(last_copy_date=last_copy_date)
+        self.state["egazette_tracker"] = {
+            "status": res["status"],
+            "update_due": res["update_due"],
+            "needs_help": res["needs_help"],
+            "last_checked": res["last_checked"],
+            "last_notification_date_seen": res["last_notification_date_seen"],
+            "route_used": res["route_used"],
+            "banner": res["banner"],
+            "message": res["message"],
+            "tried": res["tried"],
+        }
+        if res["status"] == "UPDATE_DUE":
+            for mid in mha_ids:
+                st = self.get_source_state(mid)
+                st["state"] = "UPDATE_DUE"
+                st["note"] = res["message"]
+                self.state[mid] = st
+        save_sources_state(self.state)
+        log_source_event(
+            source="egazette_tracker",
+            event=f"EGAZETTE_{res['status']}",
+            old_url="",
+            new_url=res.get("route_used", ""),
+            count_before=0,
+            count_after=len(res.get("findings") or []),
+            hash_before="",
+            hash_after="",
+            message=res["message"],
+        )
+        return res
+
+    def confirm_egazette_checked(self, user_name: str, note: str = "I checked, nothing new") -> None:
+        """User-assisted confirmation when e-Gazette tracker is blocked or flagged."""
+        now_iso = datetime.now(timezone.utc).isoformat()
+        self.state["egazette_tracker"] = {
+            "status": STATE_OK,
+            "update_due": False,
+            "needs_help": False,
+            "last_checked": now_iso,
+            "last_notification_date_seen": self.state.get("egazette_tracker", {}).get("last_notification_date_seen", ""),
+            "route_used": "user_assisted",
+            "banner": "",
+            "message": f"User confirmed ({user_name}): {note}",
+            "checked_by": user_name,
+        }
+        for mid in ("in_mha_first_schedule", "in_mha_fourth_schedule", "in_mha_unlawful_assoc"):
+            st = self.get_source_state(mid)
+            if st.get("state") == "UPDATE_DUE":
+                st["state"] = STATE_OK
+                st["note"] = f"User confirmed ({user_name}): {note}"
+                self.state[mid] = st
+        save_sources_state(self.state)
+        log_source_event(
+            source="egazette_tracker",
+            event="USER_CONFIRMED",
+            old_url="",
+            new_url="user_assisted",
+            count_before=0,
+            count_after=0,
+            hash_before="",
+            hash_after="",
+            message=f"User {user_name}: {note}",
+        )
 
     def check_and_refresh_expired(
         self,
@@ -1392,6 +1541,22 @@ class SourceManager:
                 reset_python_engine()
             except Exception as e:
                 logger.warning(f"Error resetting python engine post-auto-refresh: {e}")
+
+        # Run e-Gazette tracker if > check_interval_hours since last check
+        eg_state = self.state.get("egazette_tracker") or {}
+        eg_last = eg_state.get("last_checked", "")
+        eg_due = True
+        if eg_last:
+            try:
+                eg_dt = datetime.fromisoformat(eg_last.replace("Z", "+00:00"))
+                eg_due = ((now - eg_dt).total_seconds() / 3600.0) >= interval_hours
+            except (ValueError, TypeError):
+                eg_due = True
+        if eg_due:
+            try:
+                self.run_egazette_check()
+            except Exception as e:
+                logger.warning(f"Error running scheduled e-Gazette tracker: {e}")
 
         return results
 
