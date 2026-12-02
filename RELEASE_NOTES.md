@@ -1,23 +1,32 @@
 # Clearance Check — Release Notes
 
-**Prepared by: Antigravity (AI assistant), for review by Sounit Karttikay**
+## v1.2.7 (02 Dec 2026)
+- **Stricter Fail-Safe Error Reporting:** Errors while reading, normalizing, or checking any sanctions, Indian MHA, FATF, or ownership source now always report **Not Checked** with an **Incomplete** overall status instead of falling back silently.
+- **Verified Release Checksums:** Automated release SHA-256 verification and added checksum validation tests.
+- **Windows Code Signing Support:** Added support for Azure Artifact Signing (via OpenID Connect) and enterprise cloud-key signing for the desktop application, installer, and uninstaller. Unsigned builds are clearly labelled as unsigned builds.
 
-## v1.2.6-rc1 (02 Dec 2026)
-- **Consistent Tiering for Indian MHA Lists:** Routed Indian Ministry of Home Affairs (MHA) screening results through the same tiering and false-positive protection rules as international lists, resolving common-name false-likely matches (such as "Salman Sheikh").
-- **Improved Variant Recall:** Preserved cross-list matching for typo variants of MHA-listed entities without reintroducing false-likely matches on clean names.
-- **Security & Test Hygiene:** Eliminated `shell=True` in the desktop shutdown watchdog (0 high-severity Bandit findings) and updated test suite naming and font checks.
+### Known limitations
+- Generating a 25-hit PDF report with full records from a cold start can reach ~995 MB peak working-set memory while loading the local sanctions lists and record cache.
+
+---
+
+## v1.2.6 (02 Dec 2026)
+- **Consistent Tiering for Indian MHA Lists:** Routed Indian Ministry of Home Affairs (MHA) screening results through the same tiering and false-positive protection rules as international lists, resolving common-name false-likely matches while preserving cross-list typo variant recall.
+- **Faster Search:** Cached normalized names, airline aliases, and pre-compiled matching patterns to speed up screening across all lists.
+- **Data Folder Renamed to `ClearanceCheck`:** Per-user application data now lives in `%LOCALAPPDATA%\ClearanceCheck` with a one-time verified copy from the legacy folder (preserving the previous folder intact).
+- **EU High-Risk Third Countries Flag:** Added a separate country-risk check for EU High-Risk Third Countries (AML), alongside FATF and aviation safety checks, without altering name-screening tiers.
+- **Security Clean-Up:** Replaced XML parsing with `defusedxml`, standardized outbound HTTPS requests with domain allowlisting, parameterized raw-search queries, and replaced silent exception handlers with explicit logging.
 
 ---
 
 ## v1.2.5 (01 Dec 2026)
-- **India MHA List Coverage in Benchmark & Search:** Integrated `in_mha_first_schedule`, `in_mha_fourth_schedule`, and `in_mha_unlawful_assoc` into `scripts/run_query_set.py` and fixed substring-in-word matching in `modules/india/client.py`.
-- **False-Positive Caps on Clean Names:** Added one-word reverse partial cap, short-name review cap (`<= 3` chars), generic-word-only overlap cap, Person alias-only differing word-set cap, transliteration-only cap (`POSSIBLE` max), UK CSL ship/aircraft type mapping, and `"Common name: add date of birth or nationality"` prompt.
-- **Edge Input Hardening:** Rejected 1–2 char queries (except identifier/airline alias routes such as `S7`) and no-letter inputs (`*`, `%`, `..`), capped single generic words below `LIKELY`, enforced 200-char limit, and preserved non-Latin warnings.
-- **Honest Query-Set Scoring & Country Detail:** Added `expected_record_ids` for Category A, fixed country detail column (`regimes`, `fatf`, `eu_air`), and moved CI benchmark job to `windows-latest`.
-- **FATF Dates:** Separated `statement_date` (`2026-10-30`) and `notice_date` (`2026-11-11`) in `config/fatf.json` and `modules/fatf/client.py` (3 black list, 18 grey list).
+- **India MHA List Coverage in Search:** Integrated Indian MHA First Schedule, Fourth Schedule, and Unlawful Associations lists into the screening path and fixed substring-in-word matching.
+- **False-Positive Caps on Clean Names:** Added one-word reverse partial cap, short-name review cap (`<= 3` chars), generic-word-only overlap cap, Person alias-only differing word-set cap, transliteration-only cap (`POSSIBLE` max), UK CSL ship/aircraft type mapping, and common-name date-of-birth prompt.
+- **Edge Input Hardening:** Rejected 1–2 character queries (except identifier/airline alias routes such as `S7`) and no-letter inputs (`*`, `%`, `..`), capped single generic words below `LIKELY`, enforced a 200-character limit, and preserved non-Latin warnings.
+- **FATF Dates:** Separated statement date (`2026-10-30`) and notice date (`2026-11-11`).
 
 ### Known limitations
-- Some common personal names may show a likely match against the Indian MHA lists; review the full record and date of birth before escalating. A fix is planned for the next update.
+- Some common personal names may show a likely match against the Indian MHA lists; review the full record and date of birth before escalating. (Resolved in v1.2.6.)
 
 ---
 

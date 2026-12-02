@@ -149,11 +149,12 @@ def test_7_2_07_sha256_distinguishes_same_size_same_mtime_files(tmp_path):
 
 
 def test_7_2_08_loader_returns_empty_with_sha256_on_corrupt_csv(tmp_path):
+    import pytest
+    from modules.engine.loader import SourceLoadError
     bad = tmp_path / "us_ofac_sdn.csv"
     bad.write_bytes(b"\x00\x01\x02")
-    recs, h = load_ofac_sdn(bad)
-    assert recs == []
-    assert len(h) == 64
+    with pytest.raises(SourceLoadError):
+        load_ofac_sdn(bad)
 
 
 def test_7_2_09_uk_loader_reads_by_header_names(tmp_path):

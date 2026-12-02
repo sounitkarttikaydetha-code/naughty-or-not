@@ -134,6 +134,7 @@ def parse_hm_treasury_html(body_html: str, updated_at: Optional[str] = None) -> 
                     updated_at = payload.get("public_updated_at") or payload.get("updated_at")
         except (ValueError, TypeError) as exc:
             logger.warning("Failed to parse HM Treasury Content API JSON: %s", exc)
+            raise ValueError(f"Invalid HM Treasury JSON payload: {exc}") from exc
 
     # Clean HTML entities and non-ascii apostrophes/quotes
     text = (

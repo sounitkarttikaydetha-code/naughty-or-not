@@ -223,6 +223,21 @@ def check_country(
         "source": "FATF",
       }
     """
+    if not BLACK_LIST and not GREY_LIST:
+        return {
+            "tier": "NOT_CHECKED",
+            "tier_icon": "⚪",
+            "finding": "SOURCE_UNAVAILABLE",
+            "status": "FAILED",
+            "country": country or "",
+            "standardized_country": None,
+            "statement_date": FATF_STATEMENT_DATE,
+            "action": "FATF source configuration missing or unreadable",
+            "risk_label": SAFETY_LABEL,
+            "source": "FATF",
+            "error": "FATF source data missing or invalid",
+        }
+
     if is_stale:
         return {
             "tier": "NOT_CHECKED",
