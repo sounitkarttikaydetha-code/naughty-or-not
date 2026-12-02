@@ -318,6 +318,35 @@ class TestSourceRefresh(unittest.TestCase):
             "Mutation must create a hash mismatch when index rebuild is skipped",
         )
 
+    def test_12_eu_air_safety_count_records(self):
+        """EU Air Safety List PDF counting sums annex_a + annex_b (>= 120)."""
+        from modules.common.source_manager import count_records, validate_file
+        pdf_path = Path("data/aviation/eu_air_safety_list.pdf")
+        self.assertTrue(pdf_path.is_file())
+        cnt = count_records(pdf_path, "pdf")
+        self.assertGreaterEqual(cnt, 120)
+        spec = self.sm.registry.get("eu_air_safety_list", {"expected": {"format": "pdf", "min_records": 120}})
+        ok, msg, v_cnt = validate_file(pdf_path, spec)
+        self.assertTrue(ok, msg)
+        self.assertEqual(v_cnt, cnt)
+
+    def test_13_eu_high_risk_third_countries_manual_refresh(self):
+        """Manually verified country-risk sources stay OK without FAILED_NO_COPY."""
+        self.sm.state.pop("eu_high_risk_third_countries", None)
+        init_state = self.sm.get_source_state("eu_high_risk_third_countries")
+        self.assertEqual(init_state["state"], STATE_OK)
+        # Also self-heal legacy FAILED_NO_COPY entries persisted on disk
+        self.sm.state["eu_high_risk_third_countries"] = {
+            "id": "eu_high_risk_third_countries",
+            "state": STATE_FAILED_NO_COPY,
+            "note": "No valid copy available. Download failed: None",
+            "last_error": None,
+        }
+        healed_state = self.sm.get_source_state("eu_high_risk_third_countries")
+        self.assertEqual(healed_state["state"], STATE_OK)
+        state, msg = self.sm.refresh_source("eu_high_risk_third_countries")
+        self.assertEqual(state, STATE_OK)
+        self.assertIn("manually verified", msg.lower())
 
 
 if __name__ == "__main__":
