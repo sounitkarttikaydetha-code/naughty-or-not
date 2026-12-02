@@ -2,12 +2,22 @@
 
 **Prepared by: Antigravity (AI assistant), for review by Sounit Karttikay**
 
+## v1.2.6-rc1 (02 Dec 2026)
+- **Consistent Tiering for Indian MHA Lists:** Routed Indian Ministry of Home Affairs (MHA) screening results through the same tiering and false-positive protection rules as international lists, resolving common-name false-likely matches (such as "Salman Sheikh").
+- **Improved Variant Recall:** Preserved cross-list matching for typo variants of MHA-listed entities without reintroducing false-likely matches on clean names.
+- **Security & Test Hygiene:** Eliminated `shell=True` in the desktop shutdown watchdog (0 high-severity Bandit findings) and updated test suite naming and font checks.
+
+---
+
 ## v1.2.5 (01 Dec 2026)
 - **India MHA List Coverage in Benchmark & Search:** Integrated `in_mha_first_schedule`, `in_mha_fourth_schedule`, and `in_mha_unlawful_assoc` into `scripts/run_query_set.py` and fixed substring-in-word matching in `modules/india/client.py`.
 - **False-Positive Caps on Clean Names:** Added one-word reverse partial cap, short-name review cap (`<= 3` chars), generic-word-only overlap cap, Person alias-only differing word-set cap, transliteration-only cap (`POSSIBLE` max), UK CSL ship/aircraft type mapping, and `"Common name: add date of birth or nationality"` prompt.
 - **Edge Input Hardening:** Rejected 1–2 char queries (except identifier/airline alias routes such as `S7`) and no-letter inputs (`*`, `%`, `..`), capped single generic words below `LIKELY`, enforced 200-char limit, and preserved non-Latin warnings.
 - **Honest Query-Set Scoring & Country Detail:** Added `expected_record_ids` for Category A, fixed country detail column (`regimes`, `fatf`, `eu_air`), and moved CI benchmark job to `windows-latest`.
 - **FATF Dates:** Separated `statement_date` (`2026-10-30`) and `notice_date` (`2026-11-11`) in `config/fatf.json` and `modules/fatf/client.py` (3 black list, 18 grey list).
+
+### Known limitations
+- Some common personal names may show a likely match against the Indian MHA lists; review the full record and date of birth before escalating. A fix is planned for the next update.
 
 ---
 

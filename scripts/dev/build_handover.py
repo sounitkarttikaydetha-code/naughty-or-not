@@ -613,14 +613,14 @@ def gather_measurements() -> Dict[str, Any]:
     installer_source = "Not measured"
     try:
         gh_out = subprocess.check_output(
-            ["gh", "release", "view", "v1.2.4", "--json", "assets"],
+            ["gh", "release", "view", "v1.2.5", "--json", "assets"],
             cwd=ROOT, text=True, stderr=subprocess.DEVNULL,
         )
         assets = json.loads(gh_out).get("assets") or []
         for a in assets:
             if a.get("name", "").endswith(".exe"):
                 installer_size_bytes = int(a["size"])
-                installer_source = "Measured (GitHub Release v1.2.4 asset)"
+                installer_source = "Measured (GitHub Release v1.2.5 asset)"
                 break
     except Exception:
         pass
@@ -1340,7 +1340,7 @@ def generate_technical_note_docx(facts: Dict[str, Any], diagram_path: Path) -> N
     # 10. Hosting Options
     add_heading_1("10. Hosting Options (Neutral Assessment)")
     opt_rows = [
-        ["1. Desktop Pilot (as-is v1.2.4)", "S (packaging/signing)", "Per-seat list drift, local unencrypted SQLite, no central audit or SSO", "Measured / Observed in code"],
+        ["1. Desktop Pilot (as-is v1.2.5)", "S (packaging/signing)", "Per-seat list drift, local unencrypted SQLite, no central audit or SSO", "Measured / Observed in code"],
         ["2. Containerised Service on Group Cloud", "L (API, PG, OIDC, UI)", "Requires completing canary PostgreSQL/OIDC stubs, central refresh, new frontend", "Observed in code"],
         ["3. Service on a Group VM", "M-L (API + DB + SSO)", "Single-VM SPOF unless HA; still requires multi-user DB and IdP integration", "Observed in code"],
         ["4. Commercial Product (app as prototype)", "M-L (procurement)", "Vendor cost/lock-in; requires exporting screening rules and data-source spec", "Declared by owner (to confirm)"],
@@ -1451,7 +1451,7 @@ def main() -> None:
 
     facts = {
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-        "build_version": "v1.2.4",
+        "build_version": "v1.2.5",
         "git_commit": _git("rev-parse", "HEAD"),
         "git_branch": _git("rev-parse", "--abbrev-ref", "HEAD"),
         "inventory": gather_inventory(),
@@ -1464,17 +1464,17 @@ def main() -> None:
         "canary_status": gather_canary_status(),
     }
 
-    # Refresh installer_size_mb from GitHub release v1.2.4 if it was previously Not measured
+    # Refresh installer_size_mb from GitHub release v1.2.5 if it was previously Not measured
     if not facts["measurements"]["summary"].get("installer_size_mb"):
         try:
             gh_out = subprocess.check_output(
-                ["gh", "release", "view", "v1.2.4", "--json", "assets"],
+                ["gh", "release", "view", "v1.2.5", "--json", "assets"],
                 cwd=ROOT, text=True, stderr=subprocess.DEVNULL,
             )
             for a in json.loads(gh_out).get("assets") or []:
                 if a.get("name", "").endswith(".exe"):
                     facts["measurements"]["summary"]["installer_size_mb"] = round(int(a["size"]) / (1024 * 1024), 2)
-                    facts["measurements"]["summary"]["installer_size_source"] = "Measured (GitHub Release v1.2.4 asset)"
+                    facts["measurements"]["summary"]["installer_size_source"] = "Measured (GitHub Release v1.2.5 asset)"
                     break
         except Exception:
             pass

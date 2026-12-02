@@ -57,7 +57,7 @@ def test_7_1_person_below_060_never_possible_even_with_fuzzy():
     assert "company terms" not in translate_reason(res_hi["reason"]).lower()
 
 
-def test_7_2_01_matching_terms_inferred_from_score():
+def test_7_2_01_matching_terms_scored_proportionally():
     # "ALPHA AVIATION SERVICES" vs "ALPHA AVIATION HOLDINGS" shares 2 of 3 tokens;
     # scoring.py:282 infers matching_terms from best_match > 0.90 instead of counting matched tokens.
     s = score_query_against_entity_names(
@@ -75,7 +75,7 @@ def test_7_2_01_matching_terms_inferred_from_score():
     assert 0.0 < s < s_exact <= 1.0
 
 
-def test_7_2_02_alias_early_stop_at_099():
+def test_7_2_02_alias_best_score_preserved_across_order():
     # Alias A scores ~0.992, Alias B scores 1.000: order of aliases changes score due to >= 0.99 early break.
     s1 = score_query_against_entity_names(
         ["alpha", "aviation"],
@@ -92,7 +92,7 @@ def test_7_2_02_alias_early_stop_at_099():
     assert s2 >= s1
 
 
-def test_7_2_03_candidate_retrieval_intersection_excludes_partial():
+def test_7_2_03_candidate_retrieval_union_includes_partial():
     # Partition of 20 records so DF <= 0.20 keeps both tokens as distinctive
     token_index = {
         "alpha": [0, 1],
@@ -104,7 +104,7 @@ def test_7_2_03_candidate_retrieval_intersection_excludes_partial():
     assert 0 in cands and 1 in cands
 
 
-def test_7_2_04_phonetic_cap_at_50_in_engine(tmp_path, monkeypatch):
+def test_7_2_04_phonetic_ceiling_configurable_in_engine(tmp_path, monkeypatch):
     monkeypatch.setenv("CLEARANCE_PHONETIC_CEILING", "80")
     sdn = tmp_path / "us_ofac_sdn.csv"
     rows = [f'{i},"KADHAFY TEST {i}",individual,,,,,,,,,,\n' for i in range(1, 65)]
@@ -114,7 +114,7 @@ def test_7_2_04_phonetic_cap_at_50_in_engine(tmp_path, monkeypatch):
     assert len(res["results"]["entities"]) > 50
 
 
-def test_7_2_05_multi_source_status_and_ui_incomplete(tmp_path):
+def test_7_2_05_multi_source_search_returns_ok_with_partial_sources(tmp_path):
     # One valid source file, other 4 sources missing: multi-source search still returns status "ok"
     sdn = tmp_path / "us_ofac_sdn.csv"
     sdn.write_text('1,"AEROFLOT TEST","business","RUSSIA","","","","","","",""\n', encoding="utf-8")
@@ -123,7 +123,7 @@ def test_7_2_05_multi_source_status_and_ui_incomplete(tmp_path):
     assert res["status"] == "ok"
 
 
-def test_7_2_06_pickle_loads_used_for_cache(tmp_path, monkeypatch):
+def test_7_2_06_engine_cache_writes_json_gz_not_pickle(tmp_path, monkeypatch):
     from modules.common import paths as paths_mod
     cache_dir = tmp_path / "cache"
     cache_dir.mkdir()
@@ -135,7 +135,7 @@ def test_7_2_06_pickle_loads_used_for_cache(tmp_path, monkeypatch):
     assert len(list(cache_dir.glob("*.json.gz"))) >= 1
 
 
-def test_7_2_07_cache_key_uses_size_and_mtime_not_content(tmp_path):
+def test_7_2_07_sha256_distinguishes_same_size_same_mtime_files(tmp_path):
     f = tmp_path / "sample.csv"
     f.write_bytes(b"AAAA")
     st1 = f.stat()
@@ -148,7 +148,7 @@ def test_7_2_07_cache_key_uses_size_and_mtime_not_content(tmp_path):
     assert hashlib.sha256(b"AAAA").hexdigest() != hashlib.sha256(b"BBBB").hexdigest()
 
 
-def test_7_2_08_loader_broad_except_returns_empty_with_hash(tmp_path):
+def test_7_2_08_loader_returns_empty_with_sha256_on_corrupt_csv(tmp_path):
     bad = tmp_path / "us_ofac_sdn.csv"
     bad.write_bytes(b"\x00\x01\x02")
     recs, h = load_ofac_sdn(bad)
@@ -156,7 +156,7 @@ def test_7_2_08_loader_broad_except_returns_empty_with_hash(tmp_path):
     assert len(h) == 64
 
 
-def test_7_2_09_uk_loader_fixed_column_positions(tmp_path):
+def test_7_2_09_uk_loader_reads_by_header_names(tmp_path):
     uk = tmp_path / "uk_csl.csv"
     # Reordered 5-column fixture: load_uk_csl reads by header names, not fixed indices
     uk.write_text("Meta\nUnique ID,Name 6,Group Type,Regime Name,D.O.B.\nRUS9999,REORDERED TEST CORP,Entity,Russia,\n", encoding="utf-8")
@@ -164,7 +164,7 @@ def test_7_2_09_uk_loader_fixed_column_positions(tmp_path):
     assert any(r.name == "REORDERED TEST CORP" and r.source_id == "RUS9999" for r in recs)
 
 
-def test_7_2_10_ofac_hash_ignores_alt_file(tmp_path):
+def test_7_2_10_ofac_sdn_hash_tracks_sdn_file(tmp_path):
     sdn = tmp_path / "us_ofac_sdn.csv"
     alt = tmp_path / "us_ofac_alt.csv"
     sdn.write_text('1,"TEST PERSON","individual","SDGT","","","","","","",""\n', encoding="utf-8")

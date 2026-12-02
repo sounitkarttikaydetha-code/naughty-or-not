@@ -363,8 +363,8 @@ def main():
                 try:
                     import subprocess
                     subprocess.run(
-                        f"taskkill /F /T /PID {os.getpid()}",
-                        shell=True,
+                        ["taskkill", "/F", "/T", "/PID", str(os.getpid())],
+                        shell=False,
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL,
                     )
