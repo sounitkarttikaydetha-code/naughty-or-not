@@ -360,8 +360,10 @@ def count_records(path: Path, fmt: str) -> int:
                 try:
                     from modules.aviation.parser import parse_eu_air_safety_list
                     res = parse_eu_air_safety_list(path)
-                    if res and res.get("carriers"):
-                        return len(res["carriers"])
+                    if res and res.get("status") == "OK":
+                        if res.get("carriers"):
+                            return len(res["carriers"])
+                        return len(res.get("annex_a", [])) + len(res.get("annex_b", []))
                 except (ImportError, OSError, ValueError) as exc:
                     logger.warning("Failed counting EU Air Safety PDF records in %s: %s", path, exc)
             elif "faa_iasa" in p_name:
@@ -753,11 +755,15 @@ class SourceManager:
         local_file = get_source_file_path(source_id)
 
         # Baseline info if uninitialized or still holding legacy 2026-10-18 seed placeholder
+        is_manual_or_ref = spec.get("parser") in ("reference_cross_check", "country_risk_flag_manual")
         if not entry:
             pub_date, pub_src = extract_publication_date(source_id, local_file)
+            if is_manual_or_ref and pub_date == "Not stated by publisher" and spec.get("publication_date"):
+                pub_date = str(spec["publication_date"])
+                pub_src = "sources.yaml"
             entry = {
                 "id": source_id,
-                "state": STATE_OK if local_file.is_file() else STATE_FAILED_NO_COPY,
+                "state": STATE_OK if (is_manual_or_ref or local_file.is_file()) else STATE_FAILED_NO_COPY,
                 "publication_date": pub_date,
                 "publication_date_source": pub_src,
                 "downloaded_at": None,
@@ -775,6 +781,13 @@ class SourceManager:
                 entry["publication_date"] = ext_date
                 entry["publication_date_source"] = ext_src
             self.state[source_id] = entry
+
+        if is_manual_or_ref and entry.get("state") == STATE_FAILED_NO_COPY:
+            entry["state"] = STATE_OK
+            entry["note"] = "Country risk flag active (manually verified list)." if spec.get("parser") == "country_risk_flag_manual" else "Reference cross-check active; official landing page verified."
+            entry["last_error"] = None
+            if spec.get("publication_date"):
+                entry["publication_date"] = str(spec["publication_date"])
 
         # Check staleness based on last_verified_at vs max_age_days
         max_age = spec.get("max_age_days", 7)
@@ -830,15 +843,23 @@ class SourceManager:
         current_file = get_source_file_path(source_id)
         current_state = self.get_source_state(source_id)
 
-        # Reference cross-check sources (e.g. bis_tdo, eu_high_risk_third_countries)
-        if spec.get("parser") == "reference_cross_check":
+        # Reference cross-check and manually verified country-flag sources
+        if spec.get("parser") in ("reference_cross_check", "country_risk_flag_manual"):
             now_iso = datetime.now(timezone.utc).isoformat()
-            current_state.update({
+            note = (
+                "Country risk flag active (manually verified list)."
+                if spec.get("parser") == "country_risk_flag_manual"
+                else "Reference cross-check active; official landing page verified."
+            )
+            update_fields = {
                 "state": STATE_OK,
                 "last_verified_at": now_iso,
-                "note": "Reference cross-check active; official landing page verified.",
+                "note": note,
                 "last_error": None,
-            })
+            }
+            if spec.get("publication_date"):
+                update_fields["publication_date"] = str(spec["publication_date"])
+            current_state.update(update_fields)
             save_sources_state(self.state)
             return STATE_OK, current_state["note"]
         count_before = current_state.get("record_count", 0)
@@ -1203,15 +1224,23 @@ class SourceManager:
         current_file = get_source_file_path(source_id)
         current_state = self.get_source_state(source_id)
 
-        # Reference cross-check sources (e.g. bis_tdo, eu_high_risk_third_countries)
-        if spec.get("parser") == "reference_cross_check":
+        # Reference cross-check and manually verified country-flag sources
+        if spec.get("parser") in ("reference_cross_check", "country_risk_flag_manual"):
             now_iso = datetime.now(timezone.utc).isoformat()
-            current_state.update({
+            note = (
+                "Country risk flag active (manually verified list)."
+                if spec.get("parser") == "country_risk_flag_manual"
+                else "Reference cross-check active; official landing page verified."
+            )
+            update_fields = {
                 "state": STATE_OK,
                 "last_verified_at": now_iso,
-                "note": "Reference cross-check active; official landing page verified.",
+                "note": note,
                 "last_error": None,
-            })
+            }
+            if spec.get("publication_date"):
+                update_fields["publication_date"] = str(spec["publication_date"])
+            current_state.update(update_fields)
             save_sources_state(self.state)
             return STATE_OK, current_state["note"]
         count_before = current_state.get("record_count", 0)

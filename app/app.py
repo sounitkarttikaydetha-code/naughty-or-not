@@ -528,6 +528,7 @@ FRIENDLY_AUTHORITIES = {
     "eu_air_safety_list": "European Commission",
     "faa_iasa": "Federal Aviation Administration",
     "fatf_jurisdictions": "FATF",
+    "eu_high_risk_third_countries": "European Commission (DG FISMA)",
     "os_bulk": "OpenSanctions",
 }
 
@@ -546,6 +547,7 @@ FRIENDLY_SOURCE_NAMES = {
     "in_mha_fourth_schedule": "India MHA Terrorist Individuals (4th Sch)",
     "in_mha_unlawful_assoc": "India MHA Unlawful Associations",
     "fatf_jurisdictions": "FATF High-Risk & Monitored Jurisdictions",
+    "eu_high_risk_third_countries": "EU High-Risk Third Countries",
     "os_bulk": "OpenSanctions (Bulk)",
 }
 
