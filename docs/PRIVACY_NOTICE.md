@@ -1,8 +1,7 @@
 # Privacy Notice: Clearance Check
 
-**Prepared by: Antigravity (AI assistant), for review by Sounit Karttikay**  
-**Document Version:** 1.2.1  
-**Last Updated:** 10 Nov 2026  
+**Document Version:** 1.2.7  
+**Last Updated:** 02 Dec 2026  
 
 This privacy notice describes how personal data is processed within Clearance Check. The application operates on a local-first architecture designed for employee use in regulatory compliance screening.
 
