@@ -250,3 +250,94 @@ def test_fatf_daily_check_notice_and_statement_dates():
     assert anom_stale is not None
 
 
+def test_fatf_cross_check_three_sources_agree():
+    """Item 3: All three sources (HM Treasury, IFSCA, FinCEN) agree -> Verified."""
+    from modules.fatf.republication import parse_fincen_fatf_html, parse_ifsca_fatf_html, reconcile_fatf_cross_checks
+
+    primary = {
+        "statement_date": "2026-10-30",
+        "black_list": ["Iran", "Democratic People's Republic of Korea", "Myanmar"],
+        "grey_list": ["Algeria", "Angola", "Yemen"],
+    }
+    ifsca_html = (
+        "<p>On 30 October 2026, FATF published High-Risk Jurisdictions Subject to a Call for Action: "
+        "Iran, DPRK, Myanmar. Jurisdictions under Increased Monitoring: Algeria, Angola, Yemen.</p>"
+    )
+    fincen_html = (
+        "<p>Immediate Release October 30, 2026. On October 30, 2026, the FATF removed Bulgaria from its list of "
+        "Jurisdictions Under Increased Monitoring. High-Risk Jurisdictions Subject to a Call for Action remains "
+        "the same, with Iran, the Democratic People's Republic of Korea (DPRK), and Burma subject to calls for action.</p>"
+    )
+    ifsca_res = parse_ifsca_fatf_html(ifsca_html, "https://ifsca.gov.in/test")
+    fincen_res = parse_fincen_fatf_html(fincen_html, "https://www.fincen.gov/test")
+    chk = reconcile_fatf_cross_checks(primary, ifsca_result=ifsca_res, fincen_result=fincen_res)
+    assert chk["status"] == "VERIFIED"
+    assert "Verified against HM Treasury and both" in chk["label"]
+    assert chk["source_state_override"] is None
+
+
+def test_fatf_cross_check_ifsca_agrees_fincen_pending():
+    """Item 3: IFSCA agrees, FinCEN not yet published same plenary -> Verified (IFSCA) + FinCEN pending."""
+    from modules.fatf.republication import parse_ifsca_fatf_html, reconcile_fatf_cross_checks
+
+    primary = {
+        "statement_date": "2026-10-30",
+        "black_list": ["Iran", "Democratic People's Republic of Korea", "Myanmar"],
+        "grey_list": ["Algeria", "Yemen"],
+    }
+    ifsca_html = (
+        "<p>30 October 2026 Call for Action: Iran, DPRK, Myanmar. "
+        "Increased Monitoring: Algeria, Yemen.</p>"
+    )
+    ifsca_res = parse_ifsca_fatf_html(ifsca_html, "https://ifsca.gov.in/test")
+    fincen_older = {"source": "FinCEN", "statement_date": "2026-06-22", "black_list_iso": ["IR", "KP", "MM"]}
+    chk = reconcile_fatf_cross_checks(primary, ifsca_result=ifsca_res, fincen_result=fincen_older)
+    assert chk["status"] == "PARTIAL_VERIFIED"
+    assert "Verified against HM Treasury and IFSCA" in chk["label"]
+    assert "Cross-check pending (FinCEN not yet published)" in chk["label"]
+
+
+def test_fatf_cross_check_country_missing_flags_review():
+    """Item 3: Missing country in one source -> 'FATF lists differ between sources: review' + amber state."""
+    from modules.fatf.republication import parse_ifsca_fatf_html, reconcile_fatf_cross_checks
+
+    primary = {
+        "statement_date": "2026-10-30",
+        "black_list": ["Iran", "Democratic People's Republic of Korea", "Myanmar"],
+        "grey_list": ["Algeria", "Yemen"],
+    }
+    ifsca_html = (
+        "<p>30 October 2026 Call for Action: Iran, DPRK. "
+        "Increased Monitoring: Algeria, Yemen.</p>"
+    )
+    ifsca_res = parse_ifsca_fatf_html(ifsca_html, "https://ifsca.gov.in/test")
+    chk = reconcile_fatf_cross_checks(primary, ifsca_result=ifsca_res, fincen_result=None)
+    assert chk["status"] == "DISAGREEMENT"
+    assert chk["source_state_override"] == "UPDATE_DUE_REVIEW"
+    assert "FATF lists differ between sources: review" in chk["label"]
+    assert "MM" in chk["label"]
+
+
+def test_fatf_cross_check_fetch_failure_never_verified():
+    """Item 3: Fetch/parse failure -> 'Cross-check not completed', never verified."""
+    from modules.fatf.republication import reconcile_fatf_cross_checks
+
+    primary = {"statement_date": "2026-10-30", "black_list": ["Iran"], "grey_list": ["Algeria"]}
+    chk = reconcile_fatf_cross_checks(primary, ifsca_error="HTTP 503", fincen_error="Timeout")
+    assert chk["status"] == "NOT_COMPLETED"
+    assert "Cross-check not completed" in chk["label"]
+    assert "verified" not in chk["label"].lower()
+
+
+def test_fatf_cross_check_mutation_disabling_comparison_fails():
+    """Item 3 mutation: Comparing mismatched sets must never report VERIFIED."""
+    from modules.fatf.republication import reconcile_fatf_cross_checks
+
+    primary = {"statement_date": "2026-10-30", "black_list": ["Iran", "Myanmar"], "grey_list": ["Algeria"]}
+    mismatched = {"source": "IFSCA", "statement_date": "2026-10-30", "black_list_iso": ["IR"], "grey_list_iso": ["DZ"]}
+    chk = reconcile_fatf_cross_checks(primary, ifsca_result=mismatched)
+    assert chk["status"] != "VERIFIED"
+    assert chk["agreed"] is False
+
+
+
