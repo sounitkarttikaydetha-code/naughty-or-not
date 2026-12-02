@@ -24,7 +24,14 @@ from modules.aviation.client import AviationClient
 from modules.engine.engine import PythonEngine
 from modules.india.client import IndiaClient
 from modules.screening.country import CountryEngine
-from modules.screening.tiering import screen_query_all_lists
+from modules.screening.tiering import (
+    TIER_BELOW_THRESHOLD,
+    TIER_POSSIBLE_MATCH,
+    TIER_POTENTIAL_MATCH,
+    mha_source_name,
+    screen_query_all_lists,
+    tier_india_results,
+)
 
 QUERY_SET_PATH = ROOT / "tests" / "query_set" / "RANDOM_QUERY_SET_v1.csv"
 RESULTS_CSV_PATH = ROOT / "reviews" / "query_set_results.csv"
@@ -136,19 +143,52 @@ def _percentile(values: List[float], pct: float) -> float:
 
 
 def _mha_source_name(match_rec: Dict[str, Any]) -> str:
-    rec_id = str(match_rec.get("id") or "")
-    sched = str(match_rec.get("schedule") or "").lower()
-    if rec_id.startswith("IN-UAPA-IND") or "fourth schedule" in sched:
-        return "in_mha_fourth_schedule"
-    if rec_id.startswith("IN-UAPA-ASSOC") or "unlawful" in sched:
-        return "in_mha_unlawful_assoc"
-    return "in_mha_first_schedule"
+    return mha_source_name(match_rec)
 
 
 def _merge_india_results(
     list_res: Dict[str, Dict[str, Any]],
     in_res: Dict[str, Any],
+    query: str = "",
+    query_type: Optional[str] = None,
+    identifiers: Optional[List[str]] = None,
 ) -> None:
+    if query:
+        tiered = tier_india_results(
+            query=query,
+            india_res=in_res,
+            query_type=query_type,
+            identifiers=identifiers,
+        )
+        for h in tiered.get("hits") or []:
+            src = str(h.get("source_list") or "in_mha_first_schedule")
+            raw_tier = h.get("tier")
+            if raw_tier == TIER_POTENTIAL_MATCH:
+                tier_label, bucket_key = "LIKELY", "red_hits"
+            elif raw_tier == TIER_POSSIBLE_MATCH:
+                tier_label, bucket_key = "POSSIBLE", "orange_hits"
+            elif raw_tier == TIER_BELOW_THRESHOLD:
+                tier_label, bucket_key = "INFO", "info_hits"
+            else:
+                continue
+            hit = {
+                "source_id": h.get("source_id") or "",
+                "primary_name": h.get("primary_name") or "",
+                "matched_name": h.get("matched_name") or "",
+                "score": float(h.get("score") or 0.0),
+                "tier": tier_label,
+                "source_list": src,
+                "program": h.get("program") or "",
+                "reason": h.get("reason") or "",
+            }
+            entry = list_res.setdefault(
+                src, {"red_hits": [], "orange_hits": [], "info_hits": [], "best_hit": None}
+            )
+            entry[bucket_key].append(hit)
+            if entry["best_hit"] is None or hit["score"] > float(entry["best_hit"].get("score") or 0.0):
+                entry["best_hit"] = hit
+        return
+
     in_tier = str(in_res.get("tier") or "NO_MATCH")
     if in_tier not in {"POTENTIAL_MATCH", "POSSIBLE_MATCH_REVIEW"}:
         return
@@ -265,7 +305,7 @@ def run_benchmark() -> int:
                     else ("ALL" if q_type is None else "ORGANIZATION")
                 )
                 in_res = india_client.screen(query, search_type=in_type)
-                _merge_india_results(list_res, in_res)
+                _merge_india_results(list_res, in_res, query=query, query_type=q_type, identifiers=id_vals)
                 (
                     overall_tier,
                     top_source,
@@ -339,8 +379,11 @@ def run_benchmark() -> int:
         parent_q = _extract_parent_query(r["note"]).lower()
         parent = a_by_query.get(parent_q)
         r_ids = set(filter(None, r["all_hit_ids"].split("|")))
-        if parent and parent["top_source_id"]:
-            matched_same = parent["top_source_id"] in r_ids or r["top_source_id"] == parent["top_source_id"]
+        if parent and (parent.get("all_hit_ids") or parent.get("top_source_id")):
+            parent_ids = set(filter(None, (parent.get("all_hit_ids") or "").split("|")))
+            if parent.get("top_source_id"):
+                parent_ids.add(parent["top_source_id"])
+            matched_same = bool(parent_ids & r_ids) and r["overall_tier"] in {"LIKELY", "POSSIBLE"}
         else:
             matched_same = r["overall_tier"] in {"LIKELY", "POSSIBLE"}
         if matched_same:

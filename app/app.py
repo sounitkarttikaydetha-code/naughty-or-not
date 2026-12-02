@@ -1045,11 +1045,20 @@ with tab_screened:
                     overall_tier = "POSSIBLE_MATCH_REVIEW"
                 sanctions_hits.append(best)
 
-        # 2. India (MHA / UAPA)
+        # 2. India (MHA / UAPA) — routed through tiering.py
         if use_india:
+            from modules.screening.tiering import tier_india_results
             in_type = "INDIVIDUAL" if search_type == "Person" else "ORGANIZATION"
             in_res = india_client.screen(primary_query, search_type=in_type)
-            in_tier = in_res.get("tier", "NO_MATCH")
+            tiered_in = tier_india_results(
+                query=primary_query,
+                india_res=in_res,
+                query_type=w_query_type,
+                dob=dob_input or None,
+                nationality=nat_input or None,
+                identifiers=active_identifiers or None,
+            )
+            in_tier = tiered_in.get("tier", "NO_MATCH")
             in_status = "FAILED" if (in_tier == "NOT_CHECKED" or in_res.get("status") == "FAILED" or in_res.get("finding") == "SOURCE_UNAVAILABLE") else "OK"
             if in_status == "FAILED":
                 is_incomplete = True
@@ -1060,44 +1069,16 @@ with tab_screened:
                 "date": in_res.get("last_good_date", "2026-10-01"),
                 "status": in_status,
                 "tier": in_tier,
-                "below_count": 0,
+                "below_count": len(tiered_in.get("info_hits", [])),
             })
 
             if in_tier == "POTENTIAL_MATCH":
                 overall_tier = "POTENTIAL_MATCH"
-                for m in in_res.get("matches", []):
-                    sanctions_hits.append({
-                        "source_list": "in_mha",
-                        "tier": "POTENTIAL_MATCH",
-                        "tier_icon": "🔴",
-                        "primary_name": m.get("listed_name"),
-                        "matched_name": m.get("matched_name"),
-                        "expanded_from": None,
-                        "source_id": m.get("id"),
-                        "entity_type": search_type.lower(),
-                        "program": m.get("schedule"),
-                        "score": m.get("score"),
-                        "reason": "mha_core_match",
-                        "score_source": "mha_register",
-                    })
+                sanctions_hits.extend(tiered_in.get("red_hits", []))
             elif in_tier == "POSSIBLE_MATCH_REVIEW":
                 if overall_tier != "POTENTIAL_MATCH":
                     overall_tier = "POSSIBLE_MATCH_REVIEW"
-                for m in in_res.get("matches", []):
-                    sanctions_hits.append({
-                        "source_list": "in_mha",
-                        "tier": "POSSIBLE_MATCH_REVIEW",
-                        "tier_icon": "🟠",
-                        "primary_name": m.get("listed_name"),
-                        "matched_name": m.get("matched_name"),
-                        "expanded_from": None,
-                        "source_id": m.get("id"),
-                        "entity_type": search_type.lower(),
-                        "program": m.get("schedule"),
-                        "score": m.get("score"),
-                        "reason": "mha_partial",
-                        "score_source": "mha_register",
-                    })
+                sanctions_hits.extend(tiered_in.get("orange_hits", []))
         else:
             source_statuses.append({
                 "id": "in_mha",

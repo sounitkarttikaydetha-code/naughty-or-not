@@ -154,7 +154,7 @@ def test_b1_mha_queries_and_benchmark_integration():
         res = client.screen(query, search_type=stype)
         assert res["tier"] == "POTENTIAL_MATCH", f"{query} returned {res['tier']}"
         list_res = {}
-        _merge_india_results(list_res, res)
+        _merge_india_results(list_res, res, query=query, query_type="person" if stype == "INDIVIDUAL" else "organisation")
         assert expected_src in list_res, f"{query} missing {expected_src} in {list(list_res.keys())}"
         overall_tier, top_src, top_id, _, _, _, _, _, all_ids = _summarize_list_results(list_res)
         assert overall_tier in {"LIKELY", "POSSIBLE"}
@@ -162,5 +162,43 @@ def test_b1_mha_queries_and_benchmark_integration():
         assert expected_id in all_ids
         seen_sources.add(top_src)
     assert seen_sources == {"in_mha_first_schedule", "in_mha_fourth_schedule", "in_mha_unlawful_assoc"}
+
+
+def test_t20_item1_salman_sheikh_not_likely_and_mutation_guard(monkeypatch):
+    """T20 Item 1: Salman Sheikh is capped below LIKELY via tiering.py; bypassing tiering fails."""
+    from modules.screening import tiering
+    from scripts.run_query_set import _merge_india_results, _summarize_list_results
+
+    client = IndiaClient()
+    raw_res = client.screen("Salman Sheikh", search_type="INDIVIDUAL")
+    assert raw_res["tier"] == "POTENTIAL_MATCH"  # Raw IndiaClient still returns POTENTIAL_MATCH
+
+    tiered = tiering.tier_india_results("Salman Sheikh", raw_res, query_type="person")
+    assert tiered["tier"] != tiering.TIER_POTENTIAL_MATCH
+    assert tiered["tier"] == tiering.TIER_POSSIBLE_MATCH
+
+    list_res = {}
+    _merge_india_results(list_res, raw_res, query="Salman Sheikh", query_type="person")
+    overall_tier, _, _, _, _, _, _, _, _ = _summarize_list_results(list_res)
+    assert overall_tier != "LIKELY"
+
+    # Mutation check: if tier_single_entity were bypassed (returning raw POTENTIAL_MATCH),
+    # Salman Sheikh would wrongly become LIKELY
+    def _bypass_tier(query, entity, **kwargs):
+        return {
+            "tier": tiering.TIER_POTENTIAL_MATCH,
+            "reason": "bypassed",
+            "score": entity.get("match", 0.0),
+            "primary_name": entity.get("name", ""),
+            "matched_name": entity.get("name", ""),
+            "source_list": entity.get("sourceList", ""),
+            "source_id": entity.get("sourceID", ""),
+            "program": "",
+        }
+
+    monkeypatch.setattr(tiering, "tier_single_entity", _bypass_tier)
+    mutated = tiering.tier_india_results("Salman Sheikh", raw_res, query_type="person")
+    assert mutated["tier"] == tiering.TIER_POTENTIAL_MATCH, "Mutation check must detect bypassed tiering"
+
 
 

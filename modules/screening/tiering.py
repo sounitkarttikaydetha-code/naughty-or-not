@@ -1269,3 +1269,119 @@ def screen_query_per_list(
         nationality=nationality,
     )
     return {src: data["best_hit"] for src, data in full_results.items()}
+
+
+def mha_source_name(match_rec: Dict[str, Any]) -> str:
+    """Map an IndiaClient match record to its canonical MHA source_list ID."""
+    rec_id = str(match_rec.get("id") or "")
+    sched = str(match_rec.get("schedule") or "").lower()
+    if rec_id.startswith("IN-UAPA-IND") or "fourth schedule" in sched:
+        return "in_mha_fourth_schedule"
+    if rec_id.startswith("IN-UAPA-ASSOC") or "unlawful" in sched:
+        return "in_mha_unlawful_assoc"
+    return "in_mha_first_schedule"
+
+
+def tier_india_results(
+    query: str,
+    india_res: Dict[str, Any],
+    query_type: Optional[str] = None,
+    dob: Optional[str] = None,
+    yob: Optional[str] = None,
+    nationality: Optional[str] = None,
+    identifiers: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """Route IndiaClient matches through tier_single_entity() so all tiering rules and caps apply."""
+    in_tier = str(india_res.get("tier") or TIER_NO_MATCH)
+    if in_tier == TIER_NOT_CHECKED or india_res.get("finding") == "SOURCE_UNAVAILABLE":
+        return {
+            "tier": TIER_NOT_CHECKED,
+            "tier_icon": "⚪",
+            "hits": [],
+            "red_hits": [],
+            "orange_hits": [],
+            "info_hits": [],
+        }
+
+    # Respect B3 input rejection rules
+    q_stripped = (query or "").strip()
+    is_airline_or_org = (
+        query_type is None
+        or query_type.lower() in ["airline", "organisation", "organization"]
+    )
+    expansion_row = get_airline_alias_row(q_stripped) if is_airline_or_org else None
+    if not any(ch.isalpha() for ch in q_stripped) and not identifiers:
+        return {"tier": TIER_NO_MATCH, "tier_icon": "✅", "hits": [], "red_hits": [], "orange_hits": [], "info_hits": []}
+    if len(q_stripped) <= 2 and not identifiers and expansion_row is None:
+        return {"tier": TIER_NO_MATCH, "tier_icon": "✅", "hits": [], "red_hits": [], "orange_hits": [], "info_hits": []}
+
+    tiered_hits: List[Dict[str, Any]] = []
+    red_hits: List[Dict[str, Any]] = []
+    orange_hits: List[Dict[str, Any]] = []
+    info_hits: List[Dict[str, Any]] = []
+
+    for m in india_res.get("matches") or []:
+        src = mha_source_name(m)
+        is_ind = str(m.get("schema") or "").lower() == "person" or src == "in_mha_fourth_schedule"
+        ent_type = "person" if is_ind else "organization"
+        listed_name = str(m.get("listed_name") or "")
+        matched_name = str(m.get("matched_name") or listed_name)
+        alt_names = [matched_name] if matched_name and matched_name != listed_name else []
+        entity = {
+            "name": listed_name,
+            "match": float(m.get("score") or 0.0),
+            "entityType": ent_type,
+            "sourceList": src,
+            "sourceID": str(m.get("id") or ""),
+            "score_source": "mha_register",
+            "person": {"name": listed_name, "altNames": alt_names} if is_ind else None,
+            "business": {"name": listed_name, "altNames": alt_names} if not is_ind else None,
+            "sourceData": {
+                "Programs": m.get("schedule") or "",
+                "parent_organization": m.get("parent_organization"),
+                "source_url": m.get("source_url"),
+            },
+        }
+        tiered = tier_single_entity(
+            query=query[:200],
+            entity=entity,
+            query_type=query_type,
+            dob=dob,
+            yob=yob,
+            nationality=nationality,
+            identifiers=identifiers,
+        )
+        if tiered is None:
+            continue
+        tiered["parent_organization"] = m.get("parent_organization")
+        tiered["schedule"] = m.get("schedule")
+        tiered["source_url"] = m.get("source_url")
+        tiered_hits.append(tiered)
+        if tiered["tier"] == TIER_POTENTIAL_MATCH:
+            red_hits.append(tiered)
+        elif tiered["tier"] == TIER_POSSIBLE_MATCH:
+            orange_hits.append(tiered)
+        elif tiered["tier"] == TIER_BELOW_THRESHOLD:
+            info_hits.append(tiered)
+
+    if red_hits:
+        overall = TIER_POTENTIAL_MATCH
+        icon = "🔴"
+    elif orange_hits:
+        overall = TIER_POSSIBLE_MATCH
+        icon = "🟠"
+    elif info_hits:
+        overall = TIER_BELOW_THRESHOLD
+        icon = "ℹ️"
+    else:
+        overall = TIER_NO_MATCH
+        icon = "✅"
+
+    return {
+        "tier": overall,
+        "tier_icon": icon,
+        "hits": tiered_hits,
+        "red_hits": red_hits,
+        "orange_hits": orange_hits,
+        "info_hits": info_hits,
+    }

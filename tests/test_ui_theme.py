@@ -37,7 +37,7 @@ class TestModernUITheme(unittest.TestCase):
         css_size = THEME_CSS.stat().st_size
         self.assertLessEqual(css_size, 30 * 1024, f"theme.css ({css_size} bytes) exceeds 30KB budget")
 
-    def test_02_inter_font_budget(self):
+    def test_02_pdf_font_budget_and_inter_removed(self):
         """Part P2: Inter removed in favor of Windows system font Segoe UI; PDF fonts within budget."""
         self.assertFalse(INTER_FONT.exists(), "Inter-Regular.woff2 must be removed as per Part P2")
         pdf_font = PROJECT_ROOT / "assets" / "fonts" / "NotoSans-Regular.ttf"
