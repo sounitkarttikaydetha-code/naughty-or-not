@@ -4,6 +4,7 @@ Loads all rules and wordlists from tiering_config.json.
 """
 
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Any, Dict, List
@@ -59,8 +60,8 @@ def load_curated_name_variants() -> Dict[str, str]:
                     v_map[w.lower()] = group
             if v_map:
                 return v_map
-        except Exception:
-            pass
+        except (OSError, yaml.YAMLError, AttributeError) as exc:
+            logging.getLogger(__name__).debug("Name variants YAML load fallback: %s", exc)
     return {}
 
 

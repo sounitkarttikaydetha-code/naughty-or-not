@@ -121,12 +121,28 @@ def extract_all_aliases(entity: Dict[str, Any]) -> List[str]:
 @lru_cache(maxsize=32768)
 def is_fuzzy_word_pair(w1: str, w2: str) -> bool:
     """Check if two words are a fuzzy match: >= 5 chars each and >= 90% similarity."""
-    if len(w1) < FUZZY_WORD_MIN_LEN or len(w2) < FUZZY_WORD_MIN_LEN:
+    l1, l2 = len(w1), len(w2)
+    if l1 < FUZZY_WORD_MIN_LEN or l2 < FUZZY_WORD_MIN_LEN:
+        return False
+    # Exact mathematical upper bound on SequenceMatcher.ratio(): 2*min/(l1+l2) < threshold
+    if 2 * min(l1, l2) < FUZZY_WORD_MIN_SIMILARITY * (l1 + l2):
         return False
     # Stem differences (e.g. siberia vs siberian) are not fuzzy misspellings
     if w1 + "n" == w2 or w2 + "n" == w1:
         return False
-    return difflib.SequenceMatcher(None, w1, w2).ratio() >= FUZZY_WORD_MIN_SIMILARITY
+    sm = difflib.SequenceMatcher(None, w1, w2)
+    if sm.real_quick_ratio() < FUZZY_WORD_MIN_SIMILARITY or sm.quick_ratio() < FUZZY_WORD_MIN_SIMILARITY:
+        return False
+    return sm.ratio() >= FUZZY_WORD_MIN_SIMILARITY
+
+
+_WEAK_SET: Set[str] = {w.lower() for w in WEAK_WORDS}
+_COUNTRY_SET: Set[str] = {w.lower() for w in COUNTRY_WORDS}
+_EFFECTIVE_WEAK: Set[str] = _WEAK_SET | _COUNTRY_SET
+_COMPANY_WORDS_NORM: Set[str] = {w.lower() for phrase in COMPANY_TYPE_WORDS for w in re.findall(r"\w+", phrase)}
+_EFFECTIVE_WEAK_ALL: Set[str] = _EFFECTIVE_WEAK | _COMPANY_WORDS_NORM
+_WORD_RE = re.compile(r"\w+")
+_ALNUM_RE = re.compile(r"\b[A-Za-z0-9]+\b")
 
 
 def check_core_name_match(
@@ -147,9 +163,7 @@ def check_core_name_match(
 
     q_set = set(q_words)
     c_set = set(c_words)
-    weak_set = {w.lower() for w in WEAK_WORDS}
-    country_set = {w.lower() for w in COUNTRY_WORDS}
-    effective_weak = weak_set | country_set
+    effective_weak = _EFFECTIVE_WEAK
 
     # Rule 2 / T1.6.1: A core-name pass is blocked if EVERY shared word is weak or a country word
     shared = q_set & c_set
@@ -467,22 +481,20 @@ def tier_single_entity(
         "core_name_reverse",
     ]
 
-    q_words_norm = normalize_name(query)
+    q_words_norm = q_words
     c_words_matched = normalize_name(best_matched_name)
-    weak_set = {w.lower() for w in WEAK_WORDS} | {w.lower() for w in COUNTRY_WORDS}
-    q_distinctive = [w for w in q_words_norm if len(w) >= MIN_DISTINCTIVE_WORD_LEN and w not in weak_set]
-    c_distinctive = [w for w in c_words_matched if len(w) >= MIN_DISTINCTIVE_WORD_LEN and w not in weak_set]
+    q_distinctive = [w for w in q_words_norm if len(w) >= MIN_DISTINCTIVE_WORD_LEN and w not in _EFFECTIVE_WEAK]
+    c_distinctive = [w for w in c_words_matched if len(w) >= MIN_DISTINCTIVE_WORD_LEN and w not in _EFFECTIVE_WEAK]
 
     # T1.7.1 / B2: A reverse core-name match against a listed name of one word must be 🟠, never 🔴
     # Cap when query has extra distinctive words OR weak/generic words (e.g. "Lotus Logistics Limited" vs "LOTUS"),
     # while preserving country-qualified matches like "Sberbank of Russia" vs "Sberbank".
-    weak_only_set = {w.lower() for w in WEAK_WORDS}
     is_single_word_reverse_partial = (
         best_match_type == "core_name_reverse"
         and len(c_distinctive) <= 1
         and (
             set(q_distinctive) != set(c_distinctive)
-            or bool(set(q_words_norm) & weak_only_set)
+            or bool(set(q_words_norm) & _WEAK_SET)
         )
     )
 
@@ -606,11 +618,9 @@ def tier_single_entity(
             reason = "type_mismatch"
 
     # B2 & B3 caps on LIKELY (POTENTIAL_MATCH)
-    company_words_norm = {w.lower() for phrase in COMPANY_TYPE_WORDS for w in re.findall(r"\w+", phrase)}
-    effective_weak_all = weak_set | company_words_norm
     if tier == TIER_POTENTIAL_MATCH:
         # B3: Single generic word (e.g. "Bank", "Ltd", "Air", "International", "Airlines") never LIKELY
-        if len(q_words_norm) == 0 or (len(q_words_norm) == 1 and q_words_norm[0] in effective_weak_all):
+        if len(q_words_norm) == 0 or (len(q_words_norm) == 1 and q_words_norm[0] in _EFFECTIVE_WEAK_ALL):
             tier = TIER_POSSIBLE_MATCH
             reason = "generic_single_word"
         # B2: Short-name review cap (<= 3 chars single distinctive word after stripping legal suffix, e.g. "ITC Limited" -> "itc";
@@ -619,7 +629,7 @@ def tier_single_entity(
             not is_person
             and len(q_words_norm) == 1
             and len(q_words_norm[0]) <= 3
-            and len(re.findall(r"\w+", query)) > 1
+            and len(_WORD_RE.findall(query)) > 1
             and not entity.get("airline_alias_expansion")
             and not entity.get("expanded_from")
             and not identifiers
@@ -759,49 +769,57 @@ def tier_single_entity(
 
 
 AIRLINE_ALIASES_CSV = Path(__file__).resolve().parent.parent.parent / "data" / "aviation" / "airline_aliases.csv"
+_AIRLINE_ALIASES_CACHE: Optional[List[Tuple[set[str], set[str], Dict[str, Any]]]] = None
 
 
-def get_airline_alias_row(query: str) -> Optional[Dict[str, Any]]:
-    """Check if query matches any row in airline_aliases.csv by alias, canonical name, ICAO, or IATA."""
+def _load_airline_aliases_cache() -> List[Tuple[set[str], set[str], Dict[str, Any]]]:
+    global _AIRLINE_ALIASES_CACHE
+    if _AIRLINE_ALIASES_CACHE is not None:
+        return _AIRLINE_ALIASES_CACHE
+    entries: List[Tuple[set[str], set[str], Dict[str, Any]]] = []
     if not AIRLINE_ALIASES_CSV.is_file():
-        return None
-    q_norm = " ".join(normalize_name(query))
-    q_upper = query.strip().upper()
+        _AIRLINE_ALIASES_CACHE = entries
+        return entries
     try:
         with open(AIRLINE_ALIASES_CSV, mode="r", encoding="utf-8") as f:
-            reader = csv.DictReader(f)
-            for row in reader:
+            for row in csv.DictReader(f):
                 canonical = row.get("canonical airline", "").strip()
                 aliases = [a.strip() for a in row.get("aliases", "").split(";") if a.strip()]
                 icao = row.get("ICAO", "").strip().upper()
                 iata = row.get("IATA", "").strip().upper()
-
-                matched = False
-                if q_upper == icao or q_upper == iata:
-                    matched = True
-                elif " ".join(normalize_name(canonical)) == q_norm:
-                    matched = True
-                else:
-                    for a in aliases:
-                        if " ".join(normalize_name(a)) == q_norm:
-                            matched = True
-                            break
-                if matched:
-                    all_aliases = []
-                    for name in [canonical] + aliases:
-                        if name and name not in all_aliases:
-                            all_aliases.append(name)
-                    amb_raw = row.get("ambiguous", "")
-                    amb_list = [a.strip() for a in amb_raw.split(";") if a.strip()]
-                    return {
-                        "canonical": canonical,
-                        "aliases": all_aliases,
-                        "icao": icao,
-                        "iata": iata,
-                        "ambiguous_aliases": set(amb_list) | {a for a in all_aliases if len(a.strip()) <= 4},
-                    }
+                all_aliases: List[str] = []
+                for name in [canonical] + aliases:
+                    if name and name not in all_aliases:
+                        all_aliases.append(name)
+                amb_raw = row.get("ambiguous", "")
+                amb_list = [a.strip() for a in amb_raw.split(";") if a.strip()]
+                norm_names = {" ".join(normalize_name(n)) for n in all_aliases if n}
+                norm_names.discard("")
+                codes = {c for c in (icao, iata) if c}
+                payload = {
+                    "canonical": canonical,
+                    "aliases": all_aliases,
+                    "icao": icao,
+                    "iata": iata,
+                    "ambiguous_aliases": set(amb_list) | {a for a in all_aliases if len(a.strip()) <= 4},
+                }
+                entries.append((codes, norm_names, payload))
     except (OSError, csv.Error) as e:
         logger.warning(f"Error reading airline aliases file: {e}")
+    _AIRLINE_ALIASES_CACHE = entries
+    return entries
+
+
+def get_airline_alias_row(query: str) -> Optional[Dict[str, Any]]:
+    """Check if query matches any row in airline_aliases.csv by alias, canonical name, ICAO, or IATA."""
+    entries = _load_airline_aliases_cache()
+    if not entries:
+        return None
+    q_norm = " ".join(normalize_name(query))
+    q_upper = query.strip().upper()
+    for codes, norm_names, payload in entries:
+        if (q_upper and q_upper in codes) or (q_norm and q_norm in norm_names):
+            return payload
     return None
 
 
@@ -1320,7 +1338,8 @@ def tier_india_results(
     orange_hits: List[Dict[str, Any]] = []
     info_hits: List[Dict[str, Any]] = []
 
-    for m in india_res.get("matches") or []:
+    matches = list(india_res.get("matches") or [])[:50]
+    for m in matches:
         src = mha_source_name(m)
         is_ind = str(m.get("schema") or "").lower() == "person" or src == "in_mha_fourth_schedule"
         ent_type = "person" if is_ind else "organization"

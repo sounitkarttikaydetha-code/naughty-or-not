@@ -427,6 +427,7 @@ sources:
   sha256: none
   parser: reference_cross_check
   reference_only: true
+  notes: Reference only (covered through the US CSL Denied Persons List).
   verify_url: https://www.bis.gov/enforcement/export-violations
   record_url_template: ''
   status: OK
@@ -434,16 +435,16 @@ sources:
 - id: eu_high_risk_third_countries
   authority: European Commission (DG FISMA)
   landing_page: https://finance.ec.europa.eu/financial-crime/anti-money-laundering-and-countering-financing-terrorism-international-level_en
-  file_url_resolved: https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX%3A02016R1675-20240207
-  publication_date: '2024-02-07'
-  last_checked: '2026-10-28'
+  file_url_resolved: https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX%3A02016R1675-20260129
+  publication_date: '2026-01-29'
+  last_checked: '2026-12-02'
   sha256: none
-  parser: reference_cross_check
-  reference_only: true
-  max_age_days: 90
+  parser: country_risk_flag_manual
+  reference_only: false
+  max_age_days: 60
   verify_url: https://finance.ec.europa.eu/financial-crime/anti-money-laundering-and-countering-financing-terrorism-international-level_en
-  record_url_template: https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX%3A02016R1675-20240207
-  notes: Autonomous EU high-risk third countries under Delegated Regulation (EU) 2016/1675 as amended. Maintained separately from FATF.
+  record_url_template: https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX%3A02016R1675-20260129
+  notes: Country risk flag (manually verified list) — Commission Delegated Regulation (EU) 2016/1675 (as amended by (EU) 2026/46 and (EU) 2026/83). Maintained separately from FATF.
   status: OK
 
 - id: os_bulk

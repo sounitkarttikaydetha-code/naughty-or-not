@@ -4,6 +4,7 @@ Reads install_options.json from the application install directory (or CLEARANCE_
 Defaults to opensanctions_enabled = False when absent or unreadable.
 """
 import json
+import logging
 import os
 from pathlib import Path
 import sys
@@ -27,8 +28,8 @@ def load_install_options() -> Dict[str, Any]:
         data = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(data, dict):
             return data
-    except Exception:
-        pass
+    except (OSError, ValueError) as exc:
+        logging.getLogger(__name__).debug("Install options fallback to defaults: %s", exc)
     return {"opensanctions_enabled": False}
 
 

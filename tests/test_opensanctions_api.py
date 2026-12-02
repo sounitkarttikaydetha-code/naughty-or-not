@@ -39,6 +39,11 @@ def _fake_response(status: int, body: bytes) -> MagicMock:
     m.__enter__ = lambda s: s
     m.__exit__ = MagicMock(return_value=False)
     m.status = status
+    m.status_code = status
+    m.content = body
+    m.text = body.decode("utf-8", errors="replace") if isinstance(body, (bytes, bytearray)) else str(body)
+    m.json = lambda: json.loads(m.text)
+    m.raise_for_status = MagicMock(return_value=None)
     m.read = MagicMock(return_value=body)
     return m
 
@@ -65,7 +70,7 @@ class TestOpenSanctionsMocked:
         """Without an API key, client must return DISABLED without any network call."""
         monkeypatch.setattr("modules.opensanctions.client.get_api_key", lambda: None)
         from modules.opensanctions.client import OpenSanctionsClient
-        with patch("urllib.request.urlopen") as mock_open:
+        with patch("requests.post") as mock_open:
             client = OpenSanctionsClient(api_key="")
             result = client.match("Aeroflot", search_type="Organisation", use_opensanctions=True)
 
@@ -143,20 +148,16 @@ class TestOpenSanctionsMocked:
 
         from modules.opensanctions.client import OpenSanctionsClient
 
-        http_err = urllib.error.HTTPError(
-            url="https://api.opensanctions.org/match/sanctions",
-            code=429,
-            msg="Too Many Requests",
-            hdrs={},
-            fp=None,
-        )
+        import requests
+        resp_429 = MagicMock(status_code=429, text="Too Many Requests")
+        http_err = requests.HTTPError("429 Too Many Requests", response=resp_429)
         call_count = {"n": 0}
 
         def side_effect(*a, **kw):
             call_count["n"] += 1
             raise http_err
 
-        with patch("urllib.request.urlopen", side_effect=side_effect):
+        with patch("requests.post", side_effect=side_effect):
             client = OpenSanctionsClient(api_key="good-key-123")
             result = client.match("Mahan Air", search_type="Organisation", use_opensanctions=True)
 
@@ -176,7 +177,7 @@ class TestOpenSanctionsMocked:
         import socket
         from modules.opensanctions.client import OpenSanctionsClient
 
-        with patch("urllib.request.urlopen", side_effect=socket.timeout("timed out")):
+        with patch("requests.post", side_effect=socket.timeout("timed out")):
             client = OpenSanctionsClient(api_key="good-key-123", timeout=0.001)
             result = client.match("VTB Bank", search_type="Organisation", use_opensanctions=True)
 
@@ -192,7 +193,7 @@ class TestOpenSanctionsMocked:
         from modules.opensanctions.client import OpenSanctionsClient
 
         fake_resp = _fake_response(200, b"NOT_JSON_AT_ALL{{{{{")
-        with patch("urllib.request.urlopen", return_value=fake_resp):
+        with patch("requests.post", return_value=fake_resp):
             client = OpenSanctionsClient(api_key="good-key-123")
             result = client.match("Aeroflot", search_type="Organisation", use_opensanctions=True)
 
@@ -209,12 +210,9 @@ class TestOpenSanctionsMocked:
         from modules.opensanctions.client import OpenSanctionsClient, credits_used
 
         client = OpenSanctionsClient(api_key="good-key-999")
-        mock_response = MagicMock()
-        mock_response.status = 200
-        mock_response.read.return_value = json.dumps({"responses": {"q0": {"results": [_hit()]}}}).encode("utf-8")
-        mock_response.__enter__.return_value = mock_response
+        mock_response = _fake_response(200, json.dumps({"responses": {"q0": {"results": [_hit()]}}}).encode("utf-8"))
 
-        with patch("urllib.request.urlopen", return_value=mock_response):
+        with patch("requests.post", return_value=mock_response):
             for i in range(20):
                 res = client.match(f"Entity {i}", search_type="Organisation", use_opensanctions=True)
                 assert res["status"] in ("OK", "POTENTIAL_MATCH", "POSSIBLE_MATCH")
@@ -237,7 +235,7 @@ class TestOpenSanctionsMocked:
         body = _make_api_response([_hit("Aeroflot Russian Airlines", 0.97, "Company")])
         fake_resp = _fake_response(200, body)
 
-        with patch("urllib.request.urlopen", return_value=fake_resp):
+        with patch("requests.post", return_value=fake_resp):
             client = OpenSanctionsClient(api_key="good-key-123")
             result = client.match("Aeroflot", search_type="Organisation", use_opensanctions=True)
 
@@ -268,7 +266,7 @@ class TestOpenSanctionsMocked:
         body = _make_api_response([_hit("Some Unrelated Company", 0.30, "Company")])
         fake_resp = _fake_response(200, body)
 
-        with patch("urllib.request.urlopen", return_value=fake_resp):
+        with patch("requests.post", return_value=fake_resp):
             client = OpenSanctionsClient(api_key="good-key-123")
             result = client.match("IndiGo Airlines", search_type="Organisation", use_opensanctions=True)
 
@@ -289,7 +287,7 @@ class TestOpenSanctionsMocked:
         body = _make_api_response([])
         fake_resp = _fake_response(200, body)
 
-        with patch("urllib.request.urlopen", return_value=fake_resp):
+        with patch("requests.post", return_value=fake_resp):
             client = OpenSanctionsClient(api_key="good-key-123")
             result = client.match("Air India", search_type="Organisation", use_opensanctions=True)
 

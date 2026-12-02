@@ -69,8 +69,8 @@ def get_api_key() -> Optional[str]:
         sk = get_session_key()
         if sk and sk.strip():
             return sk.strip()
-    except Exception:
-        pass
+    except (ImportError, OSError, RuntimeError) as exc:
+        logger.debug("OpenSanctions session key lookup fallback to env: %s", exc)
 
     key = os.getenv("OPENSANCTIONS_API_KEY")
     if key and key.strip():
@@ -300,19 +300,16 @@ class OpenSanctionsClient:
             "User-Agent": "NaughtyOrNot-SanctionChecK/1.0",
         }
 
-        req = urllib.request.Request(
-            endpoint_url,
-            data=json.dumps(query_payload).encode("utf-8"),
-            headers=headers,
-            method="POST",
-        )
-
         http_status = 0
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                http_status = resp.getcode()
-                raw_body = resp.read().decode("utf-8")
-                data = json.loads(raw_body)
+            import requests
+            from modules.common.http_client import is_allowed_https_url
+            if not is_allowed_https_url(endpoint_url):
+                raise ValueError(f"Disallowed OpenSanctions URL: {endpoint_url}")
+            resp = requests.post(endpoint_url, json=query_payload, headers=headers, timeout=self.timeout, verify=True)
+            resp.raise_for_status()
+            http_status = resp.status_code
+            data = resp.json()
 
             # Successfully called API: log 1 credit consumed per official docs
             log_usage(
@@ -473,18 +470,15 @@ class OpenSanctionsClient:
             "User-Agent": "NaughtyOrNot-SanctionChecK/1.0",
         }
 
-        req = urllib.request.Request(
-            endpoint_url,
-            data=json.dumps({"queries": queries_dict}).encode("utf-8"),
-            headers=headers,
-            method="POST",
-        )
-
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                http_status = resp.getcode()
-                raw_body = resp.read().decode("utf-8")
-                data = json.loads(raw_body)
+            import requests
+            from modules.common.http_client import is_allowed_https_url
+            if not is_allowed_https_url(endpoint_url):
+                raise ValueError(f"Disallowed OpenSanctions URL: {endpoint_url}")
+            resp = requests.post(endpoint_url, json={"queries": queries_dict}, headers=headers, timeout=self.timeout, verify=True)
+            resp.raise_for_status()
+            http_status = resp.status_code
+            data = resp.json()
 
             for idx, q in enumerate(queries):
                 log_usage(

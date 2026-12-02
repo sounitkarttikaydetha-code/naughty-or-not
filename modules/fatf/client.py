@@ -34,8 +34,8 @@ def _resolve_fatf_config_paths() -> List[Path]:
         b = get_base_dir()
         candidates.append(b / "config" / "fatf.json")
         candidates.append(b / "_internal" / "config" / "fatf.json")
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logger.debug("FATF config path fallback: %s", exc)
     root = Path(__file__).resolve().parent.parent.parent
     candidates.append(root / "config" / "fatf.json")
     seen = set()
@@ -337,8 +337,8 @@ class FATFClient:
                 st = sm.get_source_state("fatf_jurisdictions")
                 if st.get("state") == STATE_STALE:
                     self.is_stale = True
-            except Exception:
-                pass
+            except (ImportError, OSError, KeyError) as exc:
+                logger.warning("Could not read FATF staleness state: %s", exc)
 
     def screen_country(self, country: str) -> Dict[str, Any]:
         return check_country(country, is_stale=self.is_stale)

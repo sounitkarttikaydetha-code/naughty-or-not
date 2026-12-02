@@ -32,8 +32,8 @@ def _resolve_aviation_data_dir() -> Path:
         seed = get_seed_data_dir() / "aviation"
         if seed.is_dir():
             return seed
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logger.debug("Aviation data dir fallback to repo data/aviation: %s", exc)
     return Path(__file__).resolve().parent.parent.parent / "data" / "aviation"
 
 DATA_DIR = _resolve_aviation_data_dir()

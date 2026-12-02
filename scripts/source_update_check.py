@@ -208,6 +208,14 @@ def fetch_publisher_live(source_id: str, spec: Dict[str, Any]) -> Dict[str, Any]
                 pub_up = j.get("public_updated_at", "")[:10]
                 res["discovered_link"] = url
                 res["publisher_date"] = pub_up or "Not stated by publisher"
+                res["publisher_notice_date"] = pub_up or ""
+                try:
+                    from modules.fatf.republication import parse_hm_treasury_html
+                    body_html = (j.get("details") or {}).get("body", "")
+                    parsed_fatf = parse_hm_treasury_html(body_html, pub_up) if body_html else {}
+                    res["publisher_statement_date"] = parsed_fatf.get("statement_date", "")
+                except Exception:
+                    res["publisher_statement_date"] = ""
                 res["file_read"] = "GOV.UK Content API (HM Treasury Advisory Notice)"
 
         elif source_id == "os_bulk":
@@ -242,6 +250,26 @@ def compute_age_hours(dt_str: str, now: datetime) -> str:
         return f"{max(0, hrs)}h"
     except Exception:
         return "—"
+
+
+def evaluate_fatf_freshness(
+    pub_notice_date: str,
+    pub_statement_date: str,
+    local_notice_date: str,
+    local_statement_date: str,
+) -> Tuple[str, Optional[str]]:
+    """Compare FATF notice_date vs notice_date and statement_date vs statement_date."""
+    if pub_notice_date and local_notice_date and pub_notice_date > local_notice_date:
+        return (
+            f"STALE: Publisher notice {pub_notice_date} > local {local_notice_date}",
+            f"fatf_jurisdictions: Newer publisher notice {pub_notice_date} > local {local_notice_date}",
+        )
+    if pub_statement_date and local_statement_date and pub_statement_date > local_statement_date:
+        return (
+            f"STALE: Publisher statement {pub_statement_date} > local {local_statement_date}",
+            f"fatf_jurisdictions: Newer publisher statement {pub_statement_date} > local {local_statement_date}",
+        )
+    return "Current", None
 
 
 def run_live_audit() -> Tuple[List[Dict[str, Any]], List[str]]:
@@ -283,7 +311,31 @@ def run_live_audit() -> Tuple[List[Dict[str, Any]], List[str]]:
             status_disp = f"FAIL: {meta['error']}"
             anomalies.append(f"{s_id}: Connection failed ({meta['error']})")
         elif s_id == "eu_high_risk_third_countries":
-            status_disp = "Reference only"
+            from modules.screening.country import CountryEngine
+            eu_hr = CountryEngine().check_eu_high_risk("India")
+            if eu_hr.get("eu_high_risk_stale"):
+                status_disp = "EU high-risk list: update due"
+                anomalies.append("eu_high_risk_third_countries: EU high-risk list: update due")
+            else:
+                status_disp = "Country risk flag (manually verified list)"
+        elif s_id == "fatf_jurisdictions":
+            local_notice = ""
+            local_statement = app_copy_date if app_copy_date != "Not stated by publisher" else ""
+            if fpath and fpath.is_file():
+                try:
+                    fcfg = json.loads(fpath.read_text(encoding="utf-8"))
+                    local_notice = fcfg.get("notice_date") or fcfg.get("updated_at") or ""
+                    local_statement = fcfg.get("statement_date") or local_statement
+                except Exception:
+                    pass
+            status_disp, anom = evaluate_fatf_freshness(
+                meta.get("publisher_notice_date") or (pub_date if pub_date != "Not stated by publisher" else ""),
+                meta.get("publisher_statement_date") or "",
+                local_notice,
+                local_statement,
+            )
+            if anom:
+                anomalies.append(anom)
         elif pub_date not in ("Not stated by publisher", "Unverified", "Opt-in API") and app_copy_date not in ("Not stated by publisher", ""):
             if pub_date > app_copy_date:
                 status_disp = f"STALE: Publisher {pub_date} > local {app_copy_date}"

@@ -182,8 +182,8 @@ def _get_source_disk_hash(source_id: str) -> str:
                 while chunk := fh.read(65536):
                     h.update(chunk)
             return h.hexdigest()
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logger.warning("Failed to compute source hash for %s: %s", source_id, exc)
     return ""
 
 
@@ -292,8 +292,8 @@ def get_record(source_id: str, record_id: str, db_path: Optional[Path] = None) -
         if row:
             try:
                 return json.loads(row[0])
-            except Exception:
-                pass
+            except (ValueError, TypeError) as exc:
+                logger.warning("Corrupt cached record JSON for %s/%s: %s", source_id, record_id, exc)
 
         # Try case-insensitive or stripped lookup
         cur.execute(
@@ -304,8 +304,8 @@ def get_record(source_id: str, record_id: str, db_path: Optional[Path] = None) -
         if row:
             try:
                 return json.loads(row[0])
-            except Exception:
-                pass
+            except (ValueError, TypeError) as exc:
+                logger.warning("Corrupt cached record JSON (case-insensitive) for %s/%s: %s", source_id, record_id, exc)
     finally:
         conn.close()
 
@@ -316,8 +316,8 @@ def get_record(source_id: str, record_id: str, db_path: Optional[Path] = None) -
         for rec in eng.records_by_source.get(source_id, []):
             if str(rec.source_id).lower() == str(record_id).lower():
                 return rec.raw_entity
-    except Exception:
-        pass
+    except (ImportError, OSError, RuntimeError, AttributeError) as exc:
+        logger.warning("In-memory record lookup failed for %s/%s: %s", source_id, record_id, exc)
 
     return None
 

@@ -29,6 +29,10 @@ WizardStyle=modern
 PrivilegesRequired=lowest
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
+#ifdef ENABLE_SIGNING
+SignTool=signtool
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -108,12 +112,14 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   DataDir: String;
+  LegacyDir: String;
   KeepData: Integer;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
     DataDir := ExpandConstant('{localappdata}\ClearanceCheck');
-    if DirExists(DataDir) then
+    LegacyDir := ExpandConstant('{localappdata}\NaughtyOrNot');
+    if DirExists(DataDir) or DirExists(LegacyDir) then
     begin
       KeepData := MsgBox('Would you like to keep your screening logs and compliance reports for audit retention?' + #13#10 +
                          'Locations: ' + DataDir + '\logs and \reports' + #13#10#13#10 +
@@ -121,7 +127,10 @@ begin
                          mbConfirmation, MB_YESNO or MB_DEFBUTTON1);
       if KeepData = IDNO then
       begin
-        DelTree(DataDir, True, True, True);
+        if DirExists(DataDir) then
+          DelTree(DataDir, True, True, True);
+        if DirExists(LegacyDir) then
+          DelTree(LegacyDir, True, True, True);
       end;
     end;
   end;

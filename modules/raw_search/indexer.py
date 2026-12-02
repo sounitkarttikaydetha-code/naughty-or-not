@@ -12,7 +12,8 @@ import re
 import sqlite3
 import sys
 import unicodedata
-import xml.etree.ElementTree as ET
+import defusedxml.ElementTree as ET
+from defusedxml.common import DefusedXmlException
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 # Ensure project root is in sys.path
@@ -31,8 +32,8 @@ def _resolve_raw_dir() -> Path:
         seed_raw = get_seed_data_dir() / "raw"
         if seed_raw.is_dir() and any(seed_raw.iterdir()):
             return seed_raw
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logger.debug("Raw indexer raw dir fallback: %s", exc)
     return Path("data/raw")
 
 RAW_DIR = _resolve_raw_dir()
@@ -65,8 +66,8 @@ def get_connection(db_path: Path = INDEX_DB_PATH) -> sqlite3.Connection:
         cur.execute("PRAGMA cache_size = -64000;")
         cur.execute("PRAGMA mmap_size = 268435456;")
         cur.execute("PRAGMA temp_store = MEMORY;")
-    except Exception:
-        pass
+    except sqlite3.Error as exc:
+        logger.debug("Raw indexer SQLite pragma skipped: %s", exc)
     return con
 
 
@@ -79,8 +80,8 @@ def _resolve_aviation_file(filename: str) -> Path:
         seed = get_seed_data_dir() / "aviation" / filename
         if seed.is_file():
             return seed
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logger.debug("Raw indexer raw dir fallback: %s", exc)
     return PROJECT_ROOT / "data" / "aviation" / filename
 
 
@@ -96,8 +97,8 @@ def _get_source_list_date(source_id: str, path: Optional[Path] = None) -> str:
         pub = st.get("publication_date")
         if pub and pub not in ("Not stated by publisher", "2026-10-18", "UNKNOWN", ""):
             return pub
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logger.debug("Raw indexer raw dir fallback: %s", exc)
     return "Not stated by publisher"
 
 
@@ -197,8 +198,8 @@ def parse_ofac_cons(path: Path) -> List[Tuple[str, str, str, str, str, str, str]
         if pub_date_el:
             try:
                 list_date = datetime.strptime(pub_date_el.strip(), "%m/%d/%Y").strftime("%Y-%m-%d")
-            except Exception:
-                pass
+            except ValueError as exc:
+                logger.debug("Could not parse OFAC Publish_Date %r: %s", pub_date_el, exc)
         for entry in tree.getroot().iter():
             tag = entry.tag.split("}")[-1]
             if tag in ["sdnEntry", "consolidatedEntry"]:
@@ -271,8 +272,8 @@ def parse_uk_csl(path: Path) -> List[Tuple[str, str, str, str, str, str, str]]:
                 from datetime import datetime
                 dt = datetime.strptime(f"{m.group(1)}-{m.group(2)}-{m.group(3)}", "%d-%b-%Y")
                 list_date = dt.strftime("%Y-%m-%d")
-            except Exception:
-                pass
+            except ValueError as exc:
+                logger.debug("Could not parse UK Report Date header: %s", exc)
         f.seek(0)
         reader = csv.reader(f)
         try:
@@ -315,8 +316,8 @@ def parse_eu_csl(path: Path) -> List[Tuple[str, str, str, str, str, str, str]]:
             m = re.search(r'generationDate="([^"]+)"', chunk)
             if m:
                 list_date = m.group(1)[:10]
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logger.debug("Raw indexer raw dir fallback: %s", exc)
     try:
         for event, elem in ET.iterparse(str(path), events=("end",)):
             tag = elem.tag.split("}")[-1]
@@ -360,8 +361,8 @@ def parse_un_csl(path: Path) -> List[Tuple[str, str, str, str, str, str, str]]:
             m = re.search(r'dateGenerated="([^"]+)"', chunk)
             if m:
                 list_date = m.group(1)[:10]
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logger.debug("Raw indexer raw dir fallback: %s", exc)
     try:
         tree = ET.parse(path)
         root = tree.getroot()

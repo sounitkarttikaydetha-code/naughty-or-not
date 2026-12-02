@@ -12,11 +12,12 @@ from modules.common.branding import APP_NAME, APP_SUBTITLE, MAIN_TITLE, VERSION_
 # Streamlit User Interface (T5, T5.1, T5.2).
 
 import getpass
-import json
 import html
+import json
+import logging
 import os
 import platform
-import subprocess
+import subprocess  # nosec B404
 import sys
 import time
 from pathlib import Path
@@ -87,6 +88,7 @@ if OPENSANCTIONS_ENABLED:
         mask_key,
     )
 
+_logger = logging.getLogger(__name__)
 is_app_test = ("streamlit.testing" in sys.modules) or (os.environ.get("PYTEST_CURRENT_TEST") is not None)
 
 # Session state initialization
@@ -94,8 +96,8 @@ try:
     if not is_app_test and not os.environ.get("PYTEST_CURRENT_TEST") and "pytest" not in sys.modules and not os.environ.get("TESTING"):
         from modules.common.source_manager import start_periodic_source_refresh_worker
         start_periodic_source_refresh_worker()
-except Exception:
-    pass
+except (ImportError, OSError, RuntimeError) as exc:
+    _logger.debug("Periodic source refresh worker not started: %s", exc)
 
 if "acknowledged" not in st.session_state:
     st.session_state.acknowledged = True if is_app_test else has_user_acknowledged(app_version=APP_VERSION)
@@ -131,8 +133,8 @@ def get_cached_sources_registry() -> Dict[str, Any]:
         try:
             with open(SOURCES_YAML, "r", encoding="utf-8") as f:
                 return yaml.safe_load(f) or {}
-        except Exception:
-            pass
+        except (OSError, yaml.YAMLError) as exc:
+            _logger.debug("Failed to load sources.yaml: %s", exc)
     return {}
 
 
@@ -677,21 +679,39 @@ with st.sidebar:
 
     st.divider()
     st.subheader("Data & Support")
+
+    def _safe_startfile(target: Path) -> None:
+        resolved = target.resolve()
+        allowed_roots = [get_reports_dir().resolve(), get_logs_dir().resolve(), PROJECT_ROOT.resolve()]
+        if not any(resolved == r or r in resolved.parents for r in allowed_roots):
+            raise ValueError(f"Blocked startfile outside app directories: {resolved}")
+        if sys.platform == "win32":
+            os.startfile(str(resolved))  # nosec B606
+
     c_btn1, c_btn2 = st.columns(2)
     with c_btn1:
         if st.button("Reports"):
-            if sys.platform == "win32":
-                os.startfile(str(get_reports_dir()))
+            _safe_startfile(get_reports_dir())
     with c_btn2:
         if st.button("Logs"):
-            if sys.platform == "win32":
-                os.startfile(str(get_logs_dir()))
+            _safe_startfile(get_logs_dir())
 
     ug_pdf = PROJECT_ROOT / "USER_GUIDE.pdf"
     if ug_pdf.is_file():
         if st.button("User Guide (PDF)"):
-            if sys.platform == "win32":
-                os.startfile(str(ug_pdf))
+            _safe_startfile(ug_pdf)
+
+    from modules.common.paths import get_last_migration_error
+    _mig_err = get_last_migration_error()
+    if _mig_err:
+        st.warning(_mig_err)
+        if st.button("Copy details for IT", key="copy_mig_err_it"):
+            try:
+                _clip = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "clip.exe")
+                subprocess.run([_clip], input=_mig_err.encode("utf-16le"), check=True)  # nosec B603
+            except (OSError, subprocess.SubprocessError) as exc:
+                _logger.debug("Clipboard copy failed: %s", exc)
+            st.toast("Copied migration details for IT")
 
     with st.expander("Settings", expanded=False):
         cur_size = get_setting("display_size", "Medium")
@@ -958,6 +978,9 @@ with tab_screened:
                 st.markdown(f"**FATF Status:** {c_res['fatf_finding']}")
                 if c_res["fatf_note"]:
                     st.caption(c_res["fatf_note"])
+                st.markdown(f"**{c_res.get('eu_high_risk_line', '')}**")
+                if c_res.get("eu_high_risk_stale"):
+                    st.warning("EU high-risk list: update due")
                 st.markdown(f"**EU Air Safety Banned Airlines:** {c_res['eu_banned_airlines_count']}")
                 if c_res["eu_banned_airlines"]:
                     st.caption(", ".join(c_res["eu_banned_airlines"][:10]))
@@ -1244,6 +1267,20 @@ with tab_screened:
                 })
                 if overall_tier != "POTENTIAL_MATCH":
                     overall_tier = "POSSIBLE_MATCH_REVIEW"
+
+            # EU High-Risk Third Countries (AML) — separate from FATF, never changes name-screening tier
+            try:
+                from modules.screening.country import CountryEngine
+                eu_hr = CountryEngine().check_eu_high_risk(country_to_check)
+                if eu_hr.get("eu_high_risk"):
+                    country_risk_hits.append({
+                        "country": country_to_check,
+                        "list_type": "EU High-Risk Third Country (AML)",
+                        "call_to_action": eu_hr["eu_high_risk_line"],
+                        "risk_label": "Country risk flag (manually verified list) — separate from FATF",
+                    })
+            except (ImportError, OSError, ValueError, KeyError) as exc:
+                _logger.warning("EU high-risk country check failed: %s", exc)
 
 
         # Non-Latin check (T8-6)
@@ -1544,16 +1581,18 @@ with tab_screened:
                 with btn_c2:
                     if st.button("Copy name", key=f"cp_name_{src_id}_{rec_id}_{len(matched_name)}"):
                         try:
-                            subprocess.run(["clip"], input=matched_name.encode("utf-16le"), check=True)
-                        except Exception:
-                            pass
+                            _clip = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "clip.exe")
+                            subprocess.run([_clip], input=matched_name.encode("utf-16le"), check=True)  # nosec B603
+                        except (OSError, subprocess.SubprocessError) as exc:
+                            _logger.debug("Clipboard copy failed: %s", exc)
                         st.toast(f"Copied name: {matched_name}")
                 with btn_c3:
                     if st.button("Copy ID", key=f"cp_id_{src_id}_{rec_id}_{len(matched_name)}"):
                         try:
-                            subprocess.run(["clip"], input=str(rec_id).encode("utf-16le"), check=True)
-                        except Exception:
-                            pass
+                            _clip = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "clip.exe")
+                            subprocess.run([_clip], input=str(rec_id).encode("utf-16le"), check=True)  # nosec B603
+                        except (OSError, subprocess.SubprocessError) as exc:
+                            _logger.debug("Clipboard copy failed: %s", exc)
                         st.toast(f"Copied ID: {rec_id}")
 
                 # B4: Full record expander (Modal Style 03_show_full_record.png)
@@ -1850,9 +1889,10 @@ with tab_raw:
                         if not item["has_record_link"]:
                             if st.button("Copy name", key=f"raw_cp_{idx}_{item['record_id']}"):
                                 try:
-                                    subprocess.run(["clip"], input=str(item["primary_name"]).encode("utf-16le"), check=True)
-                                except Exception:
-                                    pass
+                                    _clip = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "clip.exe")
+                                    subprocess.run([_clip], input=str(item["primary_name"]).encode("utf-16le"), check=True)  # nosec B603
+                                except (OSError, subprocess.SubprocessError) as exc:
+                                    _logger.debug("Clipboard copy failed: %s", exc)
                                 st.toast(f"Copied name: {item['primary_name']}")
                     with st.expander("Show full record", expanded=False):
                         rec = get_record(item["source"], item["record_id"])

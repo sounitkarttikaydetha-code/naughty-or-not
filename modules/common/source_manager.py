@@ -27,7 +27,9 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 import urllib.parse
 import urllib.request
-import xml.etree.ElementTree as ET
+import defusedxml.ElementTree as ET
+from defusedxml.common import DefusedXmlException
+import requests
 import yaml
 
 from modules.common.paths import (
@@ -121,8 +123,8 @@ def check_fatf_plenary_status(last_verified_str: str, current_time: Optional[dat
                 last_v = datetime.strptime(last_verified_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
             else:
                 last_v = datetime.fromisoformat(last_verified_str.replace("Z", "+00:00"))
-        except Exception:
-            pass
+        except (ValueError, TypeError) as exc:
+            logger.debug("Invalid last_verified timestamp %r: %s", last_verified_str, exc)
 
     for p_date in plenary_dates:
         if now >= p_date:
@@ -164,8 +166,8 @@ def get_source_check_interval_hours() -> int:
             with open(cfg_path, "r", encoding="utf-8") as f:
                 data = yaml.safe_load(f) or {}
             return int(data.get("check_interval_hours", 24))
-        except Exception:
-            pass
+        except (ValueError, TypeError) as exc:
+            logger.debug("Invalid last_verified timestamp %r: %s", last_verified_str, exc)
     return 24
 
 
@@ -352,32 +354,32 @@ def count_records(path: Path, fmt: str) -> int:
                     res = parse_bis_aircraft(path)
                     if res and res.get("active"):
                         return len(res["active"])
-                except Exception:
-                    pass
+                except (ImportError, OSError, ValueError) as exc:
+                    logger.warning("Failed counting BIS aircraft PDF records in %s: %s", path, exc)
             elif "eu_air_safety" in p_name:
                 try:
                     from modules.aviation.parser import parse_eu_air_safety_list
                     res = parse_eu_air_safety_list(path)
                     if res and res.get("carriers"):
                         return len(res["carriers"])
-                except Exception:
-                    pass
+                except (ImportError, OSError, ValueError) as exc:
+                    logger.warning("Failed counting EU Air Safety PDF records in %s: %s", path, exc)
             elif "faa_iasa" in p_name:
                 try:
                     from modules.aviation.parser import parse_faa_iasa
                     res = parse_faa_iasa(path)
                     if res and res.get("countries"):
                         return len(res["countries"])
-                except Exception:
-                    pass
+                except (ImportError, OSError, ValueError) as exc:
+                    logger.warning("Failed counting FAA IASA PDF records in %s: %s", path, exc)
             elif "first_schedule" in p_name or "terrorist" in p_name or "mha" in p_name:
                 try:
                     from modules.india.parser import parse_first_schedule
                     res = parse_first_schedule(path)
                     if res and res.get("entities"):
                         return len(res["entities"])
-                except Exception:
-                    pass
+                except (ImportError, OSError, ValueError) as exc:
+                    logger.warning("Failed counting MHA First Schedule PDF records in %s: %s", path, exc)
 
             return 0
     except Exception as e:
@@ -423,8 +425,8 @@ def _normalize_fallback_to_csv(tmp_path: Path, source_url: str, spec: Dict[str, 
                 if ft_res and (ft_res.get("black_list") or ft_res.get("grey_list")):
                     ft_res["source_url"] = source_url
                     tmp_path.write_text(json.dumps(ft_res, indent=2, ensure_ascii=False), encoding="utf-8")
-        except Exception:
-            pass
+        except (ValueError, TypeError) as exc:
+            logger.debug("Invalid last_verified timestamp %r: %s", last_verified_str, exc)
         return
     if spec.get("expected", {}).get("format", "").lower() != "csv":
         return
@@ -641,8 +643,8 @@ def check_domain_allowed(url: str, allowed_domains: List[str]) -> bool:
             ad_clean = ad.lower().strip()
             if netloc == ad_clean or netloc.endswith("." + ad_clean):
                 return True
-    except Exception:
-        pass
+    except (ValueError, TypeError) as exc:
+        logger.warning("Invalid URL in domain allowlist check %r: %s", url, exc)
     return False
 
 
@@ -675,8 +677,8 @@ def archive_version(source_id: str, current_file: Path) -> None:
             for old_f in existing[:-3]:
                 try:
                     old_f.unlink()
-                except Exception:
-                    pass
+                except OSError as exc:
+                    logger.debug("Could not remove old archive %s: %s", old_f, exc)
     except Exception as e:
         logger.warning(f"Archive error for {source_id}: {e}")
 
@@ -687,7 +689,8 @@ def _parse_http_last_modified(hdr: Optional[str]) -> Optional[str]:
     for fmt in ("%a, %d %b %Y %H:%M:%S %Z", "%a, %d %b %Y %H:%M:%S GMT"):
         try:
             return datetime.strptime(hdr.strip(), fmt).strftime("%Y-%m-%d")
-        except Exception:
+        except ValueError as exc:
+            logger.debug("HTTP Last-Modified format mismatch (%s): %s", fmt, exc)
             continue
     return None
 
@@ -726,8 +729,8 @@ def extract_publication_date(
                     d = data.get("statement_date") or data.get("last_updated") or data.get("published_date")
                     if d:
                         return str(d)[:10], "FATF statement date"
-        except Exception:
-            pass
+        except (ValueError, TypeError) as exc:
+            logger.debug("Invalid last_verified timestamp %r: %s", last_verified_str, exc)
 
     lm_date = _parse_http_last_modified(http_last_modified)
     if lm_date:
@@ -782,8 +785,8 @@ class SourceManager:
                 if age_days > max_age:
                     entry["state"] = STATE_STALE
                     entry["note"] = f"Out of date: last verified {int(age_days)} days ago (max {max_age} days)"
-            except Exception:
-                pass
+            except (ValueError, TypeError) as exc:
+                logger.debug("Invalid last_verified_at timestamp for %s: %s", source_id, exc)
 
         # Check FATF plenary calendar rule if configured
         if spec.get("plenary_rule"):
@@ -847,27 +850,27 @@ class SourceManager:
         discovered_url = None
         if landing_url:
             try:
-                req = urllib.request.Request(landing_url, headers={"User-Agent": USER_AGENT})
-                with urllib.request.urlopen(req, timeout=10) as resp:
-                    page_html = resp.read().decode("utf-8", errors="replace")
-                    closure_match = check_closure_keywords(page_html, closure_kws)
-                    if closure_match:
-                        current_state["state"] = STATE_CLOSED_SUSPECTED
-                        current_state["note"] = f"Publisher may have closed or replaced this list: '{closure_match}'"
-                        log_source_event(source_id, "CLOSED_SUSPECTED", landing_url, "", count_before, count_before, hash_before, hash_before, current_state["note"])
-                        save_sources_state(self.state)
-                        return STATE_CLOSED_SUSPECTED, current_state["note"]
+                from modules.common.http_client import safe_http_get
+                resp = safe_http_get(landing_url, allowed_domains=allowed_domains or None, timeout=10)
+                page_html = resp.text
+                closure_match = check_closure_keywords(page_html, closure_kws)
+                if closure_match:
+                    current_state["state"] = STATE_CLOSED_SUSPECTED
+                    current_state["note"] = f"Publisher may have closed or replaced this list: '{closure_match}'"
+                    log_source_event(source_id, "CLOSED_SUSPECTED", landing_url, "", count_before, count_before, hash_before, hash_before, current_state["note"])
+                    save_sources_state(self.state)
+                    return STATE_CLOSED_SUSPECTED, current_state["note"]
 
-                    # Discovery regex
-                    disc_pattern = spec.get("discovery")
-                    if disc_pattern:
-                        m = re.search(disc_pattern, page_html, re.IGNORECASE)
-                        if m:
-                            discovered_url = m.group(1)
-                            if not discovered_url.startswith("http"):
-                                discovered_url = urllib.parse.urljoin(landing_url, discovered_url)
-            except urllib.error.HTTPError as he:
-                if he.code == 410:
+                # Discovery regex
+                disc_pattern = spec.get("discovery")
+                if disc_pattern:
+                    m = re.search(disc_pattern, page_html, re.IGNORECASE)
+                    if m:
+                        discovered_url = m.group(1)
+                        if not discovered_url.startswith("http"):
+                            discovered_url = urllib.parse.urljoin(landing_url, discovered_url)
+            except requests.HTTPError as he:
+                if he.response is not None and he.response.status_code == 410:
                     current_state["state"] = STATE_CLOSED_SUSPECTED
                     current_state["note"] = "Landing page returned HTTP 410 Gone (list closed/discontinued)"
                     log_source_event(source_id, "CLOSED_SUSPECTED", landing_url, "", count_before, count_before, hash_before, hash_before, current_state["note"])
@@ -1015,8 +1018,8 @@ class SourceManager:
                                         downloaded_tmp = tmp_path
                                         successful_url = resp_retry.geturl()
                                         break
-                            except Exception:
-                                pass
+                            except (OSError, urllib.error.URLError, ValueError) as exc:
+                                logger.warning("Retry after 429 failed for %s: %s", url, exc)
                     elif 500 <= he.code < 600:
                         # Exponential backoff retry once
                         time.sleep(1.0)
@@ -1140,8 +1143,8 @@ class SourceManager:
                     try:
                         lv_dt = datetime.fromisoformat(last_v_str.replace("Z", "+00:00"))
                         age_days = (datetime.now(timezone.utc) - lv_dt).total_seconds() / 86400.0
-                    except Exception:
-                        pass
+                    except (ValueError, TypeError) as exc:
+                        logger.debug("Invalid last_verified_at timestamp during refresh of %s: %s", source_id, exc)
 
                 if validation_rejected or (rejection_reason and ("validation" in rejection_reason.lower() or "outside allowed range" in str(rejection_reason).lower() or "missing required" in str(rejection_reason).lower() or "rejected" in str(rejection_reason).lower())):
                     new_state = STATE_UPDATE_REJECTED

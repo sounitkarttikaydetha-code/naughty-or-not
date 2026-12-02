@@ -17,7 +17,8 @@ import logging
 from pathlib import Path
 import re
 from typing import Any, Dict, List, Optional, Set, Tuple
-import xml.etree.ElementTree as ET
+import defusedxml.ElementTree as ET
+from defusedxml.common import DefusedXmlException
 
 from modules.common.alias_splitter import split_alias_parts
 from modules.engine.name_prep import (
