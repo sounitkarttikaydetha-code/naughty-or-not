@@ -1,4 +1,5 @@
 from modules.common.branding import APP_NAME, MAIN_TITLE
+import logging
 import os
 import re
 import sys
@@ -47,8 +48,8 @@ def _register_pdf_fonts():
         if f_dev.is_file():
             pdfmetrics.registerFont(TTFont('NotoSansDevanagari', str(f_dev)))
         _NOTO_REGISTERED = True
-    except Exception as e:
-        pass
+    except (OSError, ImportError, RuntimeError) as e:
+        logging.getLogger(__name__).debug("Noto PDF font registration skipped: %s", e)
 
 _register_pdf_fonts()
 
@@ -76,8 +77,8 @@ def _ensure_safe_tempdir():
                 tempfile.tempdir = str(alt_tmp)
                 os.environ["TEMP"] = str(alt_tmp)
                 os.environ["TMP"] = str(alt_tmp)
-    except Exception:
-        pass
+    except OSError as exc:
+        logging.getLogger(__name__).debug("Safe tempdir fallback check skipped: %s", exc)
 
 _ensure_safe_tempdir()
 
@@ -85,7 +86,7 @@ def _get_base_reports_dir() -> Path:
     if getattr(sys, "frozen", False):
         local_app = os.environ.get("LOCALAPPDATA")
         if local_app:
-            return Path(local_app) / "NaughtyOrNot" / "reports"
+            return Path(local_app) / "ClearanceCheck" / "reports"
     try:
         return get_reports_dir()
     except Exception:

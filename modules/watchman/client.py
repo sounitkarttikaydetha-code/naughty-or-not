@@ -57,27 +57,27 @@ class WatchmanClient:
             if clean_params:
                 url = f"{url}?{urllib.parse.urlencode(clean_params)}"
 
-        req = urllib.request.Request(
-            url,
-            headers={"User-Agent": "NaughtyOrNot-WatchmanClient/1.0", "Accept": "application/json"}
-        )
-
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                status_code = resp.getcode()
-                raw_body = resp.read().decode("utf-8")
-                if raw_body.strip():
-                    try:
-                        data = json.loads(raw_body)
-                        return {
-                            "status": "ok",
-                            "status_code": status_code,
-                            "data": data
-                        }
-                    except json.JSONDecodeError:
-                        return {
-                            "status": "ok",
-                            "status_code": status_code,
+            import requests
+            resp = requests.get(
+                url,
+                headers={"User-Agent": "ClearanceCheck-WatchmanClient/1.0", "Accept": "application/json"},
+                timeout=self.timeout,
+            )
+            status_code = resp.status_code
+            raw_body = resp.text
+            if raw_body.strip():
+                try:
+                    data = resp.json()
+                    return {
+                        "status": "ok",
+                        "status_code": status_code,
+                        "data": data
+                    }
+                except ValueError:
+                    return {
+                        "status": "ok",
+                        "status_code": status_code,
                             "data": raw_body
                         }
                 return {

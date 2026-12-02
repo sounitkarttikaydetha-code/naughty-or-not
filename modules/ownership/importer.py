@@ -13,6 +13,7 @@ Manages:
 
 import csv
 import hashlib
+import logging
 import io
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -89,8 +90,8 @@ def get_user_mappings_dir() -> Path:
             if not dest.exists():
                 try:
                     shutil.copy2(f, dest)
-                except Exception:
-                    pass
+                except OSError as exc:
+                    logging.getLogger(__name__).debug("Legacy mapping copy skipped for %s: %s", f, exc)
     return user_dir
 
 
@@ -127,8 +128,8 @@ def list_available_mappings() -> List[Dict[str, Any]]:
                         "hash": calculate_file_hash(p),
                         "is_builtin": True,
                     })
-                except Exception:
-                    pass
+                except OSError as exc:
+                    logging.getLogger(__name__).debug("Legacy mapping copy skipped for %s: %s", f, exc)
 
     # User folder
     user_dir = get_user_mappings_dir()
@@ -147,8 +148,8 @@ def list_available_mappings() -> List[Dict[str, Any]]:
                     "hash": calculate_file_hash(p),
                     "is_builtin": False,
                 })
-            except Exception:
-                pass
+            except (OSError, yaml.YAMLError, ValueError) as exc:
+                logging.getLogger(__name__).debug("Skipping invalid user mapping file %s: %s", p, exc)
 
     return mappings
 

@@ -102,8 +102,8 @@ class PythonEngine:
             seed_raw = get_seed_data_dir() / "raw"
             if seed_raw.is_dir():
                 return seed_raw
-        except Exception:
-            pass
+        except (ImportError, OSError) as exc:
+            logger.debug("Using fallback data/raw directory: %s", exc)
         return Path("data/raw")
 
     def __init__(self, data_dir: Optional[Path] = None):
@@ -297,8 +297,8 @@ class PythonEngine:
                     if old_c != cache_file and old_c != hash_file:
                         try:
                             old_c.unlink()
-                        except Exception:
-                            pass
+                        except OSError as exc:
+                            logger.debug("Failed to unlink stale engine cache %s: %s", old_c, exc)
             except Exception as pe:
                 logger.warning(f"Failed to save engine disk cache: {pe}")
 

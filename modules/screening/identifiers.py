@@ -9,6 +9,7 @@ Handles:
 """
 
 from pathlib import Path
+import logging
 import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 import yaml
@@ -35,8 +36,8 @@ def load_identifier_rules(force_reload: bool = False) -> Dict[str, Any]:
             with open(CONFIG_PATH, "r", encoding="utf-8") as f:
                 _IDENTIFIER_RULES_CACHE = yaml.safe_load(f) or {}
                 return _IDENTIFIER_RULES_CACHE
-    except Exception:
-        pass
+    except (OSError, yaml.YAMLError) as exc:
+        logging.getLogger(__name__).debug("Identifier rules load fallback: %s", exc)
     _IDENTIFIER_RULES_CACHE = {}
     return _IDENTIFIER_RULES_CACHE
 

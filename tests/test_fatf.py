@@ -236,3 +236,17 @@ def test_fatf_cross_check_disagreement_keeps_update_due():
     assert chk["agreed"] is False
     assert chk["status"] == "DISAGREEMENT"
 
+
+def test_fatf_daily_check_notice_and_statement_dates():
+    """T21 Part 2: notice_date vs notice_date and statement_date vs statement_date."""
+    from scripts.source_update_check import evaluate_fatf_freshness
+
+    status, anom = evaluate_fatf_freshness("2026-11-11", "2026-10-30", "2026-11-11", "2026-10-30")
+    assert status == "Current"
+    assert anom is None
+
+    status_stale, anom_stale = evaluate_fatf_freshness("2026-12-01", "2026-10-30", "2026-11-11", "2026-10-30")
+    assert status_stale.startswith("STALE:")
+    assert anom_stale is not None
+
+

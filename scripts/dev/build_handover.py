@@ -479,11 +479,11 @@ def gather_egress() -> List[Dict[str, Any]]:
 def gather_data_inventory() -> List[Dict[str, Any]]:
     tables: List[Dict[str, Any]] = []
     schema_sources = [
-        ("modules/reporting/logger.py", "%LOCALAPPDATA%\\NaughtyOrNot\\logs\\screening.db", "Append-only audit trail; retained indefinitely (no auto-purge)", "Yes (windows_user, query inputs, matched names)"),
-        ("modules/common/records_store.py", "%LOCALAPPDATA%\\NaughtyOrNot\\logs\\screening.db", "Cached list records; overwritten on refresh", "No (public sanctions/aviation/country records)"),
-        ("modules/common/source_manager.py", "%LOCALAPPDATA%\\NaughtyOrNot\\logs\\screening.db", "Source refresh audit events; retained indefinitely", "No"),
-        ("modules/ownership/engine.py", "%LOCALAPPDATA%\\NaughtyOrNot\\logs\\screening.db", "Ownership check records & parties; retained indefinitely", "Yes (shareholder/director names)"),
-        ("modules/raw_search/indexer.py", "%LOCALAPPDATA%\\NaughtyOrNot\\raw_index.db", "SQLite FTS5 text search index; rebuilt on refresh", "No (public regulatory list records)"),
+        ("modules/reporting/logger.py", "%LOCALAPPDATA%\\ClearanceCheck\\logs\\screening.db", "Append-only audit trail; retained indefinitely (no auto-purge)", "Yes (windows_user, query inputs, matched names)"),
+        ("modules/common/records_store.py", "%LOCALAPPDATA%\\ClearanceCheck\\logs\\screening.db", "Cached list records; overwritten on refresh", "No (public sanctions/aviation/country records)"),
+        ("modules/common/source_manager.py", "%LOCALAPPDATA%\\ClearanceCheck\\logs\\screening.db", "Source refresh audit events; retained indefinitely", "No"),
+        ("modules/ownership/engine.py", "%LOCALAPPDATA%\\ClearanceCheck\\logs\\screening.db", "Ownership check records & parties; retained indefinitely", "Yes (shareholder/director names)"),
+        ("modules/raw_search/indexer.py", "%LOCALAPPDATA%\\ClearanceCheck\\raw_index.db", "SQLite FTS5 text search index; rebuilt on refresh", "No (public regulatory list records)"),
     ]
     create_re = re.compile(r"CREATE TABLE IF NOT EXISTS\s+(\w+)\s*\((.*?)\)", re.DOTALL | re.IGNORECASE)
     for rel_path, db_path, retention, pdata in schema_sources:
@@ -510,10 +510,10 @@ def gather_data_inventory() -> List[Dict[str, Any]]:
 
     # Non-SQLite files written by the app
     file_entries = [
-        ("%LOCALAPPDATA%\\NaughtyOrNot\\settings.json", "settings.json", "window geometry, user preferences", "No (local UI preferences)", "Overwritten on window close / setting change", "None (OS NTFS)"),
-        ("%LOCALAPPDATA%\\NaughtyOrNot\\reports\\*.pdf", "PDF Screening Report", "query, matches, timestamps, Windows username", "Yes", "Retained until user deletes", "None (OS NTFS)"),
-        ("%LOCALAPPDATA%\\NaughtyOrNot\\reports\\*.xlsx", "Excel Screening Report", "query, matches, full records, Windows username", "Yes", "Retained until user deletes", "None (OS NTFS)"),
-        ("%LOCALAPPDATA%\\NaughtyOrNot\\lists\\*", "Downloaded list snapshots", "raw CSV/XML/PDF/JSON source files", "No (public lists)", "Replaced on successful refresh", "None (OS NTFS)"),
+        ("%LOCALAPPDATA%\\ClearanceCheck\\settings.json", "settings.json", "window geometry, user preferences", "No (local UI preferences)", "Overwritten on window close / setting change", "None (OS NTFS)"),
+        ("%LOCALAPPDATA%\\ClearanceCheck\\reports\\*.pdf", "PDF Screening Report", "query, matches, timestamps, Windows username", "Yes", "Retained until user deletes", "None (OS NTFS)"),
+        ("%LOCALAPPDATA%\\ClearanceCheck\\reports\\*.xlsx", "Excel Screening Report", "query, matches, full records, Windows username", "Yes", "Retained until user deletes", "None (OS NTFS)"),
+        ("%LOCALAPPDATA%\\ClearanceCheck\\lists\\*", "Downloaded list snapshots", "raw CSV/XML/PDF/JSON source files", "No (public lists)", "Replaced on successful refresh", "None (OS NTFS)"),
         ("Windows Credential Manager (keyring)", "OpenSanctions API Key (optional)", "API secret token", "No (credential)", "Stored until cleared by user", "Windows DPAPI via keyring"),
     ]
     for store, tname, cols, pdata, ret, enc in file_entries:
@@ -936,7 +936,7 @@ def generate_architecture_diagram(facts: Dict[str, Any], out_path: Path) -> None
         "truststore (Windows Cert Store)",
     ], fill="#FFFFFF", outline=BORDER)
 
-    box(455, 495, 1105, 620, "Local Persistence (%LOCALAPPDATA%\\NaughtyOrNot)", [
+    box(455, 495, 1105, 620, "Local Persistence (%LOCALAPPDATA%\\ClearanceCheck)", [
         "logs/screening.db (SQLite WAL): screening_logs, screening_hits, records, source_events, ownership_*",
         "raw_index.db (SQLite FTS5): raw_index, source_meta | lists/ (downloaded CSV/XML/PDF/JSON)",
         "reports/*.pdf, *.xlsx | settings.json | Optional API key in Windows Credential Manager (DPAPI)",
@@ -1151,7 +1151,23 @@ def generate_annexes(facts: Dict[str, Any]) -> None:
         for r in m["runs"]
     ]
     _style_sheet(ws_raw, ["Run #", "Cold Start (s)", "First Search (s)", "Idle Memory (MB)", "Peak Memory (MB)"], raw_rows)
+
+    peak_mem_file = ROOT / "reviews" / "t21_peak_memory.json"
+    if peak_mem_file.is_file():
+        pm_data = json.loads(peak_mem_file.read_text(encoding="utf-8"))
+        ws_pm = wb_e.create_sheet("Peak Memory Workloads")
+        pm_rows = [
+            [w, d["peak_mb_min"], d["peak_mb_median"], d["peak_mb_max"], d["elapsed_s_median"], "Measured (50ms process-tree, 5 runs)"]
+            for w, d in pm_data.items()
+        ]
+        _style_sheet(ws_pm, ["Workload", "Min Peak (MB)", "Median Peak (MB)", "Max Peak (MB)", "Median Elapsed (s)", "Evidence Tag"], pm_rows)
+
     wb_e.save(HANDOVER_DIR / "Annex_E_Measurements.xlsx")
+
+    # Annex F: Security Exceptions (copy of docs/SECURITY_EXCEPTIONS.md)
+    sec_exc = ROOT / "docs" / "SECURITY_EXCEPTIONS.md"
+    if sec_exc.is_file():
+        (HANDOVER_DIR / "Annex_F_Security_Exceptions.md").write_text(sec_exc.read_text(encoding="utf-8"), encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
@@ -1253,6 +1269,10 @@ def generate_technical_note_docx(facts: Dict[str, Any], diagram_path: Path) -> N
         for s in facts["sources"]
     ]
     add_table(["Source ID", "Publisher", "Format", "Records (Live DB)", "Pub. Date", "Refresh Rule"], src_rows)
+    doc.add_paragraph(
+        "EU High-Risk Third Countries (Commission Delegated Regulation (EU) 2016/1675, as amended by (EU) 2026/46 and (EU) 2026/83) "
+        "is evaluated as a country risk flag separate from FATF; BIS Denied Persons List (DPL) is covered through US CSL (us_csl) [Observed in code]."
+    )
 
     # 4. Architecture as Built
     add_heading_1("4. Architecture as Built")
@@ -1289,10 +1309,10 @@ def generate_technical_note_docx(facts: Dict[str, Any], diagram_path: Path) -> N
     add_heading_1("6. Security and Data")
     sec = facts["security_scans"]
     add_bullet("Egress", f"{len(facts['egress'])} outbound domains identified (Annex C). Only api.opensanctions.org receives user query text, and only if the user explicitly enables optional OpenSanctions and provides an API key", "Observed in code")
-    add_bullet("Personal Data & Audit Log", "screening_logs, screening_hits, ownership_checks/parties, and exported PDF/XLSX files store Windows username, query inputs, and matched names in local unencrypted SQLite/files under %LOCALAPPDATA%\\NaughtyOrNot (Annex D)", "Observed in code")
+    add_bullet("Personal Data & Audit Log", "screening_logs, screening_hits, ownership_checks/parties, and exported PDF/XLSX files store Windows username, query inputs, and matched names in local unencrypted SQLite/files under %LOCALAPPDATA%\\ClearanceCheck (with one-time verified migration from legacy NaughtyOrNot) (Annex D)", "Observed in code")
     add_bullet("Keys & Secrets", "Optional OpenSanctions API key is stored in Windows Credential Manager (DPAPI via keyring). Secret scan found 0 hardcoded secrets in app/, modules/, config/", "Measured")
-    add_bullet("Vulnerability & Static Scans", f"pip-audit (--local): {sec['pip_audit'].get('vulnerabilities')} known vulnerabilities; Bandit (shipped code): {sec['bandit_shipped'].get('high')} high, {sec['bandit_shipped'].get('medium')} medium, {sec['bandit_shipped'].get('low')} low", "Measured")
-    add_bullet("Release Integrity", "CI builds on windows-latest with hash-pinned lock files and publishes SHA256.txt alongside the installer and portable zip; binaries are not Authenticode-signed", "Observed in code")
+    add_bullet("Vulnerability & Static Scans", f"pip-audit (--local): {sec['pip_audit'].get('vulnerabilities')} known vulnerabilities; Bandit (shipped code): {sec['bandit_shipped'].get('high')} high, {sec['bandit_shipped'].get('medium')} medium, {sec['bandit_shipped'].get('low')} low (7 documented # nosec annotations in Annex F / docs/SECURITY_EXCEPTIONS.md)", "Measured")
+    add_bullet("Release Integrity & Code Signing", "CI builds on windows-latest with hash-pinned lock files and publishes SHA256.txt alongside the installer and portable zip. Authenticode signing hooks (SignTool in setup.iss, signtool verify /pa /v in build-windows.yml, VSVersionInfo in Clearance Check.exe, docs/CODE_SIGNING.md) are ready and activate when WINDOWS_SIGNING_CERT_B64 is configured; current rc builds are unsigned pending certificate", "Observed in code")
 
     # 7. Deployment Requirements for Desktop Pilot
     add_heading_1("7. Deployment Requirements for the Desktop Pilot")
@@ -1407,6 +1427,7 @@ def run_c3_checks(facts: Dict[str, Any]) -> Dict[str, Any]:
         HANDOVER_DIR / "Annex_C_Egress_Allowlist.csv",
         HANDOVER_DIR / "Annex_D_Data_Inventory.xlsx",
         HANDOVER_DIR / "Annex_E_Measurements.xlsx",
+        HANDOVER_DIR / "Annex_F_Security_Exceptions.md",
     ]
     hygiene_hits: List[str] = []
     for path in c2_files:

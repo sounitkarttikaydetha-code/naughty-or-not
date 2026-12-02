@@ -343,8 +343,8 @@ class UBOEngine:
                     fatf_res = check_country(h.country)
                     if fatf_res.get("tier") != "NO_MATCH" or h.country.strip().lower() in high_risk_secrecy:
                         indicators.append(f"Entity registered in high-risk / FATF jurisdiction: {h.shareholder_name} ({h.country})")
-        except Exception:
-            pass
+        except (ImportError, OSError, ValueError, KeyError) as exc:
+            logger.warning("FATF check failed for ownership holding: %s", exc)
 
         # 3. Nominee, trust, or bearer-type holdings
         for h in holdings:

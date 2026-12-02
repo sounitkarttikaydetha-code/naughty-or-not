@@ -127,7 +127,33 @@ jobs:
 
       - name: Build PyInstaller Desktop App
         run: |
-          .\.ci-venv\Scripts\pyinstaller.exe installer/build.spec --clean --noconfirm
+          .\.ci-venv\Scripts\python.exe -m PyInstaller installer/build.spec --clean --noconfirm
+
+      - name: Sign Desktop Executables (if signing secret is configured)
+        env:
+          WINDOWS_SIGNING_CERT_B64: ${{ secrets.WINDOWS_SIGNING_CERT_B64 }}
+          WINDOWS_SIGNING_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERT_PASSWORD }}
+          WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_CERT_B64)) {
+            Write-Host "Signing secret WINDOWS_SIGNING_CERT_B64 not configured; proceeding with unsigned build."
+            exit 0
+          }
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) {
+            throw "signtool.exe not found on runner"
+          }
+          $tsUrl = if ([string]::IsNullOrWhiteSpace($env:WINDOWS_TIMESTAMP_URL)) { "http://timestamp.digicert.com" } else { $env:WINDOWS_TIMESTAMP_URL }
+          $pfxPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+          try {
+            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_SIGNING_CERT_B64))
+            & $signtool.FullName sign /f $pfxPath /p $env:WINDOWS_SIGNING_CERT_PASSWORD /fd SHA256 /tr $tsUrl /td SHA256 "dist/NaughtyOrNot/Clearance Check.exe"
+            if ($LASTEXITCODE -ne 0) { throw "signtool sign failed for Clearance Check.exe" }
+            & $signtool.FullName verify /pa /v "dist/NaughtyOrNot/Clearance Check.exe"
+            if ($LASTEXITCODE -ne 0) { throw "signtool verify failed for Clearance Check.exe" }
+          } finally {
+            if (Test-Path $pfxPath) { Remove-Item $pfxPath -Force }
+          }
 
       - name: Run Release Hygiene Check on App Bundle
         run: |
@@ -139,6 +165,10 @@ jobs:
 
       - name: Package Installer, Portable Zip, and SHA256.txt
         if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          WINDOWS_SIGNING_CERT_B64: ${{ secrets.WINDOWS_SIGNING_CERT_B64 }}
+          WINDOWS_SIGNING_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERT_PASSWORD }}
+          WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
         run: |
           $tag = "${{ github.ref_name }}"
           $ver = $tag.TrimStart('v')
@@ -150,9 +180,29 @@ jobs:
           } else {
             $isccPath = $iscc.Source
           }
-          & $isccPath "installer\setup.iss"
-          $setupExe = Get-ChildItem "dist\installer\ClearanceCheck_Setup_*.exe" | Select-Object -First 1
-          Copy-Item $setupExe.FullName "dist\release\ClearanceCheck_Setup_${tag}.exe" -Force
+          $pfxPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+          $signedBuild = $false
+          try {
+            if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_CERT_B64)) {
+              $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+              $tsUrl = if ([string]::IsNullOrWhiteSpace($env:WINDOWS_TIMESTAMP_URL)) { "http://timestamp.digicert.com" } else { $env:WINDOWS_TIMESTAMP_URL }
+              [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_SIGNING_CERT_B64))
+              $signCmd = "`"$($signtool.FullName)`" sign /f `"$pfxPath`" /p `"$($env:WINDOWS_SIGNING_CERT_PASSWORD)`" /fd SHA256 /tr $tsUrl /td SHA256 `$f"
+              & $isccPath "/DENABLE_SIGNING=1" "/Ssigntool=$signCmd" "installer\setup.iss"
+              $signedBuild = $true
+            } else {
+              & $isccPath "installer\setup.iss"
+            }
+            if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+            $setupExe = Get-ChildItem "dist\installer\ClearanceCheck_Setup_*.exe" | Select-Object -First 1
+            Copy-Item $setupExe.FullName "dist\release\ClearanceCheck_Setup_${tag}.exe" -Force
+            if ($signedBuild) {
+              & $signtool.FullName verify /pa /v "dist\release\ClearanceCheck_Setup_${tag}.exe"
+              if ($LASTEXITCODE -ne 0) { throw "signtool verify failed for installer" }
+            }
+          } finally {
+            if (Test-Path $pfxPath) { Remove-Item $pfxPath -Force }
+          }
           Copy-Item "RELEASE_NOTES.md" "dist\release\RELEASE_NOTES.md" -Force
           $setupHash = (Get-FileHash -Algorithm SHA256 "dist\release\ClearanceCheck_Setup_${tag}.exe").Hash.ToLower()
           $zipHash = (Get-FileHash -Algorithm SHA256 "dist\release\ClearanceCheck_${tag}_Portable.zip").Hash.ToLower()

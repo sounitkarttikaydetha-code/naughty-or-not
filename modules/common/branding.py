@@ -5,6 +5,7 @@ Single source of truth loaded from config/branding.yaml.
 
 from pathlib import Path
 from typing import Any, Dict
+import logging
 import yaml
 
 BRANDING_YAML = Path(__file__).resolve().parent.parent.parent / "config" / "branding.yaml"
@@ -24,8 +25,8 @@ def load_branding() -> Dict[str, str]:
             with open(BRANDING_YAML, "r", encoding="utf-8") as f:
                 data = yaml.safe_load(f) or {}
             return {**_defaults, **data}
-        except Exception:
-            pass
+        except (OSError, yaml.YAMLError) as exc:
+            logging.getLogger(__name__).debug("Branding config fallback to defaults: %s", exc)
     return dict(_defaults)
 
 

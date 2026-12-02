@@ -6,21 +6,24 @@ Fully self-contained, zero background services, dynamic port allocation, clean p
 """
 
 import ctypes
+import http.client
+import logging
 import os
 import signal
 import socket
 import sys
 import threading
 import time
-import urllib.request
 from pathlib import Path
+
+_logger = logging.getLogger(__name__)
 
 # Corporate SSL verification via Windows Certificate Store
 try:
     import truststore
     truststore.inject_into_ssl()
-except Exception:
-    pass
+except (ImportError, OSError, RuntimeError) as exc:
+    _logger.debug("Truststore SSL injection skipped: %s", exc)
 
 MUTEX_NAME = "NaughtyOrNot_SingleInstance_Mutex"
 APP_TITLE = f"{APP_NAME} — {MAIN_TITLE} — {VERSION_LABEL}"
@@ -42,8 +45,8 @@ def get_work_area_dimensions() -> tuple[int, int]:
                 work_h = rect.bottom - rect.top
                 target_w = max(1000, min(1500, int(work_w * 0.90)))
                 target_h = max(640, min(950, int(work_h * 0.90)))
-        except Exception:
-            pass
+        except (OSError, AttributeError, ValueError) as exc:
+            _logger.debug("Work area query failed, using default dimensions: %s", exc)
     return target_w, target_h
 
 
@@ -96,8 +99,8 @@ def check_webview2_installed() -> bool:
                     val, _ = winreg.QueryValueEx(k, "pv")
                     if val and str(val).strip():
                         return True
-            except Exception:
-                pass
+            except OSError:
+                _logger.debug("WebView2 registry key not found: %s", key_path)
 
     # Also check if Edge executable directory exists
     edge_paths = [
@@ -148,8 +151,8 @@ def shutdown_cleanly():
             import sqlite3
             with sqlite3.connect(str(DB_PATH)) as con:
                 con.execute("PRAGMA wal_checkpoint(FULL);")
-    except Exception:
-        pass
+    except (ImportError, OSError, Exception) as exc:
+        _logger.debug("Audit DB WAL checkpoint skipped on shutdown: %s", exc)
 
     try:
         from modules.common.paths import INDEX_DB_PATH
@@ -157,16 +160,16 @@ def shutdown_cleanly():
             import sqlite3
             with sqlite3.connect(str(INDEX_DB_PATH)) as con:
                 con.execute("PRAGMA wal_checkpoint(FULL);")
-    except Exception:
-        pass
+    except (ImportError, OSError, Exception) as exc:
+        _logger.debug("Index DB WAL checkpoint skipped on shutdown: %s", exc)
 
     try:
         from streamlit.web.server.server import Server
         server = Server.get_current()
         if server:
             server.stop()
-    except Exception:
-        pass
+    except (ImportError, RuntimeError, AttributeError) as exc:
+        _logger.debug("Streamlit server stop skipped: %s", exc)
 
 
 def main():
@@ -175,11 +178,11 @@ def main():
         try:
             # 2 = PROCESS_PER_MONITOR_DPI_AWARE
             ctypes.windll.shcore.SetProcessDpiAwareness(2)
-        except Exception:
+        except (OSError, AttributeError):
             try:
                 ctypes.windll.user32.SetProcessDPIAware()
-            except Exception:
-                pass
+            except (OSError, AttributeError) as exc:
+                _logger.debug("DPI awareness setting skipped: %s", exc)
 
     # 1. Single instance check
     if not check_single_instance():
@@ -209,7 +212,11 @@ def main():
         app_data = exe_dir / "data"
     else:
         local_app = os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))
-        app_data = Path(local_app) / "NaughtyOrNot"
+        try:
+            from modules.common.paths import get_app_data_dir
+            app_data = get_app_data_dir()
+        except (ImportError, OSError):
+            app_data = Path(local_app) / "ClearanceCheck"
     app_data.mkdir(parents=True, exist_ok=True)
     os.environ["NAUGHTY_DATA_DIR"] = str(app_data)
 
@@ -229,13 +236,13 @@ def main():
             try:
                 from modules.common.records_store import populate_records_cache
                 populate_records_cache(force=False)
-            except Exception:
-                pass
+            except (ImportError, OSError, RuntimeError) as exc:
+                _logger.debug("Background records cache warmup skipped: %s", exc)
             try:
                 from modules.common.list_updater import ensure_text_search_index
                 ensure_text_search_index()
-            except Exception:
-                pass
+            except (ImportError, OSError, RuntimeError) as exc:
+                _logger.debug("Background text search index warmup skipped: %s", exc)
         threading.Thread(target=warmup_engine_and_cache, daemon=True, name="EngineWarmupThread").start()
     except Exception as e:
         print(f"Notice: Background engine warm-up: {e}")
@@ -264,16 +271,16 @@ def main():
     st_config.set_option("client.toolbarMode", "viewer")
     try:
         st_config.set_option("client.showDeployButton", False)
-    except Exception:
-        pass
+    except (RuntimeError, ValueError, KeyError) as exc:
+        _logger.debug("Streamlit showDeployButton option skipped: %s", exc)
     try:
         st_config.set_option("theme.base", "light")
         st_config.set_option("theme.primaryColor", "#0F52BA")
         st_config.set_option("theme.backgroundColor", "#F8FAFC")
         st_config.set_option("theme.secondaryBackgroundColor", "#FFFFFF")
         st_config.set_option("theme.textColor", "#0F172A")
-    except Exception:
-        pass
+    except (RuntimeError, ValueError, KeyError) as exc:
+        _logger.debug("Streamlit theme option skipped: %s", exc)
 
     app_py_path = str(root / "app" / "app.py")
     server_thread = threading.Thread(
@@ -283,25 +290,27 @@ def main():
     server_thread.start()
 
     # 6. Wait for server to be responsive
-    health_url = f"http://127.0.0.1:{port}/_stcore/health"
     ready = False
     for _ in range(90):
         time.sleep(0.5)
         try:
-            with urllib.request.urlopen(health_url, timeout=1) as resp:
-                if resp.status == 200:
-                    ready = True
-                    break
-        except Exception:
-            pass
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
+            conn.request("GET", "/_stcore/health")
+            resp = conn.getresponse()
+            conn.close()
+            if resp.status == 200:
+                ready = True
+                break
+        except (OSError, http.client.HTTPException) as exc:
+            _logger.debug("Waiting for local server health: %s", exc)
 
     if not ready:
         msg = f"{APP_NAME} failed to start its local engine within timeout.\n\nPlease ensure no local antivirus is blocking port {port}."
         if sys.platform == "win32":
             try:
                 ctypes.windll.user32.MessageBoxW(0, msg, f"{APP_NAME} — Engine Startup Timeout", 0x10)
-            except Exception:
-                pass
+            except (OSError, AttributeError) as exc:
+                _logger.debug("MessageBoxW failed: %s", exc)
         print(msg, file=sys.stderr)
         sys.exit(1)
 
@@ -343,8 +352,8 @@ def main():
                 "x": window.x,
                 "y": window.y,
             })
-        except Exception:
-            pass
+        except (OSError, ValueError, RuntimeError) as exc:
+            _logger.debug("Failed to save window geometry: %s", exc)
 
         # Clean process shutdown — flush databases and stop server
         shutdown_cleanly()
@@ -353,23 +362,24 @@ def main():
         try:
             from modules.common.source_manager import stop_periodic_source_refresh_worker
             stop_periodic_source_refresh_worker()
-        except Exception:
-            pass
+        except (ImportError, RuntimeError) as exc:
+            _logger.debug("Stop periodic refresh worker skipped: %s", exc)
 
         # Watchdog: wait up to 5s before force-killing if process remains hung
         def watchdog_force_kill():
             time.sleep(5.0)
             if sys.platform == "win32":
                 try:
-                    import subprocess
-                    subprocess.run(
-                        ["taskkill", "/F", "/T", "/PID", str(os.getpid())],
+                    import subprocess  # nosec B404
+                    _taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe")
+                    subprocess.run(  # nosec B603
+                        [_taskkill, "/F", "/T", "/PID", str(os.getpid())],
                         shell=False,
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL,
                     )
-                except Exception:
-                    pass
+                except (OSError, ValueError) as exc:
+                    _logger.debug("Watchdog taskkill skipped: %s", exc)
             os._exit(0)
 
         threading.Thread(target=watchdog_force_kill, daemon=True, name="ShutdownWatchdog").start()
@@ -392,7 +402,7 @@ if __name__ == "__main__":
         if sys.platform == "win32":
             try:
                 ctypes.windll.user32.MessageBoxW(0, err_msg, f"{APP_NAME} — Launch Error", 0x10)
-            except Exception:
-                pass
+            except (OSError, AttributeError) as mb_exc:
+                _logger.debug("Launch error MessageBoxW failed: %s", mb_exc)
         print(err_msg, file=sys.stderr)
         sys.exit(1)

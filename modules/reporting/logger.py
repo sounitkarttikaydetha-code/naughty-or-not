@@ -24,12 +24,12 @@ def _get_base_data_dir() -> Path:
     try:
         from modules.common.paths import get_app_data_dir
         return get_app_data_dir()
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logging.getLogger(__name__).debug("Logger data dir fallback: %s", exc)
     if getattr(sys, "frozen", False):
         local_app = os.environ.get("LOCALAPPDATA")
         if local_app:
-            return Path(local_app) / "NaughtyOrNot"
+            return Path(local_app) / "ClearanceCheck"
     base = Path(__file__).resolve().parent.parent.parent
     try:
         test_dir = base / "logs"
@@ -41,7 +41,7 @@ def _get_base_data_dir() -> Path:
     except (OSError, PermissionError):
         local_app = os.environ.get("LOCALAPPDATA")
         if local_app:
-            return Path(local_app) / "NaughtyOrNot"
+            return Path(local_app) / "ClearanceCheck"
         return base
 
 
@@ -82,8 +82,8 @@ def emit_structured_stdout_log(
     try:
         sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
         sys.stdout.flush()
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logging.getLogger(__name__).debug("Logger data dir fallback: %s", exc)
 
 APP_VERSION = "1.1.3"
 
@@ -97,8 +97,8 @@ def get_db_connection(db_path: Optional[Path] = None) -> sqlite3.Connection:
         conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute("PRAGMA synchronous=NORMAL;")
         conn.execute("PRAGMA busy_timeout = 10000;")
-    except Exception:
-        pass
+    except sqlite3.Error as exc:
+        logging.getLogger(__name__).debug("Audit DB SQLite pragma skipped: %s", exc)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS screening_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

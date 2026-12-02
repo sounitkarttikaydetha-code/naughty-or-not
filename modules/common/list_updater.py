@@ -38,7 +38,7 @@ def copy_tree_files(src: Path, dst: Path) -> None:
 
 def init_lists_from_seed() -> bool:
     """
-    Ensure the user data directory (%LOCALAPPDATA%\\NaughtyOrNot\\lists) is populated
+    Ensure the user data directory (%LOCALAPPDATA%\\ClearanceCheck\\lists) is populated
     with the bundled seed sanction lists on first run.
     """
     lists_dir = get_lists_dir()
@@ -69,8 +69,8 @@ def get_lists_date() -> str:
                 dates.append(d)
         if dates:
             return max(dates)
-    except Exception:
-        pass
+    except (ImportError, OSError, ValueError) as exc:
+        logging.getLogger(__name__).debug("Could not read lists date: %s", exc)
     return "Not stated by publisher"
 
 

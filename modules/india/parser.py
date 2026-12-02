@@ -26,8 +26,8 @@ def _resolve_india_file(filename: str) -> Path:
         seed = get_seed_data_dir() / "india" / filename
         if seed.is_file():
             return seed
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logger.debug("India file path fallback for %s: %s", filename, exc)
     return Path(__file__).resolve().parent.parent.parent / "data" / "india" / filename
 
 
@@ -40,8 +40,8 @@ def _resolve_india_data_dir() -> Path:
         seed = get_seed_data_dir() / "india"
         if seed.is_dir():
             return seed
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logger.debug("India data dir fallback: %s", exc)
     return Path(__file__).resolve().parent.parent.parent / "data" / "india"
 
 DATA_DIR = _resolve_india_data_dir()
@@ -306,8 +306,8 @@ def parse_fourth_schedule(html_path: Optional[Path] = None, allow_fallback: bool
                     jdata = json.loads(content)
                     if isinstance(jdata, list):
                         raw_records = [str(x) for x in jdata if x]
-                except Exception:
-                    pass
+                except (ValueError, TypeError) as exc:
+                    logger.debug("India JSON parse fallback to HTML for %s: %s", path, exc)
             if not raw_records:
                 matches = re.findall(
                     r'<div[^>]*class="[^"]*documentRecordTitle[^"]*"[^>]*>(.*?)</div>',
@@ -337,16 +337,16 @@ def parse_fourth_schedule(html_path: Optional[Path] = None, allow_fallback: bool
                     clean_t = " ".join(re.sub(r"<[^>]+>", " ", m).split())
                     if clean_t and clean_t not in full_found:
                         full_found.append(clean_t)
-            except Exception:
-                pass
+            except OSError as exc:
+                logger.warning("Failed reading %s: %s", all_pages, exc)
         if len(full_found) < 50 and fallback.is_file():
             try:
                 fb_data = json.load(fallback.open(encoding="utf-8"))
                 for fb in fb_data:
                     if fb not in full_found:
                         full_found.append(fb)
-            except Exception:
-                pass
+            except (OSError, ValueError) as exc:
+                logger.warning("Failed reading fallback %s: %s", fallback, exc)
         if full_found:
             for r in raw_records:
                 if r not in full_found:
@@ -461,16 +461,16 @@ def parse_unlawful_associations(html_path: Optional[Path] = None, allow_fallback
                     clean_t = " ".join(re.sub(r"<[^>]+>", " ", m).split())
                     if clean_t and clean_t not in full_found:
                         full_found.append(clean_t)
-            except Exception:
-                pass
+            except OSError as exc:
+                logger.warning("Failed reading %s: %s", all_pages, exc)
         if len(full_found) < 20 and fallback.is_file():
             try:
                 fb_data = json.load(fallback.open(encoding="utf-8"))
                 for fb in fb_data:
                     if fb not in full_found:
                         full_found.append(fb)
-            except Exception:
-                pass
+            except (OSError, ValueError) as exc:
+                logger.warning("Failed reading fallback %s: %s", fallback, exc)
         if full_found:
             for r in raw_records:
                 if r not in full_found:
