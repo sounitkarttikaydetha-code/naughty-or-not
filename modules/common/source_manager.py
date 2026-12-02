@@ -425,8 +425,9 @@ def _normalize_fallback_to_csv(tmp_path: Path, source_url: str, spec: Dict[str, 
                 if ft_res and (ft_res.get("black_list") or ft_res.get("grey_list")):
                     ft_res["source_url"] = source_url
                     tmp_path.write_text(json.dumps(ft_res, indent=2, ensure_ascii=False), encoding="utf-8")
-        except (ValueError, TypeError) as exc:
-            logger.debug("Invalid last_verified timestamp %r: %s", last_verified_str, exc)
+        except (OSError, ValueError, TypeError, ImportError) as exc:
+            logger.warning("FATF JSON normalization failed for %s: %s", tmp_path, exc)
+            raise ValueError(f"FATF JSON normalization failed: {exc}") from exc
         return
     if spec.get("expected", {}).get("format", "").lower() != "csv":
         return

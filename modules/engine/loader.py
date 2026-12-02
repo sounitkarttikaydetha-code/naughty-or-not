@@ -166,7 +166,7 @@ def load_ofac_sdn(path: Path) -> Tuple[List[EntityRecord], str]:
         r = csv.reader(f)
         r = csv.reader(f)
         for row in r:
-            if not row or len(row) < 2:
+            if not row or len(row) < 4:
                 continue
             ent_num = row[0].strip()
             if not ent_num.isdigit():
@@ -302,6 +302,8 @@ def load_ofac_sdn(path: Path) -> Tuple[List[EntityRecord], str]:
         raise SourceLoadError(f'Source parse failed: {e}') from e
     finally:
         f.close()
+    if not records:
+        raise SourceLoadError("us_ofac_sdn.csv: parsed 0 valid records (empty or invalid schema)")
     return records, list_hash
 
 
@@ -426,6 +428,8 @@ def load_us_csl(path: Path) -> Tuple[List[EntityRecord], str]:
         raise SourceLoadError(f'Source parse failed: {e}') from e
     finally:
         f.close()
+    if not records:
+        raise SourceLoadError("us_csl.csv: parsed 0 valid records (empty or invalid schema)")
     return records, list_hash
 
 

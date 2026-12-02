@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   evidence_integrity:
@@ -125,35 +126,47 @@ jobs:
         run: |
           .\.ci-venv\Scripts\python.exe scripts/dev/run_mutation_check.py
 
-      - name: Build PyInstaller Desktop App
+      - name: Build Desktop App
         run: |
           .\.ci-venv\Scripts\python.exe -m PyInstaller installer/build.spec --clean --noconfirm
 
-      - name: Sign Desktop Executables (if signing secret is configured)
+      - name: Azure Login (OIDC, owner release tags only)
+        if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push' && github.repository_owner == 'sounitkarttikaydetha-code' && vars.AZURE_CLIENT_ID != ''
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign Desktop App with Azure Artifact Signing
+        if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push' && github.repository_owner == 'sounitkarttikaydetha-code' && vars.AZURE_SIGNING_ENDPOINT != ''
+        uses: azure/artifact-signing-action@v1
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          artifact-signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_CERT_PROFILE }}
+          files-folder: dist/NaughtyOrNot
+          files-folder-filter: Clearance Check.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Sign Desktop App with CA Cloud Key (if configured)
+        if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push' && github.repository_owner == 'sounitkarttikaydetha-code' && vars.AZURE_SIGNING_ENDPOINT == '' && vars.CLOUD_SIGNING_CMD != ''
         env:
-          WINDOWS_SIGNING_CERT_B64: ${{ secrets.WINDOWS_SIGNING_CERT_B64 }}
-          WINDOWS_SIGNING_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERT_PASSWORD }}
-          WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
+          CLOUD_SIGNING_CMD: ${{ vars.CLOUD_SIGNING_CMD }}
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_CERT_B64)) {
-            Write-Host "Signing secret WINDOWS_SIGNING_CERT_B64 not configured; proceeding with unsigned build."
-            exit 0
-          }
+          $cmd = $env:CLOUD_SIGNING_CMD.Replace('{file}', '"dist/NaughtyOrNot/Clearance Check.exe"')
+          cmd.exe /C $cmd
+          if ($LASTEXITCODE -ne 0) { throw "CA cloud signing failed for Clearance Check.exe" }
+
+      - name: Verify Desktop App Signature (when signing enabled)
+        if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push' && github.repository_owner == 'sounitkarttikaydetha-code' && (vars.AZURE_SIGNING_ENDPOINT != '' || vars.CLOUD_SIGNING_CMD != '')
+        run: |
           $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
-          if (-not $signtool) {
-            throw "signtool.exe not found on runner"
-          }
-          $tsUrl = if ([string]::IsNullOrWhiteSpace($env:WINDOWS_TIMESTAMP_URL)) { "http://timestamp.digicert.com" } else { $env:WINDOWS_TIMESTAMP_URL }
-          $pfxPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
-          try {
-            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_SIGNING_CERT_B64))
-            & $signtool.FullName sign /f $pfxPath /p $env:WINDOWS_SIGNING_CERT_PASSWORD /fd SHA256 /tr $tsUrl /td SHA256 "dist/NaughtyOrNot/Clearance Check.exe"
-            if ($LASTEXITCODE -ne 0) { throw "signtool sign failed for Clearance Check.exe" }
-            & $signtool.FullName verify /pa /v "dist/NaughtyOrNot/Clearance Check.exe"
-            if ($LASTEXITCODE -ne 0) { throw "signtool verify failed for Clearance Check.exe" }
-          } finally {
-            if (Test-Path $pfxPath) { Remove-Item $pfxPath -Force }
-          }
+          if (-not $signtool) { throw "signtool.exe not found on runner" }
+          & $signtool.FullName verify /pa /v "dist/NaughtyOrNot/Clearance Check.exe"
+          if ($LASTEXITCODE -ne 0) { throw "signtool verify failed for Clearance Check.exe" }
 
       - name: Run Release Hygiene Check on App Bundle
         run: |
@@ -164,14 +177,11 @@ jobs:
           .\.ci-venv\Scripts\python.exe scripts/dev/bundle_smoke_test.py dist/NaughtyOrNot
 
       - name: Package Installer, Portable Zip, and SHA256.txt
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push' && github.repository_owner == 'sounitkarttikaydetha-code'
         env:
-          WINDOWS_SIGNING_CERT_B64: ${{ secrets.WINDOWS_SIGNING_CERT_B64 }}
-          WINDOWS_SIGNING_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERT_PASSWORD }}
-          WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
+          CLOUD_SIGNING_CMD: ${{ vars.CLOUD_SIGNING_CMD }}
         run: |
           $tag = "${{ github.ref_name }}"
-          $ver = $tag.TrimStart('v')
           New-Item -ItemType Directory -Force -Path dist/release | Out-Null
           Compress-Archive -Path "dist/NaughtyOrNot/*" -DestinationPath "dist/release/ClearanceCheck_${tag}_Portable.zip" -Force
           $iscc = Get-Command iscc -ErrorAction SilentlyContinue
@@ -180,30 +190,46 @@ jobs:
           } else {
             $isccPath = $iscc.Source
           }
-          $pfxPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
-          $signedBuild = $false
-          try {
-            if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_CERT_B64)) {
-              $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
-              $tsUrl = if ([string]::IsNullOrWhiteSpace($env:WINDOWS_TIMESTAMP_URL)) { "http://timestamp.digicert.com" } else { $env:WINDOWS_TIMESTAMP_URL }
-              [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_SIGNING_CERT_B64))
-              $signCmd = "`"$($signtool.FullName)`" sign /f `"$pfxPath`" /p `"$($env:WINDOWS_SIGNING_CERT_PASSWORD)`" /fd SHA256 /tr $tsUrl /td SHA256 `$f"
-              & $isccPath "/DENABLE_SIGNING=1" "/Ssigntool=$signCmd" "installer\setup.iss"
-              $signedBuild = $true
-            } else {
-              & $isccPath "installer\setup.iss"
-            }
-            if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
-            $setupExe = Get-ChildItem "dist\installer\ClearanceCheck_Setup_*.exe" | Select-Object -First 1
-            Copy-Item $setupExe.FullName "dist\release\ClearanceCheck_Setup_${tag}.exe" -Force
-            if ($signedBuild) {
-              & $signtool.FullName verify /pa /v "dist\release\ClearanceCheck_Setup_${tag}.exe"
-              if ($LASTEXITCODE -ne 0) { throw "signtool verify failed for installer" }
-            }
-          } finally {
-            if (Test-Path $pfxPath) { Remove-Item $pfxPath -Force }
+          if (-not [string]::IsNullOrWhiteSpace($env:CLOUD_SIGNING_CMD)) {
+            $signCmd = $env:CLOUD_SIGNING_CMD.Replace('{file}', '$f')
+            & $isccPath "/DENABLE_SIGNING=1" "/Ssigntool=$signCmd" "installer\setup.iss"
+          } else {
+            & $isccPath "installer\setup.iss"
+          }
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          $setupExe = Get-ChildItem "dist\installer\ClearanceCheck_Setup_*.exe" | Select-Object -First 1
+          Copy-Item $setupExe.FullName "dist\release\ClearanceCheck_Setup_${tag}.exe" -Force
+
+      - name: Sign Installer with Azure Artifact Signing
+        if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push' && github.repository_owner == 'sounitkarttikaydetha-code' && vars.AZURE_SIGNING_ENDPOINT != ''
+        uses: azure/artifact-signing-action@v1
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          artifact-signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_CERT_PROFILE }}
+          files-folder: dist/release
+          files-folder-filter: ClearanceCheck_Setup_*.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Verify Installer Signature & Finalize SHA256.txt
+        if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push' && github.repository_owner == 'sounitkarttikaydetha-code'
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $signed = ("${{ vars.AZURE_SIGNING_ENDPOINT }}" -ne "") -or ("${{ vars.CLOUD_SIGNING_CMD }}" -ne "")
+          if ($signed) {
+            $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+            if (-not $signtool) { throw "signtool.exe not found on runner" }
+            & $signtool.FullName verify /pa /v "dist\release\ClearanceCheck_Setup_${tag}.exe"
+            if ($LASTEXITCODE -ne 0) { throw "signtool verify failed for installer" }
+          } else {
+            Write-Host "No signing configuration set; labelling release as unsigned build."
           }
           Copy-Item "RELEASE_NOTES.md" "dist\release\RELEASE_NOTES.md" -Force
+          if (-not $signed) {
+            Add-Content -Path "dist\release\RELEASE_NOTES.md" -Value "`n_Note: This release is an unsigned build._"
+          }
           $setupHash = (Get-FileHash -Algorithm SHA256 "dist\release\ClearanceCheck_Setup_${tag}.exe").Hash.ToLower()
           $zipHash = (Get-FileHash -Algorithm SHA256 "dist\release\ClearanceCheck_${tag}_Portable.zip").Hash.ToLower()
           @(
