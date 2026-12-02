@@ -4,7 +4,7 @@
 
 Clearance Check is a standalone Windows desktop application for screening individuals, companies, airlines, aircraft, vessels, and countries against official government sanctions, aviation safety, and high-risk jurisdiction lists.
 
-![Clearance Check Screenshot](assets/screenshot_main.png)
+![Clearance Check Screenshot](docs/screenshot_main.png)
 
 ---
 
