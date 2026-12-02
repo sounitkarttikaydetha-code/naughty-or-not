@@ -53,7 +53,16 @@ Clearance Check is a standalone Windows desktop application for screening indivi
 
 ---
 
-## Privacy, Support, Licence & Notices
+## Running from Source (Optional)
+For developers building or testing from source:
+```powershell
+python scripts/init_data.py
+python app/desktop_launcher.py
+```
+
+---
+
+## Compliance & Governance (Privacy, Support, Licence & Notices)
 - **Privacy:** Queries and screening logs stay in your local application folder (`%LOCALAPPDATA%\ClearanceCheck\logs\screening.db` and `reports\`, with a one-time verified copy from the legacy `NaughtyOrNot` folder). See [docs/PRIVACY_NOTICE.md](docs/PRIVACY_NOTICE.md).
 - **Support:** Raise issues or questions on the GitHub repository Issues tab.
 - **Licence & Notices:** Licensed under the terms in [LICENSE.md](LICENSE.md). Third-party open-source notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/NOTICE.md](docs/NOTICE.md).
