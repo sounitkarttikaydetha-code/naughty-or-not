@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - 'canary/**'
       - 'wip/canary.*'
     tags:
       - 'v*-canary.*'
