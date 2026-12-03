@@ -702,17 +702,28 @@ with st.sidebar:
             eg_stat = eg_state.get("status", "NOT_COMPLETED")
             eg_msg = eg_state.get("message", "")
             eg_last = str(eg_state.get("last_checked") or "")[:19]
-            eg_seen = eg_state.get("last_notification_date_seen") or "None recorded"
+            eg_route = eg_state.get("route_used") or "none"
+            eg_seen_dt = eg_state.get("last_notification_date_seen") or ""
+            eg_seen_title = eg_state.get("last_notification_title_seen") or ""
+            eg_seen_txt = f"{eg_seen_dt} — {eg_seen_title[:80]}" if eg_seen_dt else "None recorded"
+            eg_cov = eg_state.get("covered_by_mha_copy")
+            cov_txt = "Covered by our MHA copy" if eg_cov is True else ("Not covered — Update due" if eg_cov is False else "Coverage unverified")
+            row_summary = (
+                f"e-Gazette UAPA Tracker: {eg_stat} | Route: {eg_route} | "
+                f"Checked: {eg_last} | Latest seen: {eg_seen_txt} | {cov_txt}"
+            )
             if eg_stat == "UPDATE_DUE":
                 st.warning(eg_msg)
+                st.caption(row_summary)
                 st.link_button("Open official page", "https://egazette.gov.in/", use_container_width=True)
                 if st.button("I checked, already covered", key="egazette_covered"):
                     import getpass
                     sm.confirm_egazette_checked(getpass.getuser(), "checked, already covered")
                     get_cached_source_states.clear()
                     st.rerun()
-            elif eg_state.get("needs_help") or eg_stat == "NOT_COMPLETED":
-                st.warning(f"e-Gazette check needs your help: {eg_msg}")
+            elif eg_state.get("needs_help") or eg_stat in ("NOT_COMPLETED", "NO_NOTIFICATIONS_READ"):
+                st.warning(f"e-Gazette check: {eg_msg}")
+                st.caption(row_summary)
                 st.link_button("Open official page", "https://egazette.gov.in/", use_container_width=True)
                 if st.button("I checked, nothing new", key="egazette_nothing_new"):
                     import getpass
@@ -720,7 +731,7 @@ with st.sidebar:
                     get_cached_source_states.clear()
                     st.rerun()
             else:
-                st.caption(f"e-Gazette UAPA Tracker: {eg_stat} ({eg_state.get('route_used', '')}) | Checked: {eg_last} | Latest seen: {eg_seen}")
+                st.caption(row_summary)
     except Exception:
         pass
 

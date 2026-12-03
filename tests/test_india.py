@@ -299,7 +299,7 @@ def test_egazette_bot_challenge_blocked_never_ok():
 
 
 def test_egazette_unparseable_page_does_not_crash():
-    """Item 4: Malformed/binary/unparseable HTML does not crash and returns safely."""
+    """Item 4: Malformed/binary/unparseable HTML does not crash and never returns OK."""
     from modules.india.mha_discovery import run_egazette_tracker
 
     res = run_egazette_tracker(
@@ -307,7 +307,88 @@ def test_egazette_unparseable_page_does_not_crash():
         routes_cfg=_sample_routes(),
         fetcher=lambda u: "<<<NOT HTML>>> \x00\x01\x02",
     )
-    assert res["status"] in ("OK", "NOT_COMPLETED")
+    assert res["status"] in ("NO_NOTIFICATIONS_READ", "NOT_COMPLETED")
+    assert res["status"] != "OK"
+
+
+def test_egazette_parse_success_from_saved_pib_and_rbi_pages():
+    """Saved PIB & RBI HTML pages extract known 2026 UAPA notices with dates and titles."""
+    from modules.india.mha_discovery import parse_pib_route, parse_rbi_route, run_egazette_tracker
+
+    saved_pib = (
+        "<ul>"
+        "<li><a title='MHA extends ban on Islamic Research Foundation as an unlawful association under the UAPA' "
+        "href='/PressReleseDetail.aspx?PRID=2335757'>MHA extends ban on Islamic Research Foundation...</a>"
+        "<span class='publishdatesmall'>Posted on: 13 Nov 2026</span></li>"
+        "<li><a title='MHA declares Shahzad Bhatti Network as a terrorist organization under UAPA' "
+        "href='/PressReleseDetail.aspx?PRID=2311078'>MHA declares Shahzad Bhatti Network...</a>"
+        "<span class='publishdatesmall'>Posted on: 16 Sep 2026</span></li>"
+        "</ul>"
+    )
+    saved_rbi = (
+        "<table>"
+        "<tr><td class='tableheader'><b>Sep 24, 2026</b></td></tr>"
+        "<tr><td><a href='NotificationUser.aspx?Id=13713&Mode=0'>Designation of terrorist organisation under clause (a) of sub-section (1) of section 35 of the Unlawful Activities (Prevention) Act, 1967 and listed in the First Schedule of the Act</a></td></tr>"
+        "<tr><td class='tableheader'><b>Jul 15, 2026</b></td></tr>"
+        "<tr><td><a href='NotificationUser.aspx?Id=13564&Mode=0'>Designation of 23 individuals under clause (a) of sub-section (1) and sub-section (2) of section 35 of the Unlawful Activities (Prevention) Act, 1967 and listed in the Fourth Schedule of the Act</a></td></tr>"
+        "</table>"
+    )
+    pib_items = parse_pib_route(saved_pib)
+    assert len(pib_items) == 2
+    assert {i["date"] for i in pib_items} == {"2026-11-13", "2026-09-16"}
+
+    rbi_items = parse_rbi_route(saved_rbi)
+    assert len(rbi_items) == 2
+    assert {i["date"] for i in rbi_items} == {"2026-09-24", "2026-07-15"}
+
+    res = run_egazette_tracker(
+        last_copy_date="2026-10-18",
+        routes_cfg=[{"order": 3, "id": "pib", "url": "https://www.pib.gov.in/AllRelease.aspx?reg=3&lang=1", "parse_method": "parse_pib_route"}],
+        fetcher=lambda u: saved_pib,
+    )
+    assert res["status"] == "UPDATE_DUE"
+    assert res["last_notification_date_seen"] == "2026-11-13"
+    assert "Islamic Research Foundation" in res["last_notification_title_seen"]
+    assert res["covered_by_mha_copy"] is False
+
+
+def test_egazette_blocked_page_never_ok():
+    """Blocked/CAPTCHA page returns NOT_COMPLETED and never OK."""
+    from modules.india.mha_discovery import run_egazette_tracker
+
+    res = run_egazette_tracker(
+        last_copy_date="2026-10-18",
+        routes_cfg=_sample_routes(),
+        fetcher=lambda u: "<html><body>Access Denied - Verify you are human (CAPTCHA)</body></html>",
+    )
+    assert res["status"] == "NOT_COMPLETED"
+    assert res["needs_help"] is True
+
+
+def test_egazette_parsed_but_nothing_found_never_ok():
+    """Reachable page with 0 UAPA notifications returns NO_NOTIFICATIONS_READ, never OK."""
+    from modules.india.mha_discovery import run_egazette_tracker
+
+    res = run_egazette_tracker(
+        last_copy_date="2026-10-18",
+        routes_cfg=_sample_routes(),
+        fetcher=lambda u: "<html><body><a href='/news'>Routine press release</a></body></html>",
+    )
+    assert res["status"] == "NO_NOTIFICATIONS_READ"
+    assert "check completed, no notifications could be read (tried:" in res["message"]
+    assert res["status"] != "OK"
+
+
+def test_egazette_offline_all_fail_returns_not_completed():
+    """Offline/network errors on all routes return NOT_COMPLETED and never OK."""
+    from modules.india.mha_discovery import run_egazette_tracker
+
+    def _offline(url):
+        raise OSError("Network is unreachable")
+
+    res = run_egazette_tracker(last_copy_date="2026-10-18", routes_cfg=_sample_routes(), fetcher=_offline)
+    assert res["status"] == "NOT_COMPLETED"
+    assert "e-Gazette check not completed" in res["message"]
 
 
 def test_egazette_mutation_disabling_comparison_fails():
