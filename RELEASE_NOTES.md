@@ -1,5 +1,25 @@
 # Clearance Check — Release Notes
 
+## v1.2.8 (03 Dec 2026)
+This update adds early warning for new Indian terrorism-list notifications and a second check on the FATF country lists.
+
+New
+- UAPA notification tracker: checks official Indian government sources (Gazette of India, MHA, PIB, NIA, RBI and FIU-India) for new notifications under the Unlawful Activities (Prevention) Act. If one is newer than your copy of the MHA lists, the lists show "Update due". If a site blocks automated access, the app asks you to check the page yourself.
+- FATF cross-check: compares the FATF high-risk and monitored jurisdiction lists with other official publications and flags any difference for review.
+
+Improved
+- The FATF row now shows the plenary date and the notice date separately.
+
+Known limitations
+- This build is not code-signed, so Windows may show an "unknown publisher" warning. Check the SHA-256 in SHA256.txt.
+- The tracker and the FATF cross-check depend on external websites and may ask for a manual check.
+- Common names that exactly match a listed person (for example Li Na) show as likely. Add a date of birth or nationality to narrow them.
+- Very large reports with many hits use significant memory.
+
+Checksums: see SHA256.txt in the assets.
+
+---
+
 ## v1.2.7 (02 Dec 2026)
 - **Stricter Fail-Safe Error Reporting:** Errors while reading, normalizing, or checking any sanctions, Indian MHA, FATF, or ownership source now always report **Not Checked** with an **Incomplete** overall status instead of falling back silently.
 - **Verified Release Checksums:** Automated release SHA-256 verification and added checksum validation tests.
