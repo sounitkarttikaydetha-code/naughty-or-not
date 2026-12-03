@@ -198,8 +198,10 @@ _UAPA_KEYWORDS = (
     "fourth schedule",
     "unlawful association",
     "section 35",
-    "section 3",
     "section 51a",
+    "islamic research foundation",
+    "shahzad bhatti",
+    "s.o. 5080",
 )
 
 
@@ -214,6 +216,7 @@ def _parse_date_any(text: str) -> str:
     """Extract YYYY-MM-DD from common Indian gazette/date formats."""
     for pat, fmt in (
         (r"(\d{4}-\d{2}-\d{2})", "%Y-%m-%d"),
+        (r"([A-Za-z]{3,9}\s+\d{1,2},\s+202\d)", "%b %d, %Y"),
         (r"(\d{1,2}\s+[A-Za-z]{3,9}\s+202\d)", "%d %B %Y"),
         (r"(\d{1,2}\s+[A-Za-z]{3}\s+202\d)", "%d %b %Y"),
         (r"(\d{2}[-/]\d{2}[-/]202\d)", "%d-%m-%Y"),
@@ -222,7 +225,7 @@ def _parse_date_any(text: str) -> str:
         m = re.search(pat, text or "", re.I)
         if m:
             raw_d = m.group(1).replace("/", "-")
-            for try_fmt in (fmt, "%d %b %Y", "%d %B %Y", "%d-%m-%Y"):
+            for try_fmt in (fmt, "%b %d, %Y", "%B %d, %Y", "%d %b %Y", "%d %B %Y", "%d-%m-%Y", "%d.%m.%Y"):
                 try:
                     return datetime.strptime(raw_d, try_fmt).strftime("%Y-%m-%d")
                 except ValueError:
@@ -241,13 +244,15 @@ def _extract_so_number(text: str) -> str:
 
 
 def _extract_entity_from_title(text: str) -> str:
-    m = re.search(r"(?:entry\s+\d+,?\s*|declares?\s+|designated?\s+)([A-Z][A-Za-z0-9\s\-&()]{3,60})", text or "")
+    m = re.search(r"(?:entry\s+\d+,?\s*|declares?\s+|designated?\s+|ban\s+on\s+)([A-Z][A-Za-z0-9\s\-&()]{3,60})", text or "")
     return m.group(1).strip(" .,;:") if m else ""
 
 
 def _is_uapa_relevant(text: str) -> bool:
     low = (text or "").lower()
-    return any(k in low for k in _UAPA_KEYWORDS)
+    if any(k in low for k in _UAPA_KEYWORDS):
+        return True
+    return bool(re.search(r"\bsection\s+3\b", low))
 
 
 def parse_egazette_route(html: str, base_url: str = "https://egazette.gov.in/") -> List[Dict[str, Any]]:
@@ -342,17 +347,99 @@ def parse_mha_notifications_route(html: str, base_url: str = "https://www.mha.go
 
 
 def parse_pib_route(html: str, base_url: str = "https://www.pib.gov.in/") -> List[Dict[str, Any]]:
-    """Route 3: PIB press releases (pib.gov.in, MenuId=3 Ministry of Home Affairs)."""
+    """Route 3: PIB press releases (pib.gov.in, Ministry of Home Affairs)."""
+    out: List[Dict[str, Any]] = []
+    seen: set = set()
+    # Real PIB AllRelease.aspx items: <a title='...' href='/PressReleseDetail.aspx?PRID=...' ...>...</a><span class='publishdatesmall'>Posted on: 13 Nov 2026
+    for m in re.finditer(
+        r"<a\b([^>]+href=(?:[\"']([^\"']*PressReleseDetail[^\"']*)[\"']|([^\s>]*PressReleseDetail[^\s>]*))[^>]*)>(.*?)</a>((?:(?!<a\b|<li\b).){0,220})",
+        html or "",
+        re.I | re.S,
+    ):
+        attrs = m.group(1) or ""
+        href = (m.group(2) or m.group(3) or "").strip()
+        title_attr_m = re.search(r"title\s*=\s*(?:'([^']+)'|\"([^\"]+)\")", attrs, re.I)
+        title_txt = _clean_html(title_attr_m.group(1) or title_attr_m.group(2)) if title_attr_m else _clean_html(m.group(4))
+        tail_txt = _clean_html(m.group(5))
+        combined = f"{title_txt} {tail_txt}".strip()
+        if not (_is_uapa_relevant(combined) or "declares" in combined.lower()):
+            continue
+        dt_str = _parse_date_any(tail_txt) or _parse_date_any(combined)
+        prid_m = re.search(r"PRID=(\d+)", href, re.I)
+        so_num = _extract_so_number(combined)
+        nid = so_num or (f"PRID-{prid_m.group(1)}" if prid_m else "")
+        link = urllib.parse.urljoin(base_url, href) if href else base_url
+        key = (nid, dt_str, title_txt[:80])
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({
+            "notification_id": nid,
+            "so_number": so_num,
+            "date": dt_str,
+            "title": title_txt[:200],
+            "entity_name": _extract_entity_from_title(combined),
+            "link": link,
+            "source_route": "pib",
+            "route_order": 3,
+        })
+    if out:
+        return out
     return _parse_generic_anchor_route(html, base_url, "pib", 3, extra_keywords=("declares",))
 
 
 def parse_nia_route(html: str, base_url: str = "https://nia.mha.gov.in/") -> List[Dict[str, Any]]:
     """Route 4: NIA banned organisations / individuals / unlawful associations (nia.mha.gov.in)."""
-    return _parse_generic_anchor_route(html, base_url, "nia", 4, extra_keywords=("banned terrorist",))
+    items = _parse_generic_anchor_route(html, base_url, "nia", 4, extra_keywords=("banned terrorist",))
+    # Filter out generic site navigation links that carry neither a date nor a PDF/notification ID
+    return [
+        it for it in items
+        if it.get("date") or it.get("notification_id") or it.get("so_number") or ".pdf" in (it.get("link") or "").lower()
+    ]
 
 
 def parse_rbi_route(html: str, base_url: str = "https://www.rbi.org.in/") -> List[Dict[str, Any]]:
     """Route 5: RBI circulars under Section 35 / Section 51A of UAPA (rbi.org.in)."""
+    out: List[Dict[str, Any]] = []
+    seen: set = set()
+    cur_date = ""
+    # Real RBI NotificationUser.aspx table places date in <td class="tableheader"><b>Sep 24, 2026</b></td> before rows
+    for m in re.finditer(
+        r'<td[^>]*class=["\']?tableheader["\']?[^>]*>(.*?)</td>'
+        r'|<a[^>]+href=(?:["\']([^"\']*NotificationUser\.aspx\?Id=\d+[^"\']*)["\']|([^\s>]*NotificationUser\.aspx\?Id=\d+[^\s>]*))[^>]*>(.*?)</a>',
+        html or "",
+        re.I | re.S,
+    ):
+        if m.group(1) is not None:
+            parsed_hdr_date = _parse_date_any(_clean_html(m.group(1)))
+            if parsed_hdr_date:
+                cur_date = parsed_hdr_date
+            continue
+        href = (m.group(2) or m.group(3) or "").strip()
+        title_txt = _clean_html(m.group(4))
+        if not (_is_uapa_relevant(title_txt) or "designation of" in title_txt.lower()):
+            continue
+        id_m = re.search(r"Id=(\d+)", href, re.I)
+        so_num = _extract_so_number(title_txt)
+        nid = so_num or (f"RBI-{id_m.group(1)}" if id_m else "")
+        dt_str = _parse_date_any(title_txt) or cur_date
+        link = urllib.parse.urljoin(base_url, href) if href else base_url
+        key = (nid, dt_str, title_txt[:80])
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({
+            "notification_id": nid,
+            "so_number": so_num,
+            "date": dt_str,
+            "title": title_txt[:200],
+            "entity_name": _extract_entity_from_title(title_txt),
+            "link": link,
+            "source_route": "rbi",
+            "route_order": 5,
+        })
+    if out:
+        return out
     return _parse_generic_anchor_route(html, base_url, "rbi", 5, extra_keywords=("designation of terrorist",))
 
 
@@ -418,6 +505,85 @@ def _load_gazette_routes_from_yaml() -> List[Dict[str, Any]]:
     return []
 
 
+def _extract_hidden_inputs(html_text: str) -> Dict[str, str]:
+    import html as _htmllib
+    out: Dict[str, str] = {}
+    for m in re.finditer(r"<input[^>]+>", html_text or "", re.I):
+        tag = m.group(0)
+        if re.search(r'type\s*=\s*["\']?hidden', tag, re.I):
+            nm = re.search(r'name\s*=\s*["\']([^"\']+)["\']', tag, re.I)
+            vm = re.search(r'value\s*=\s*["\']([^"\']*)["\']', tag, re.I)
+            if nm:
+                out[nm.group(1)] = _htmllib.unescape(vm.group(1)) if vm else ""
+    return out
+
+
+def _recent_year_months(last_copy_date: str, max_months: int = 6) -> List[Tuple[int, int]]:
+    now = datetime.now(timezone.utc)
+    y, m = now.year, now.month
+    out: List[Tuple[int, int]] = []
+    for _ in range(max_months):
+        out.append((y, m))
+        m -= 1
+        if m == 0:
+            m = 12
+            y -= 1
+    return out
+
+
+def _fetch_pib_live_months(base_url: str, initial_html: str, last_copy_date: str, timeout: int = 15) -> List[str]:
+    import requests
+    from modules.common.http_client import BROWSER_USER_AGENT
+    pages = [initial_html]
+    try:
+        sess = requests.Session()
+        sess.headers["User-Agent"] = BROWSER_USER_AGENT
+        r0 = sess.get(base_url, timeout=timeout, verify=True)
+        cur_html = r0.text or initial_html
+        for yr, mo in _recent_year_months(last_copy_date, max_months=6):
+            data = _extract_hidden_inputs(cur_html)
+            if "__VIEWSTATE" not in data:
+                break
+            data["ctl00$Bar1$ddlregion"] = "3"
+            data["ctl00$Bar1$ddlLang"] = "1"
+            data["ctl00$ContentPlaceHolder1$ddlMinistry"] = "5"
+            data["ctl00$ContentPlaceHolder1$ddlday"] = "0"
+            data["ctl00$ContentPlaceHolder1$ddlMonth"] = str(mo)
+            data["ctl00$ContentPlaceHolder1$ddlYear"] = str(yr)
+            data["__EVENTTARGET"] = "ctl00$ContentPlaceHolder1$ddlMonth"
+            data["__EVENTARGUMENT"] = ""
+            pr = sess.post(base_url, data=data, timeout=timeout, verify=True)
+            if pr.status_code == 200 and pr.text:
+                cur_html = pr.text
+                pages.append(cur_html)
+    except Exception as exc:
+        logger.debug("PIB monthly archive fetch stopped early: %s", exc)
+    return pages
+
+
+def _fetch_rbi_live_months(base_url: str, initial_html: str, last_copy_date: str, timeout: int = 15) -> List[str]:
+    import requests
+    from modules.common.http_client import BROWSER_USER_AGENT
+    pages = [initial_html]
+    try:
+        sess = requests.Session()
+        sess.headers["User-Agent"] = BROWSER_USER_AGENT
+        r0 = sess.get(base_url, timeout=timeout, verify=True)
+        base_html = r0.text or initial_html
+        for yr, mo in _recent_year_months(last_copy_date, max_months=6):
+            data = _extract_hidden_inputs(base_html)
+            if "__VIEWSTATE" not in data:
+                break
+            data["hdnYear"] = str(yr)
+            data["hdnMonth"] = str(mo)
+            pr = sess.post(base_url, data=data, timeout=timeout, verify=True)
+            if pr.status_code == 200 and pr.text:
+                pages.append(pr.text)
+    except Exception as exc:
+        logger.debug("RBI monthly archive fetch stopped early: %s", exc)
+    return pages
+
+
 def run_egazette_tracker(
     last_copy_date: str = "2026-10-18",
     routes_cfg: Optional[List[Dict[str, Any]]] = None,
@@ -426,8 +592,12 @@ def run_egazette_tracker(
 ) -> Dict[str, Any]:
     """
     Run the 6-route UAPA e-Gazette tracker in order.
-    Stops when a route returns a readable response (when stop_on_first=True),
-    or returns 'e-Gazette check not completed' if all routes fail/block.
+    Stops early (when stop_on_first=True) only once a route yields parsed notifications.
+    Returns:
+      - 'NOT_COMPLETED' if no route was reachable (all failed/blocked);
+      - 'NO_NOTIFICATIONS_READ' if routes were reached but 0 notifications could be extracted;
+      - 'UPDATE_DUE' if a notification newer than last_copy_date is found;
+      - 'OK' only if >=1 notification was parsed and none is newer than last_copy_date.
     """
     from modules.common.http_client import safe_http_get
     from modules.common.source_manager import _is_bot_challenge
@@ -435,7 +605,8 @@ def run_egazette_tracker(
     routes = routes_cfg if routes_cfg is not None else _load_gazette_routes_from_yaml()
     tried: List[Dict[str, Any]] = []
     all_candidates: List[Dict[str, Any]] = []
-    routes_used: List[str] = []
+    routes_reached: List[str] = []
+    routes_parsed: List[str] = []
     now_iso = datetime.now(timezone.utc).isoformat()
 
     for route in routes:
@@ -451,33 +622,49 @@ def run_egazette_tracker(
         try:
             if fetcher is not None:
                 html_text = fetcher(r_url)
+                pages = [html_text]
             else:
                 resp = safe_http_get(r_url, allowed_domains=r_domains or None, timeout=15)
                 if _is_bot_challenge(resp.content[:8192]):
                     raise PermissionError("Bot/CAPTCHA challenge detected")
                 html_text = resp.text
+                if r_id == "pib":
+                    pages = _fetch_pib_live_months(r_url, html_text, last_copy_date)
+                elif r_id == "rbi":
+                    pages = _fetch_rbi_live_months(r_url, html_text, last_copy_date)
+                else:
+                    pages = [html_text]
 
             if _is_bot_challenge(html_text.encode("utf-8", errors="ignore")[:8192]):
                 raise PermissionError("Bot/CAPTCHA challenge detected")
 
-            parsed = parser_fn(html_text, base_url=r_url)
-            routes_used.append(r_id)
+            routes_reached.append(r_id)
+            parsed: List[Dict[str, Any]] = []
+            for pg in pages:
+                parsed.extend(parser_fn(pg, base_url=r_url))
+
             all_candidates.extend(parsed)
-            tried.append({"route": r_id, "url": r_url, "reason": f"OK ({len(parsed)} candidates)"})
-            if stop_on_first:
-                break
+            if parsed:
+                routes_parsed.append(r_id)
+                tried.append({"route": r_id, "url": r_url, "reason": f"OK ({len(parsed)} notifications)"})
+                if stop_on_first:
+                    break
+            else:
+                tried.append({"route": r_id, "url": r_url, "reason": "Reachable (0 notifications parsed)"})
         except Exception as exc:
             logger.warning("e-Gazette route '%s' (%s) failed: %s", r_id, r_url, exc)
             tried.append({"route": r_id, "url": r_url, "reason": str(exc)})
 
-    if not routes_used:
+    if not routes_reached:
         tried_summary = "; ".join(f"{t['route']}: {t['reason']}" for t in tried)
         return {
             "status": "NOT_COMPLETED",
             "update_due": False,
             "needs_help": True,
+            "covered_by_mha_copy": None,
             "last_checked": now_iso,
             "last_notification_date_seen": "",
+            "last_notification_title_seen": "",
             "route_used": "",
             "routes_used": [],
             "tried": tried,
@@ -489,8 +676,30 @@ def run_egazette_tracker(
 
     merged = merge_uapa_notifications(all_candidates)
     dated = [n for n in merged if n.get("date")]
-    latest_seen = max((n["date"] for n in dated), default="")
+    if not merged or not dated:
+        tried_routes_str = ", ".join(t["route"] for t in tried)
+        return {
+            "status": "NO_NOTIFICATIONS_READ",
+            "update_due": False,
+            "needs_help": True,
+            "covered_by_mha_copy": None,
+            "last_checked": now_iso,
+            "last_notification_date_seen": "",
+            "last_notification_title_seen": "",
+            "route_used": routes_reached[0],
+            "routes_used": routes_reached,
+            "tried": tried,
+            "findings": merged,
+            "newer_findings": [],
+            "banner": f"e-Gazette check completed, no notifications could be read (tried: {tried_routes_str})",
+            "message": f"check completed, no notifications could be read (tried: {tried_routes_str})",
+        }
+
+    newest_seen = max(dated, key=lambda n: n["date"])
+    latest_seen = newest_seen["date"]
+    latest_title = newest_seen.get("title", "")
     newer = [n for n in dated if n["date"] > (last_copy_date or "")]
+    primary_route = routes_parsed[0] if routes_parsed else routes_reached[0]
 
     if newer:
         newest = max(newer, key=lambda n: n["date"])
@@ -502,10 +711,12 @@ def run_egazette_tracker(
             "status": "UPDATE_DUE",
             "update_due": True,
             "needs_help": False,
+            "covered_by_mha_copy": False,
             "last_checked": now_iso,
             "last_notification_date_seen": latest_seen,
-            "route_used": routes_used[0],
-            "routes_used": routes_used,
+            "last_notification_title_seen": latest_title,
+            "route_used": primary_route,
+            "routes_used": routes_parsed or routes_reached,
             "tried": tried,
             "findings": merged,
             "newer_findings": newer,
@@ -517,14 +728,19 @@ def run_egazette_tracker(
         "status": "OK",
         "update_due": False,
         "needs_help": False,
+        "covered_by_mha_copy": True,
         "last_checked": now_iso,
         "last_notification_date_seen": latest_seen,
-        "route_used": routes_used[0],
-        "routes_used": routes_used,
+        "last_notification_title_seen": latest_title,
+        "route_used": primary_route,
+        "routes_used": routes_parsed or routes_reached,
         "tried": tried,
         "findings": merged,
         "newer_findings": [],
         "banner": "",
-        "message": f"e-Gazette check OK via {routes_used[0]} ({len(merged)} UAPA entries checked; none newer than {last_copy_date})",
+        "message": (
+            f"e-Gazette check OK via {primary_route} "
+            f"({len(merged)} UAPA notifications; latest {latest_seen} covered by our MHA copy)"
+        ),
     }
 

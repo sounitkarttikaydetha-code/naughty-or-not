@@ -560,10 +560,10 @@ gazette_tracker_routes:
   id: pib
   name: PIB MHA Press Releases (pib.gov.in)
   role: gazette_tracker
-  url: https://www.pib.gov.in/AllRelease.aspx?MenuId=3
+  url: https://www.pib.gov.in/AllRelease.aspx?reg=3&lang=1
   allowed_domains:
   - pib.gov.in
-  discovery: href=["\']([^"\']*(?:PressRelease|Relid)[^"\']*)["\']
+  discovery: href=["\']([^"\']*PressReleseDetail\.aspx\?PRID=\d+[^"\']*)["\']
   parse_method: parse_pib_route
 - order: 4
   id: nia
