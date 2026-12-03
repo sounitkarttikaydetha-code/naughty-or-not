@@ -308,8 +308,11 @@ def run_live_audit() -> Tuple[List[Dict[str, Any]], List[str]]:
         if spec.get("opt_in_only") or s_id == "os_bulk":
             status_disp = "Opt-in (license guard active)"
         elif meta["error"]:
-            status_disp = f"FAIL: {meta['error']}"
-            anomalies.append(f"{s_id}: Connection failed ({meta['error']})")
+            if "429" in str(meta["error"]):
+                status_disp = "Rate-limited (HTTP 429, transient)"
+            else:
+                status_disp = f"FAIL: {meta['error']}"
+                anomalies.append(f"{s_id}: Connection failed ({meta['error']})")
         elif s_id == "eu_high_risk_third_countries":
             from modules.screening.country import CountryEngine
             eu_hr = CountryEngine().check_eu_high_risk("India")
@@ -400,11 +403,13 @@ def format_markdown_table(rows: List[Dict[str, Any]]) -> str:
 
 def main():
     rows, anomalies = run_live_audit()
-    print(format_markdown_table(rows))
+    report_md = format_markdown_table(rows)
+    print(report_md)
     if anomalies:
-        print(f"\nAnomalies ({len(anomalies)}):")
-        for a in anomalies:
-            print(f"  - {a}")
+        anom_block = "\n\nAnomalies ({}):\n".format(len(anomalies)) + "\n".join(f"  - {a}" for a in anomalies)
+        print(anom_block)
+        if "--ci" in sys.argv:
+            Path("source_watch_report.md").write_text(report_md + anom_block + "\n", encoding="utf-8")
         sys.exit(1)
     sys.exit(0)
 
