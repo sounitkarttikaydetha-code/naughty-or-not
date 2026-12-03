@@ -1,5 +1,17 @@
 # Clearance Check — Release Notes
 
+## v1.2.10 (03 Dec 2026)
+Fixes the 6-route e-Gazette UAPA notification tracker and updates all UI/installer version labels.
+
+Fixed
+- **e-Gazette UAPA tracker:** Stopped exiting early when the primary `egazette.gov.in` route returns 0 notifications; switched the PIB route to the English MHA page (`AllRelease.aspx?reg=3&lang=1`) with monthly archive queries; added RBI `tableheader` date parsing so PIB and RBI extract dated UAPA notices (including the 13 Nov 2026 Islamic Research Foundation Section 3 extension, 16 Sep 2026 Shahzad Bhatti Network notice, and 15 Jul 2026 Fourth Schedule notice).
+- **Tracker status & row display:** Enforced that `OK` is never reported unless at least one notification was parsed (otherwise reporting `NO_NOTIFICATIONS_READ` or `NOT_COMPLETED`), and displayed last checked time, route used, latest notification date/title, and MHA copy coverage on the row.
+- **Version alignment (`v1.2.9` & `v1.2.10`):** Aligned UI header, report logger, Windows executable metadata, and installer version strings to match the release tag.
+
+Checksums: see SHA256.txt in the assets.
+
+---
+
 ## v1.2.8 (03 Dec 2026)
 This update adds early warning for new Indian terrorism-list notifications and a second check on the FATF country lists.
 
