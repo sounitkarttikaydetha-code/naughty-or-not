@@ -15,7 +15,7 @@ _defaults = {
     "app_subtitle": "Sanctions, Export-Control & Aviation Screening",
     "main_title": "Sanction checK",
     "short_name": "ClearanceCheck",
-    "version_label": "v1.2.10",
+    "version_label": "v1.2.11",
 }
 
 

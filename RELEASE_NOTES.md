@@ -1,5 +1,15 @@
 # Clearance Check — Release Notes
 
+## v1.2.11 (07 Dec 2026)
+Fixes local full-record display for India MHA sanctions hits in "Show full record".
+
+Fixed
+- **Local MHA Full-Record Display:** `get_record()` now resolves normalized `in_mha` (First Schedule, Fourth Schedule, Unlawful Associations) and `eu_air_safety` source IDs in `records.db`, with an in-memory `IndiaClient` fallback, so "Show full record" displays local identity, aliases, and schedule details instead of "Full record details not available locally".
+
+Checksums: see SHA256.txt in the assets.
+
+---
+
 ## v1.2.10 (03 Dec 2026)
 Fixes the 6-route e-Gazette UAPA notification tracker and updates all UI/installer version labels.
 
