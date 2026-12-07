@@ -417,6 +417,22 @@ def test_mha_publication_date_never_download_date():
         assert pub_d != today_str, f"{sid} leaked download date {today_str} as publication_date"
 
 
+def test_mha_get_record_local_lookup():
+    """MHA full record lookup resolves in_mha_first_schedule, in_mha_fourth_schedule, and in_mha_unlawful_assoc."""
+    from modules.common.records_store import get_record, build_structured_record_sections
+
+    for sid, rid in (
+        ("in_mha_fourth_schedule", "IN-UAPA-IND-58"),
+        ("in_mha_fourth_schedule", "IN-UAPA-IND-1"),
+        ("in_mha_first_schedule", "IN-UAPA-ORG-1"),
+        ("in_mha_unlawful_assoc", "IN-UAPA-ASSOC-1"),
+    ):
+        rec = get_record(sid, rid)
+        assert rec is not None, f"Expected local record for {sid}/{rid}"
+        sections = build_structured_record_sections(rec, source_id=sid)
+        assert "Identity" in sections
+
+
 
 
 

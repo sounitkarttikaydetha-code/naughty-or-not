@@ -280,13 +280,17 @@ def get_record(source_id: str, record_id: str, db_path: Optional[Path] = None) -
     if not source_id or not record_id:
         return None
 
+    norm_id = _normalize_records_source_id(source_id)
+    candidate_sources = [source_id] if norm_id == source_id else [source_id, norm_id]
+    placeholders = ",".join("?" for _ in candidate_sources)
+
     conn = get_connection(db_path)
     try:
         init_records_table(conn)
         cur = conn.cursor()
         cur.execute(
-            "SELECT payload_json FROM records WHERE source_id = ? AND record_id = ?",
-            (source_id, str(record_id)),
+            f"SELECT payload_json FROM records WHERE source_id IN ({placeholders}) AND record_id = ?",
+            (*candidate_sources, str(record_id)),
         )
         row = cur.fetchone()
         if row:
@@ -297,8 +301,8 @@ def get_record(source_id: str, record_id: str, db_path: Optional[Path] = None) -
 
         # Try case-insensitive or stripped lookup
         cur.execute(
-            "SELECT payload_json FROM records WHERE source_id = ? AND LOWER(record_id) = LOWER(?)",
-            (source_id, str(record_id).strip()),
+            f"SELECT payload_json FROM records WHERE source_id IN ({placeholders}) AND LOWER(record_id) = LOWER(?)",
+            (*candidate_sources, str(record_id).strip()),
         )
         row = cur.fetchone()
         if row:
@@ -310,12 +314,26 @@ def get_record(source_id: str, record_id: str, db_path: Optional[Path] = None) -
         conn.close()
 
     # Fallback to in-memory lookup if not in SQLite table yet
+    if norm_id == "in_mha":
+        try:
+            from modules.india.client import IndiaClient
+            ic = IndiaClient()
+            target = str(record_id).strip().lower()
+            for bucket in (ic.first_schedule, ic.fourth_schedule, ic.unlawful_associations):
+                for item in bucket.get("entities", []):
+                    for cand_key in (item.get("id"), item.get("authority_id"), item.get("serial_number"), item.get("name")):
+                        if cand_key and str(cand_key).strip().lower() == target:
+                            return item
+        except (ImportError, OSError, RuntimeError, AttributeError) as exc:
+            logger.warning("In-memory India MHA lookup failed for %s/%s: %s", source_id, record_id, exc)
+
     try:
         from modules.watchman.client import get_python_engine
         eng = get_python_engine()
-        for rec in eng.records_by_source.get(source_id, []):
-            if str(rec.source_id).lower() == str(record_id).lower():
-                return rec.raw_entity
+        for src in candidate_sources:
+            for rec in eng.records_by_source.get(src, []):
+                if str(rec.source_id).lower() == str(record_id).lower():
+                    return rec.raw_entity
     except (ImportError, OSError, RuntimeError, AttributeError) as exc:
         logger.warning("In-memory record lookup failed for %s/%s: %s", source_id, record_id, exc)
 
