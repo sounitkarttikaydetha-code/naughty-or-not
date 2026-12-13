@@ -1,5 +1,9 @@
 """About box metadata and credits for Clearance Check."""
-from modules.common.branding import APP_NAME, VERSION_LABEL, CODENAME
+from canary.interfaces.ui.helpers import load_branding
+_B = load_branding()
+APP_NAME = _B["app_name"]
+VERSION_LABEL = _B["version_label"]
+CODENAME = _B["codename"]
 APP_VERSION = VERSION_LABEL
 AUTHOR = "Sounit Karttikay"
 CREDITS = "Internal sanctions screening aid prepared under the Sanctions Compliance Policy."

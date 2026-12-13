@@ -1,41 +1,63 @@
 openapi: 3.1.0
 info:
-  title: Clearance Check Canary Service API
-  description: "Versioned enterprise service API for Clearance Check Canary.\n\n**NOTICE:**\
-    \ Canary build \u2014 for evaluation only. Not for screening decisions.\n\nPrepared\
-    \ by: Antigravity (AI assistant) \u2014 for review by Sounit Karttikay"
-  version: 2.0.1-canary.1
+  title: Clearance Check Canary API
+  version: 2.0.1-canary.2
 paths:
-  /api/v1/screen:
-    post:
-      tags:
-      - Screening
-      summary: Screen Entity
-      description: Screen an entity name or identifier across all 5 mandatory sanctions
-        lists.
-      operationId: screen_entity_api_v1_screen_post
-      parameters:
-      - name: authorization
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Authorization
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ScreenRequest'
+  /health:
+    get:
+      summary: Health
+      operationId: health_health_get
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ScreenResponse'
+                additionalProperties: true
+                type: object
+                title: Response Health Health Get
+  /ready:
+    get:
+      summary: Ready
+      operationId: ready_ready_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Ready Ready Get
+  /metrics:
+    get:
+      summary: Metrics
+      operationId: metrics_metrics_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /api/v1/screen:
+    post:
+      summary: Screen Entity
+      operationId: screen_entity_api_v1_screen_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScreenRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Screen Entity Api V1 Screen Post
         '422':
           description: Validation Error
           content:
@@ -44,33 +66,23 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/batch:
     post:
-      tags:
-      - Batch Screening
-      summary: Submit Batch Screening
-      description: Submit a batch screening request for asynchronous processing.
-      operationId: submit_batch_screening_api_v1_batch_post
-      parameters:
-      - name: authorization
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Authorization
+      summary: Batch Screen
+      operationId: batch_screen_api_v1_batch_post
       requestBody:
-        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/BatchScreenRequest'
+              $ref: '#/components/schemas/BatchRequest'
+        required: true
       responses:
-        '202':
+        '200':
           description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/BatchSubmissionResponse'
+                additionalProperties: true
+                type: object
+                title: Response Batch Screen Api V1 Batch Post
         '422':
           description: Validation Error
           content:
@@ -79,11 +91,8 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/batch/{batch_id}:
     get:
-      tags:
-      - Batch Screening
-      summary: Get Batch Status
-      description: Retrieve progress and results of a submitted batch screening job.
-      operationId: get_batch_status_api_v1_batch__batch_id__get
+      summary: Get Batch
+      operationId: get_batch_api_v1_batch__batch_id__get
       parameters:
       - name: batch_id
         in: path
@@ -91,164 +100,15 @@ paths:
         schema:
           type: string
           title: Batch Id
-      - name: authorization
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Authorization
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/BatchStatusResponse'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/ownership:
-    post:
-      tags:
-      - Ownership
-      summary: Create Ownership Check
-      description: Submit corporate ownership structure for 50% Rule and UBO evaluation.
-      operationId: create_ownership_check_api_v1_ownership_post
-      parameters:
-      - name: authorization
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Authorization
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/OwnershipCreateRequest'
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema: {}
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/ownership/{check_id}:
-    get:
-      tags:
-      - Ownership
-      summary: Get Ownership Check
-      description: Retrieve ownership check details and historical audit trail.
-      operationId: get_ownership_check_api_v1_ownership__check_id__get
-      parameters:
-      - name: check_id
-        in: path
-        required: true
-        schema:
-          type: integer
-          title: Check Id
-      - name: authorization
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Authorization
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema: {}
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/ownership/{check_id}/submit:
-    post:
-      tags:
-      - Ownership
-      summary: Submit Ownership Check
-      description: Submit draft ownership check for reviewer disposition.
-      operationId: submit_ownership_check_api_v1_ownership__check_id__submit_post
-      parameters:
-      - name: check_id
-        in: path
-        required: true
-        schema:
-          type: integer
-          title: Check Id
-      - name: authorization
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Authorization
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema: {}
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/ownership/{check_id}/review:
-    post:
-      tags:
-      - Ownership
-      summary: Review Ownership Check
-      description: Review and dispose ownership check with strict four-eyes maker-checker
-        enforcement.
-      operationId: review_ownership_check_api_v1_ownership__check_id__review_post
-      parameters:
-      - name: check_id
-        in: path
-        required: true
-        schema:
-          type: integer
-          title: Check Id
-      - name: authorization
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Authorization
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/OwnershipReviewRequest'
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema: {}
+                type: object
+                additionalProperties: true
+                title: Response Get Batch Api V1 Batch  Batch Id  Get
         '422':
           description: Validation Error
           content:
@@ -257,34 +117,99 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/country:
     post:
-      tags:
-      - Country Risk
-      summary: Check Country Risk
-      description: Evaluate country risk against FATF Black/Grey lists and Comprehensive
-        Sanctions.
-      operationId: check_country_risk_api_v1_country_post
-      parameters:
-      - name: authorization
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Authorization
+      summary: Check Country
+      operationId: check_country_api_v1_country_post
       requestBody:
-        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CountryCheckRequest'
+              $ref: '#/components/schemas/CountryRequest'
+        required: true
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CountryCheckResponse'
+                additionalProperties: true
+                type: object
+                title: Response Check Country Api V1 Country Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/ownership:
+    post:
+      summary: Create Ownership
+      operationId: create_ownership_api_v1_ownership_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnershipCreateRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Create Ownership Api V1 Ownership Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/ownership/{check_id}:
+    get:
+      summary: Get Ownership
+      operationId: get_ownership_api_v1_ownership__check_id__get
+      parameters:
+      - name: check_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Check Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Ownership Api V1 Ownership  Check Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/ownership/import:
+    post:
+      summary: Import Ownership Table
+      operationId: import_ownership_table_api_v1_ownership_import_post
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_import_ownership_table_api_v1_ownership_import_post'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Import Ownership Table Api V1 Ownership Import Post
         '422':
           description: Validation Error
           content:
@@ -293,12 +218,8 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/records/{source}/{record_id}:
     get:
-      tags:
-      - Records
-      summary: Get Full Record
-      description: Retrieve full structured 13-section record for an entity by source
-        and ID.
-      operationId: get_full_record_api_v1_records__source___record_id__get
+      summary: Get Record
+      operationId: get_record_api_v1_records__source___record_id__get
       parameters:
       - name: source
         in: path
@@ -312,20 +233,162 @@ paths:
         schema:
           type: string
           title: Record Id
-      - name: authorization
-        in: header
+      - name: include_sections
+        in: query
         required: false
         schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Authorization
+          type: boolean
+          default: false
+          title: Include Sections
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
-              schema: {}
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Record Api V1 Records  Source   Record Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/search:
+    post:
+      summary: Text Search Post
+      operationId: text_search_post_api_v1_search_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TextSearchRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Text Search Post Api V1 Search Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      summary: Text Search Get
+      operationId: text_search_get_api_v1_search_get
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+          title: Q
+      - name: source
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Source
+      - name: search_field
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 64
+          default: All fields
+          title: Search Field
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Text Search Get Api V1 Search Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/manual-checks:
+    post:
+      summary: Save Manual Check
+      operationId: save_manual_check_api_v1_manual_checks_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManualCheckCreateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Save Manual Check Api V1 Manual Checks Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      summary: List Manual Checks
+      operationId: list_manual_checks_api_v1_manual_checks_get
+      parameters:
+      - name: entity_name
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Entity Name
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response List Manual Checks Api V1 Manual Checks Get
         '422':
           description: Validation Error
           content:
@@ -334,27 +397,83 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/sources:
     get:
-      tags:
-      - Sources
-      summary: Get Source Status
-      description: Retrieve publication dates and counts for all active regulatory
-        lists.
-      operationId: get_source_status_api_v1_sources_get
-      parameters:
-      - name: authorization
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Authorization
+      summary: List Sources
+      operationId: list_sources_api_v1_sources_get
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
-              schema: {}
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response List Sources Api V1 Sources Get
+  /api/v1/sources/refresh:
+    post:
+      summary: Refresh Sources
+      operationId: refresh_sources_api_v1_sources_refresh_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Refresh Sources Api V1 Sources Refresh Post
+  /api/v1/sources/{source_id}/import:
+    post:
+      summary: Import Source File
+      operationId: import_source_file_api_v1_sources__source_id__import_post
+      parameters:
+      - name: source_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Source Id
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_import_source_file_api_v1_sources__source_id__import_post'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Import Source File Api V1 Sources  Source Id  Import
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sources/confirm-check:
+    post:
+      summary: Confirm Source Check
+      operationId: confirm_source_check_api_v1_sources_confirm_check_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SourceConfirmRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Confirm Source Check Api V1 Sources Confirm Check
+                  Post
         '422':
           description: Validation Error
           content:
@@ -363,29 +482,14 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/reports/pdf:
     post:
-      tags:
-      - Reports
-      summary: Generate Pdf Report
-      description: Generate official PDF dossier with mandatory Canary header/footer
-        notices.
-      operationId: generate_pdf_report_api_v1_reports_pdf_post
-      parameters:
-      - name: authorization
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Authorization
+      summary: Report Pdf
+      operationId: report_pdf_api_v1_reports_pdf_post
       requestBody:
-        required: true
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: true
-              title: Payload
+              $ref: '#/components/schemas/ReportRequest'
+        required: true
       responses:
         '200':
           description: Successful Response
@@ -400,29 +504,14 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/reports/excel:
     post:
-      tags:
-      - Reports
-      summary: Generate Excel Report
-      description: Generate official Excel workbook with mandatory Canary evaluation
-        banner.
-      operationId: generate_excel_report_api_v1_reports_excel_post
-      parameters:
-      - name: authorization
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Authorization
+      summary: Report Excel
+      operationId: report_excel_api_v1_reports_excel_post
       requestBody:
-        required: true
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: true
-              title: Payload
+              $ref: '#/components/schemas/ReportRequest'
+        required: true
       responses:
         '200':
           description: Successful Response
@@ -435,203 +524,132 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-  /health:
+  /api/v1/ui/bootstrap:
     get:
-      tags:
-      - Operational
-      summary: Health
-      description: Liveness probe.
-      operationId: health_health_get
+      summary: Ui Bootstrap
+      operationId: ui_bootstrap_api_v1_ui_bootstrap_get
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
-              schema: {}
-  /ready:
-    get:
-      tags:
-      - Operational
-      summary: Ready
-      description: Readiness probe checking database connectivity and sanctions index.
-      operationId: ready_ready_get
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Ui Bootstrap Api V1 Ui Bootstrap Get
+  /api/v1/ui/acknowledgements:
+    post:
+      summary: Ui Acknowledge
+      operationId: ui_acknowledge_api_v1_ui_acknowledgements_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcknowledgementRequest'
+        required: true
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
-              schema: {}
-  /metrics:
-    get:
-      tags:
-      - Operational
-      summary: Metrics
-      description: Prometheus / JSON metrics probe.
-      operationId: metrics_metrics_get
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Ui Acknowledge Api V1 Ui Acknowledgements Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/ui/settings:
+    post:
+      summary: Ui Update Setting
+      operationId: ui_update_setting_api_v1_ui_settings_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettingUpdateRequest'
+        required: true
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
-              schema: {}
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Ui Update Setting Api V1 Ui Settings Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
 components:
   schemas:
-    BatchScreenItem:
+    AcknowledgementRequest:
       properties:
-        query:
+        app_version:
           type: string
-          maxLength: 500
+          maxLength: 32
           minLength: 1
-          title: Query
-        query_type:
-          anyOf:
-          - $ref: '#/components/schemas/QueryType'
-          - type: 'null'
-          default: organisation
+          title: App Version
+          default: 2.0.1-canary.2
+      additionalProperties: false
       type: object
-      required:
-      - query
-      title: BatchScreenItem
-    BatchScreenRequest:
+      title: AcknowledgementRequest
+    BatchRequest:
       properties:
-        items:
+        queries:
           items:
-            $ref: '#/components/schemas/BatchScreenItem'
+            $ref: '#/components/schemas/ScreenRequest'
           type: array
-          maxItems: 1000
+          maxItems: 500
           minItems: 1
-          title: Items
+          title: Queries
+      additionalProperties: false
       type: object
       required:
-      - items
-      title: BatchScreenRequest
-    BatchStatusResponse:
+      - queries
+      title: BatchRequest
+    Body_import_ownership_table_api_v1_ownership_import_post:
       properties:
-        batch_id:
+        file:
           type: string
-          title: Batch Id
-        user_id:
-          type: string
-          title: User Id
-        total_items:
-          type: integer
-          title: Total Items
-        processed_items:
-          type: integer
-          title: Processed Items
-        status:
-          type: string
-          title: Status
-        results:
-          items:
-            additionalProperties: true
-            type: object
-          type: array
-          title: Results
-        engine_version:
-          type: string
-          title: Engine Version
-          default: 2.0.1-canary.1
+          contentMediaType: application/octet-stream
+          title: File
       type: object
       required:
-      - batch_id
-      - user_id
-      - total_items
-      - processed_items
-      - status
-      title: BatchStatusResponse
-    BatchSubmissionResponse:
+      - file
+      title: Body_import_ownership_table_api_v1_ownership_import_post
+    Body_import_source_file_api_v1_sources__source_id__import_post:
       properties:
-        batch_id:
+        file:
           type: string
-          title: Batch Id
-        status:
-          type: string
-          title: Status
-        total_items:
-          type: integer
-          title: Total Items
-        created_at:
-          type: number
-          title: Created At
-        message:
-          type: string
-          title: Message
-        engine_version:
-          type: string
-          title: Engine Version
-          default: 2.0.1-canary.1
+          contentMediaType: application/octet-stream
+          title: File
       type: object
       required:
-      - batch_id
-      - status
-      - total_items
-      - created_at
-      - message
-      title: BatchSubmissionResponse
-    CountryCheckRequest:
+      - file
+      title: Body_import_source_file_api_v1_sources__source_id__import_post
+    CountryRequest:
       properties:
         country:
           type: string
-          maxLength: 100
-          minLength: 1
+          maxLength: 120
           title: Country
+          default: ''
         iso_code:
           anyOf:
           - type: string
             maxLength: 3
           - type: 'null'
           title: Iso Code
+      additionalProperties: false
       type: object
-      required:
-      - country
-      title: CountryCheckRequest
-    CountryCheckResponse:
-      properties:
-        country_name:
-          type: string
-          title: Country Name
-        iso_code:
-          type: string
-          title: Iso Code
-        fatf_status:
-          type: string
-          title: Fatf Status
-        fatf_statement:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Fatf Statement
-        is_comprehensive_sanctioned:
-          type: boolean
-          title: Is Comprehensive Sanctioned
-        regimes:
-          items:
-            type: string
-          type: array
-          title: Regimes
-        notes:
-          items:
-            type: string
-          type: array
-          title: Notes
-        engine_version:
-          type: string
-          title: Engine Version
-          default: 2.0.1-canary.1
-        canary_notice:
-          type: string
-          title: Canary Notice
-          default: "Canary build \u2014 for evaluation only. Not for screening decisions."
-      type: object
-      required:
-      - country_name
-      - iso_code
-      - fatf_status
-      - is_comprehensive_sanctioned
-      - regimes
-      - notes
-      title: CountryCheckResponse
+      title: CountryRequest
     HTTPValidationError:
       properties:
         detail:
@@ -641,214 +659,421 @@ components:
           title: Detail
       type: object
       title: HTTPValidationError
-    HoldingItem:
+    HoldingInput:
       properties:
-        entity_name:
-          type: string
-          maxLength: 255
-          minLength: 1
-          title: Entity Name
         shareholder_name:
           type: string
-          maxLength: 255
+          maxLength: 200
           minLength: 1
           title: Shareholder Name
+        entity_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Entity Name
         share_pct:
           type: number
           maximum: 100.0
           minimum: 0.0
           title: Share Pct
-        entity_type:
+        voting_pct:
           anyOf:
-          - type: string
-            maxLength: 50
+          - type: number
+            maximum: 100.0
+            minimum: 0.0
           - type: 'null'
+          title: Voting Pct
+        entity_type:
+          type: string
+          maxLength: 32
           title: Entity Type
           default: company
-        is_blocked:
-          anyOf:
-          - type: boolean
-          - type: 'null'
-          title: Is Blocked
-          default: false
-        blocked_source:
+        holding_type:
+          type: string
+          maxLength: 32
+          title: Holding Type
+          default: direct
+        imo:
           anyOf:
           - type: string
-            maxLength: 100
+            maxLength: 32
           - type: 'null'
-          title: Blocked Source
+          title: Imo
+        id_number:
+          type: string
+          maxLength: 64
+          title: Id Number
           default: ''
+        country:
+          type: string
+          maxLength: 100
+          title: Country
+          default: ''
+        dob:
+          type: string
+          maxLength: 32
+          title: Dob
+          default: ''
+      additionalProperties: true
+      type: object
+      required:
+      - shareholder_name
+      - entity_name
+      - share_pct
+      title: HoldingInput
+    ManualCheckCreateRequest:
+      properties:
+        entity_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Entity Name
+        source:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Source
+        result:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Result
+        comment:
+          type: string
+          maxLength: 2000
+          title: Comment
+          default: ''
+        report_file_name:
+          type: string
+          maxLength: 255
+          title: Report File Name
+          default: ''
+      additionalProperties: false
       type: object
       required:
       - entity_name
-      - shareholder_name
-      - share_pct
-      title: HoldingItem
-    MatchHitResponse:
-      properties:
-        tier:
-          type: string
-          title: Tier
-        tier_icon:
-          type: string
-          title: Tier Icon
-        score:
-          type: number
-          title: Score
-        reason:
-          type: string
-          title: Reason
-        primary_name:
-          type: string
-          title: Primary Name
-        matched_name:
-          type: string
-          title: Matched Name
-        source_id:
-          type: string
-          title: Source Id
-        expanded_from:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Expanded From
-        below_threshold_count:
-          type: integer
-          title: Below Threshold Count
-          default: 0
-        matched_phonetic_codes:
-          items:
-            type: string
-          type: array
-          title: Matched Phonetic Codes
-      type: object
-      required:
-      - tier
-      - tier_icon
-      - score
-      - reason
-      - primary_name
-      - matched_name
-      - source_id
-      title: MatchHitResponse
+      - source
+      - result
+      title: ManualCheckCreateRequest
     OwnershipCreateRequest:
       properties:
         target_name:
           type: string
-          maxLength: 255
+          maxLength: 200
           minLength: 1
           title: Target Name
         holdings:
           items:
-            $ref: '#/components/schemas/HoldingItem'
+            $ref: '#/components/schemas/HoldingInput'
           type: array
-          minItems: 1
+          maxItems: 500
           title: Holdings
+        control_relations:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          maxItems: 200
+          title: Control Relations
+        key_persons:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          maxItems: 200
+          title: Key Persons
+        ofac_verdict:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Ofac Verdict
+        evaluate:
+          type: boolean
+          title: Evaluate
+          default: false
+        auto_screen:
+          type: boolean
+          title: Auto Screen
+          default: true
+      additionalProperties: false
       type: object
       required:
       - target_name
-      - holdings
       title: OwnershipCreateRequest
-    OwnershipReviewRequest:
+    ReportRequest:
       properties:
-        decision:
+        query:
           type: string
-          title: Decision
-          description: '''APPROVED'' or ''REJECTED'''
-        comment:
+          maxLength: 200
+          minLength: 1
+          title: Query
+          default: Unknown
+        query_type:
           type: string
-          maxLength: 2000
-          minLength: 3
-          title: Comment
-          description: Mandatory justification for disposition
+          maxLength: 32
+          title: Query Type
+          default: organisation
+        search_type:
+          type: string
+          maxLength: 32
+          title: Search Type
+          default: entity
+        overall_banner:
+          type: string
+          maxLength: 500
+          title: Overall Banner
+          default: ''
+        lists:
+          additionalProperties: true
+          type: object
+          title: Lists
+        sanctions_hits:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          maxItems: 500
+          title: Sanctions Hits
+        aviation_hits:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          maxItems: 200
+          title: Aviation Hits
+        country_risk_hits:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          maxItems: 200
+          title: Country Risk Hits
+        manual_checks:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          maxItems: 100
+          title: Manual Checks
+      additionalProperties: true
       type: object
-      required:
-      - decision
-      - comment
-      title: OwnershipReviewRequest
-    QueryType:
-      type: string
-      enum:
-      - organisation
-      - airline
-      - person
-      - vessel
-      - aircraft
-      title: QueryType
+      title: ReportRequest
     ScreenRequest:
       properties:
         query:
           type: string
-          maxLength: 500
+          maxLength: 200
           minLength: 1
           title: Query
-          description: Name or phrase to screen
         query_type:
-          anyOf:
-          - $ref: '#/components/schemas/QueryType'
-          - type: 'null'
-          description: Entity type category
+          type: string
+          maxLength: 32
+          minLength: 1
+          title: Query Type
           default: organisation
-        identifier_type:
+        dob:
           anyOf:
           - type: string
-            maxLength: 50
+            maxLength: 32
           - type: 'null'
-          title: Identifier Type
-          description: Optional identifier type (e.g. IMO, Passport)
-        identifier_val:
+          title: Dob
+        yob:
+          anyOf:
+          - type: string
+            maxLength: 10
+          - type: 'null'
+          title: Yob
+        nationality:
           anyOf:
           - type: string
             maxLength: 100
           - type: 'null'
-          title: Identifier Val
-          description: Optional identifier value
+          title: Nationality
+        country:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Country
+        imo:
+          anyOf:
+          - type: string
+            maxLength: 32
+          - type: 'null'
+          title: Imo
+        identifiers:
+          anyOf:
+          - items:
+              type: string
+            type: array
+            maxItems: 20
+          - type: 'null'
+          title: Identifiers
+        threshold:
+          anyOf:
+          - type: number
+            maximum: 100.0
+            minimum: 0.0
+          - type: 'null'
+          title: Threshold
+        aoc:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Aoc
+        icao:
+          anyOf:
+          - type: string
+            maxLength: 32
+          - type: 'null'
+          title: Icao
+        msn:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Msn
+        operator:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Operator
+        aircraft_type:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Aircraft Type
+        use_india:
+          type: boolean
+          title: Use India
+          default: true
+        use_aviation:
+          type: boolean
+          title: Use Aviation
+          default: true
+        use_country_risk:
+          type: boolean
+          title: Use Country Risk
+          default: true
+        generate_report:
+          type: boolean
+          title: Generate Report
+          default: false
+        imo_note:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Imo Note
+        manual_checks:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          maxItems: 100
+          title: Manual Checks
+      additionalProperties: false
       type: object
       required:
       - query
       title: ScreenRequest
-    ScreenResponse:
+    SettingUpdateRequest:
+      properties:
+        key:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Key
+        value:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Value
+      additionalProperties: false
+      type: object
+      required:
+      - key
+      - value
+      title: SettingUpdateRequest
+    SourceConfirmRequest:
+      properties:
+        action:
+          type: string
+          enum:
+          - fatf_user_match
+          - egazette_confirm
+          title: Action
+        note:
+          type: string
+          maxLength: 500
+          title: Note
+          default: ''
+      additionalProperties: false
+      type: object
+      required:
+      - action
+      title: SourceConfirmRequest
+    TextSearchRequest:
       properties:
         query:
           type: string
+          maxLength: 200
+          minLength: 1
           title: Query
-        query_type:
+        source:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Source
+        sources:
+          anyOf:
+          - items:
+              type: string
+            type: array
+            maxItems: 25
+          - type: 'null'
+          title: Sources
+        match_option:
           type: string
-          title: Query Type
-        phonetic_codes:
-          items:
-            type: string
-          type: array
-          title: Phonetic Codes
-        lists:
-          additionalProperties:
-            $ref: '#/components/schemas/MatchHitResponse'
-          type: object
-          title: Lists
-        execution_time_ms:
-          type: number
-          title: Execution Time Ms
-        engine_version:
+          enum:
+          - Contains
+          - Whole word
+          - Exact phrase
+          - Starts with
+          title: Match Option
+          default: Contains
+        search_field:
           type: string
-          title: Engine Version
-          default: 2.0.1-canary.1
-        list_dates:
-          additionalProperties:
-            type: string
-          type: object
-          title: List Dates
-        canary_notice:
-          type: string
-          title: Canary Notice
-          default: "Canary build \u2014 for evaluation only. Not for screening decisions."
+          enum:
+          - All fields
+          - Names only
+          - IDs and numbers only
+          title: Search Field
+          default: All fields
+        fold_accents_and_case:
+          type: boolean
+          title: Fold Accents And Case
+          default: true
+        limit:
+          type: integer
+          maximum: 200.0
+          minimum: 1.0
+          title: Limit
+          default: 50
+        generate_report:
+          type: boolean
+          title: Generate Report
+          default: false
+      additionalProperties: false
       type: object
       required:
       - query
-      - query_type
-      - phonetic_codes
-      - lists
-      - execution_time_ms
-      title: ScreenResponse
+      title: TextSearchRequest
     ValidationError:
       properties:
         loc:
