@@ -60,15 +60,35 @@ class UBOEngine:
         self.diligence_trigger_pct = float(self.config.get("diligence_trigger_pct", 20.0))
         self.india_bo_marker_pct = float(self.config.get("india_bo_marker_pct", 10.0))
 
-    def screen_party(self, name: str, entity_type: str = "company") -> Tuple[bool, str, Optional[Dict[str, Any]]]:
+    def screen_party(
+        self,
+        name: str,
+        entity_type: str = "company",
+        identifiers: Optional[List[str]] = None,
+    ) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
         """Screen an individual or entity against local offline sanctions lists."""
         if not name or not name.strip():
             return False, "", None
+
+        valid_identifiers: List[str] = []
+        if identifiers:
+            from modules.screening.identifiers import looks_like_imo_input, validate_and_normalize_imo
+            for ident in identifiers:
+                s = str(ident or "").strip()
+                if not s:
+                    continue
+                if looks_like_imo_input(s):
+                    ok, norm_7, _ = validate_and_normalize_imo(s)
+                    if ok and norm_7:
+                        valid_identifiers.append(norm_7)
+                else:
+                    valid_identifiers.append(s)
 
         try:
             results = screen_query_all_lists(
                 query=name.strip(),
                 query_type=entity_type,
+                identifiers=valid_identifiers or None,
             )
             blocked_sources = []
             top_hit = None

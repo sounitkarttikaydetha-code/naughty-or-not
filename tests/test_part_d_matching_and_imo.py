@@ -138,3 +138,20 @@ def test_d2_mutation_skipping_validation_fails():
     """D2 mutation: Skipping IMO check-digit validation must fail."""
     ok, _ = validate_imo("9239451")
     assert ok is False, "Mutation that skips IMO validation would allow check-digit mismatch 9239451"
+
+
+def test_d2_ownership_import_validates_and_normalizes_imo():
+    """D2: Ownership import normalizes valid IMO to 7 digits and rejects invalid IMO with 'IMO not valid: not used'."""
+    from modules.ownership.importer import parse_ownership_table
+
+    csv_data = (
+        "Owner Name,Ownership %,IMO Number\n"
+        "Valid Vessel Co,50,IMO 9239458\n"
+        "Bad Vessel Co,25,IMO 9239451\n"
+    ).encode("utf-8")
+    nodes, warnings = parse_ownership_table(csv_data, filename="test.csv")
+    assert len(nodes) == 2
+    assert nodes[0].id_number == "9239458"
+    assert nodes[1].id_number == ""
+    assert IMO_LOG_NOTE in nodes[1].notes
+    assert any(IMO_INVALID_MSG in w and IMO_LOG_NOTE in w for w in warnings)
