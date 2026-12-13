@@ -31,13 +31,14 @@ def test_eu_high_risk_stale_over_60_days():
 
 def test_bis_denial_order_covered_via_us_csl_denied_persons_list():
     import csv
-    eng = PythonEngine(data_dir=Path("data/raw"))
+    from modules.common.source_manager import get_source_file_path
+    eng = PythonEngine()
     res = screen_query_all_lists("Aeroflot", client=eng, query_type="airline")
     red_ids = {h["source_id"] for h in (res["us_csl"].get("red_hits") or [])}
     assert red_ids, "Expected at least one red hit for Aeroflot in us_csl"
 
     dpl_sources = []
-    with open("data/raw/us_csl.csv", encoding="utf-8-sig", newline="") as f:
+    with open(get_source_file_path("us_csl"), encoding="utf-8-sig", newline="") as f:
         for row in csv.DictReader(f):
             if row.get("_id") in red_ids or row.get("entity_number") in red_ids:
                 dpl_sources.append((row.get("_id"), row.get("source", "")))

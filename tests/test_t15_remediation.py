@@ -442,9 +442,10 @@ class TestT15Remediation(unittest.TestCase):
     def test_18_eu_csl_persons_mapped_as_person(self):
         """Section 4.2: Verify EU CSL person entries (6239, 125228) map to 'person', not 'business'."""
         from modules.engine.loader import load_eu_csl
-        eu_path = Path("data/raw/eu_csl.xml")
+        from modules.common.source_manager import get_source_file_path
+        eu_path = get_source_file_path("eu_csl")
         if not eu_path.is_file():
-            self.fail("data/raw/eu_csl.xml missing")
+            self.fail(f"{eu_path} missing")
         recs, _ = load_eu_csl(eu_path)
         by_id = {str(r.source_id): r for r in recs}
         self.assertEqual(by_id["6239"].entity_type, "person")

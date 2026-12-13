@@ -19671,6 +19671,52 @@ video. Physical description: hair colour: black; build: slight. Speaks Indonesia
             <regulationSummary regulationType="amendment" publicationDate="2009-07-10" numberTitle="601/2009 (OJ L179)" publicationUrl="http://eur-lex.europa.eu/LexUriServ/LexUriServ.do?uri=OJ:L:2009:179:0054:0055:EN:PDF" />
         </address>
     </sanctionEntity>
+    <sanctionEntity designationDate="2012-03-14" designationDetails="" unitedNationId="" euReferenceNumber="EU.5731.92" logicalId="125228">
+        <remark>Date of designation referred to in Article 2a(4)(b): 14.3.2012.</remark>
+        <regulation regulationType="amendment" organisationType="commission" publicationDate="2012-03-23" entryIntoForceDate="2012-03-22" numberTitle="253/2012 (OJ L84)" programme="TAQA" logicalId="1044">
+            <publicationUrl>http://eur-lex.europa.eu/LexUriServ/LexUriServ.do?uri=OJ:L:2012:084:0023:0025:EN:PDF</publicationUrl>
+        </regulation>
+        <subjectType code="person" classificationCode="P" />
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Zafar Iqbal Chaudhry" function="" title="" nameLanguage="" strong="true" regulationLanguage="en" logicalId="125231">
+            <regulationSummary regulationType="amendment" publicationDate="2012-03-23" numberTitle="253/2012 (OJ L84)" publicationUrl="http://eur-lex.europa.eu/LexUriServ/LexUriServ.do?uri=OJ:L:2012:084:0023:0025:EN:PDF" />
+        </nameAlias>
+        <nameAlias firstName="Malik" middleName="Zafar" lastName="Iqbal" wholeName="Malik Zafar Iqbal" function="" title="" nameLanguage="" strong="true" regulationLanguage="en" logicalId="125232">
+            <regulationSummary regulationType="amendment" publicationDate="2012-03-23" numberTitle="253/2012 (OJ L84)" publicationUrl="http://eur-lex.europa.eu/LexUriServ/LexUriServ.do?uri=OJ:L:2012:084:0023:0025:EN:PDF" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Malik Zafar Iqbal Shahbaz" function="" title="" nameLanguage="" strong="true" regulationLanguage="en" logicalId="125233">
+            <regulationSummary regulationType="amendment" publicationDate="2012-03-23" numberTitle="253/2012 (OJ L84)" publicationUrl="http://eur-lex.europa.eu/LexUriServ/LexUriServ.do?uri=OJ:L:2012:084:0023:0025:EN:PDF" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Malik Zafar Iqbal Shehbaz" function="" title="" nameLanguage="" strong="true" regulationLanguage="en" logicalId="125234">
+            <regulationSummary regulationType="amendment" publicationDate="2012-03-23" numberTitle="253/2012 (OJ L84)" publicationUrl="http://eur-lex.europa.eu/LexUriServ/LexUriServ.do?uri=OJ:L:2012:084:0023:0025:EN:PDF" />
+        </nameAlias>
+        <nameAlias firstName="Zaffer" middleName="" lastName="Iqbal" wholeName="Zaffer Iqbal" function="" title="" nameLanguage="" strong="true" regulationLanguage="en" logicalId="125235">
+            <regulationSummary regulationType="amendment" publicationDate="2012-03-23" numberTitle="253/2012 (OJ L84)" publicationUrl="http://eur-lex.europa.eu/LexUriServ/LexUriServ.do?uri=OJ:L:2012:084:0023:0025:EN:PDF" />
+        </nameAlias>
+        <nameAlias firstName="Zafar" middleName="" lastName="Iqbal" wholeName="Zafar Iqbal" function="" title="Professor" nameLanguage="" strong="true" regulationLanguage="en" logicalId="125236">
+            <regulationSummary regulationType="amendment" publicationDate="2012-03-23" numberTitle="253/2012 (OJ L84)" publicationUrl="http://eur-lex.europa.eu/LexUriServ/LexUriServ.do?uri=OJ:L:2012:084:0023:0025:EN:PDF" />
+        </nameAlias>
+        <nameAlias firstName="Muhammad" middleName="Zafar" lastName="Iqbal" wholeName="Muhammad Zafar Iqbal" function="" title="" nameLanguage="" strong="true" regulationLanguage="en" logicalId="125230">
+            <regulationSummary regulationType="amendment" publicationDate="2012-03-23" numberTitle="253/2012 (OJ L84)" publicationUrl="http://eur-lex.europa.eu/LexUriServ/LexUriServ.do?uri=OJ:L:2012:084:0023:0025:EN:PDF" />
+        </nameAlias>
+        <citizenship region="" countryIso2Code="PK" countryDescription="PAKISTAN" regulationLanguage="en" logicalId="125237">
+            <regulationSummary regulationType="amendment" publicationDate="2012-03-23" numberTitle="253/2012 (OJ L84)" publicationUrl="http://eur-lex.europa.eu/LexUriServ/LexUriServ.do?uri=OJ:L:2012:084:0023:0025:EN:PDF" />
+        </citizenship>
+        <birthdate circa="false" calendarType="GREGORIAN" city="Lahore" zipCode="" birthdate="1953-10-04" dayOfMonth="4" monthOfYear="10" year="1953" region="" place="Masjid al-Qadesia,  4 Lake Road" countryIso2Code="PK" countryDescription="PAKISTAN" regulationLanguage="en" logicalId="125229">
+            <regulationSummary regulationType="amendment" publicationDate="2012-03-23" numberTitle="253/2012 (OJ L84)" publicationUrl="http://eur-lex.europa.eu/LexUriServ/LexUriServ.do?uri=OJ:L:2012:084:0023:0025:EN:PDF" />
+        </birthdate>
+        <identification diplomatic="false" knownExpired="false" knownFalse="false" reportedLost="false" revokedByIssuer="false" issuedBy="" latinNumber="" nameOnDocument="" number="29553654234" region="" identificationTypeCode="id" identificationTypeDescription="National identification card" countryIso2Code="00" countryDescription="UNKNOWN" regulationLanguage="en" logicalId="125241">
+            <remark>(national identification)</remark>
+            <regulationSummary regulationType="amendment" publicationDate="2012-03-23" numberTitle="253/2012 (OJ L84)" publicationUrl="http://eur-lex.europa.eu/LexUriServ/LexUriServ.do?uri=OJ:L:2012:084:0023:0025:EN:PDF" />
+        </identification>
+        <identification diplomatic="false" knownExpired="false" knownFalse="false" reportedLost="false" revokedByIssuer="false" issuedBy="" latinNumber="" nameOnDocument="" number="35202-4135948-7" region="" identificationTypeCode="id" identificationTypeDescription="National identification card" countryIso2Code="00" countryDescription="UNKNOWN" regulationLanguage="en" logicalId="125242">
+            <remark>(national identification)</remark>
+            <regulationSummary regulationType="amendment" publicationDate="2012-03-23" numberTitle="253/2012 (OJ L84)" publicationUrl="http://eur-lex.europa.eu/LexUriServ/LexUriServ.do?uri=OJ:L:2012:084:0023:0025:EN:PDF" />
+        </identification>
+        <identification diplomatic="false" knownExpired="true" knownFalse="false" reportedLost="false" revokedByIssuer="false" issuedBy="" latinNumber="" nameOnDocument="" number="DG5149481" region="" identificationTypeCode="passport" identificationTypeDescription="National passport" countryIso2Code="00" countryDescription="UNKNOWN" regulationLanguage="en" logicalId="125243">
+            <remark>passport issued on 22.8.2006, expired on 21.8.2011, passport booklet number a2815665</remark>
+            <regulationSummary regulationType="amendment" publicationDate="2012-03-23" numberTitle="253/2012 (OJ L84)" publicationUrl="http://eur-lex.europa.eu/LexUriServ/LexUriServ.do?uri=OJ:L:2012:084:0023:0025:EN:PDF" />
+        </identification>
+    </sanctionEntity>
     <sanctionEntity designationDate="2020-10-01" designationDetails="" unitedNationId="" euReferenceNumber="EU.5834.1" logicalId="125648">
         <regulation regulationType="amendment" organisationType="council" publicationDate="2023-03-14" entryIntoForceDate="2023-03-15" numberTitle="2023/571 (OJ L75 I)" programme="UKR" logicalId="172660">
             <publicationUrl>https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32023R0571</publicationUrl>
@@ -19961,6 +20007,21 @@ video. Physical description: hair colour: black; build: slight. Speaks Indonesia
             <remark>national ID number</remark>
             <regulationSummary regulationType="amendment" publicationDate="2021-04-12" numberTitle="2021/584 (OJ L124I)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=uriserv%3AOJ.LI.2021.124.01.0001.01.ENG&amp;toc=OJ%3AL%3A2021%3A124I%3ATOC" />
         </identification>
+    </sanctionEntity>
+    <sanctionEntity designationDate="2021-03-22" designationDetails="" unitedNationId="" euReferenceNumber="EU.6239.27" logicalId="128212">
+        <regulation regulationType="amendment" organisationType="council" publicationDate="2025-04-28" entryIntoForceDate="2025-04-29" numberTitle="2025/822 (OJ L202500822)" programme="MMR" logicalId="212202">
+            <publicationUrl>https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500822</publicationUrl>
+        </regulation>
+        <subjectType code="person" classificationCode="P" />
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Moe Myint Tun" function="Former member of the Myanmar Armed Forces (Tatmadaw) and former member of the State Administrative Council (SAC)." gender="M" title="Lieutenant General" nameLanguage="EN" strong="true" regulationLanguage="en" logicalId="128214">
+            <regulationSummary regulationType="amendment" publicationDate="2025-04-28" numberTitle="2025/822 (OJ L202500822)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500822" />
+        </nameAlias>
+        <citizenship region="" countryIso2Code="MM" countryDescription="MYANMAR" regulationLanguage="en" logicalId="128693">
+            <regulationSummary regulationType="amendment" publicationDate="2021-03-22" numberTitle="2021/480 (OJ L99I)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=uriserv%3AOJ.LI.2021.099.01.0015.01.ENG&amp;toc=OJ%3AL%3A2021%3A099I%3ATOC" />
+        </citizenship>
+        <birthdate circa="false" calendarType="GREGORIAN" city="" zipCode="" birthdate="1968-05-24" dayOfMonth="24" monthOfYear="5" year="1968" region="" place="" countryIso2Code="00" countryDescription="UNKNOWN" regulationLanguage="en" logicalId="128213">
+            <regulationSummary regulationType="amendment" publicationDate="2021-03-22" numberTitle="2021/480 (OJ L99I)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=uriserv%3AOJ.LI.2021.099.01.0015.01.ENG&amp;toc=OJ%3AL%3A2021%3A099I%3ATOC" />
+        </birthdate>
     </sanctionEntity>
     <sanctionEntity designationDate="2021-06-21" designationDetails="" unitedNationId="" euReferenceNumber="EU.6380.84" logicalId="130103">
         <regulation regulationType="amendment" organisationType="council" publicationDate="2021-06-21" entryIntoForceDate="2021-06-21" numberTitle="2021/997 (OJ L219I)" programme="BLR" logicalId="139196">
@@ -20807,6 +20868,25 @@ Associated entities: JSC Voentorg</remark>
         </nameAlias>
         <birthdate circa="false" calendarType="GREGORIAN" city="Novosibirsk" zipCode="" birthdate="1962-05-26" dayOfMonth="26" monthOfYear="5" year="1962" region="" place="" countryIso2Code="RU" countryDescription="RUSSIAN FEDERATION" regulationLanguage="en" logicalId="136127">
             <regulationSummary regulationType="amendment" publicationDate="2022-02-28" numberTitle="2022/336 (OJ L58)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=uriserv%3AOJ.L_.2022.058.01.0001.01.ENG&amp;toc=OJ%3AL%3A2022%3A058%3ATOC" />
+        </birthdate>
+    </sanctionEntity>
+    <sanctionEntity designationDate="2022-02-28" designationDetails="" unitedNationId="" euReferenceNumber="EU.7534.47" logicalId="136138">
+        <regulation regulationType="amendment" organisationType="council" publicationDate="2024-09-13" entryIntoForceDate="2024-09-14" numberTitle="2024/2455 (OJ L13092024)" programme="UKR" logicalId="202700">
+            <publicationUrl>https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202402455</publicationUrl>
+        </regulation>
+        <subjectType code="person" classificationCode="P" />
+        <nameAlias firstName="Рустам" middleName="Усманович" lastName="МУРАДОВ" wholeName="Рустам Усманович МУРАДОВ" function="" gender="M" title="" nameLanguage="RU" strong="true" regulationLanguage="en" logicalId="136140">
+            <regulationSummary regulationType="amendment" publicationDate="2023-03-14" numberTitle="2023/571 (OJ L75 I)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32023R0571" />
+        </nameAlias>
+        <nameAlias firstName="Rustam" middleName="Usmanovich" lastName="MURADOV" wholeName="Rustam Usmanovich MURADOV" function="Former Commander of the Eastern Military District, former Deputy Commander of the Southern Military District.&#10;In July 2022 he was named Commander of Russia's group of forces &quot;Vostok&quot;." gender="M" title="Colonel General" nameLanguage="EN" strong="true" regulationLanguage="en" logicalId="136141">
+            <regulationSummary regulationType="amendment" publicationDate="2024-09-13" numberTitle="2024/2455 (OJ L13092024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202402455" />
+        </nameAlias>
+        <nameAlias firstName="Rustam" middleName="Usmanovitj" lastName="MURADOV" wholeName="Rustam Usmanovitj MURADOV" function="" gender="M" title="" nameLanguage="SV" strong="true" regulationLanguage="en" logicalId="136239">
+            <regulationSummary regulationType="amendment" publicationDate="2023-03-14" numberTitle="2023/571 (OJ L75 I)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32023R0571" />
+        </nameAlias>
+        <birthdate circa="false" calendarType="GREGORIAN" city="" zipCode="" birthdate="1973-03-21" dayOfMonth="21" monthOfYear="3" year="1973" region="Dagestan" place="" countryIso2Code="RU" countryDescription="RUSSIAN FEDERATION" regulationLanguage="en" logicalId="136139">
+            <remark>Then USSR</remark>
+            <regulationSummary regulationType="amendment" publicationDate="2023-09-14" numberTitle="2023/1765 (OJ L226)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32023R1765" />
         </birthdate>
     </sanctionEntity>
     <sanctionEntity designationDate="2022-02-28" designationDetails="" unitedNationId="" euReferenceNumber="EU.7536.45" logicalId="136146">
@@ -26557,6 +26637,31 @@ Principal place of business: Russian Federation</remark>
             <regulationSummary regulationType="amendment" publicationDate="2022-12-12" numberTitle="2022/2428 (OJ L318I)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=uriserv%3AOJ.LI.2022.318.01.0001.01.ENG&amp;toc=OJ%3AL%3A2022%3A318I%3ATOC" />
         </citizenship>
     </sanctionEntity>
+    <sanctionEntity designationDate="2024-02-23" designationDetails="" unitedNationId="" euReferenceNumber="EU.11204.36" logicalId="162394">
+        <regulation regulationType="amendment" organisationType="council" publicationDate="2024-02-23" entryIntoForceDate="2024-02-23" numberTitle="2024/753 (OJ L23022024)" programme="UKR" logicalId="190936">
+            <publicationUrl>https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202400753</publicationUrl>
+        </regulation>
+        <subjectType code="person" classificationCode="P" />
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Vladimir Petrušenko" function="" gender="M" title="" nameLanguage="SK" strong="true" regulationLanguage="en" logicalId="164060">
+            <regulationSummary regulationType="amendment" publicationDate="2024-02-23" numberTitle="2024/753 (OJ L23022024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202400753" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Владимир Георгиевич ПЕТРУШЕНКО" function="" gender="M" title="" nameLanguage="RU" strong="true" regulationLanguage="en" logicalId="162398">
+            <regulationSummary regulationType="amendment" publicationDate="2024-02-23" numberTitle="2024/753 (OJ L23022024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202400753" />
+        </nameAlias>
+        <nameAlias firstName="Vladimir" middleName="Georgievich" lastName="PETRUSHENKO" wholeName="Vladimir Georgievich PETRUSHENKO" function="General Director of JSC Design Bureau of Mechanical Engineering" gender="M" title="" nameLanguage="" strong="true" regulationLanguage="en" logicalId="162399">
+            <regulationSummary regulationType="amendment" publicationDate="2024-02-23" numberTitle="2024/753 (OJ L23022024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202400753" />
+        </nameAlias>
+        <citizenship region="" countryIso2Code="RU" countryDescription="RUSSIAN FEDERATION" regulationLanguage="en" logicalId="162396">
+            <regulationSummary regulationType="amendment" publicationDate="2024-02-23" numberTitle="2024/753 (OJ L23022024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202400753" />
+        </citizenship>
+        <birthdate circa="false" calendarType="GREGORIAN" city="" zipCode="" birthdate="1950-04-04" dayOfMonth="4" monthOfYear="4" year="1950" region="" place="" countryIso2Code="00" countryDescription="UNKNOWN" regulationLanguage="en" logicalId="162395">
+            <regulationSummary regulationType="amendment" publicationDate="2024-02-23" numberTitle="2024/753 (OJ L23022024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202400753" />
+        </birthdate>
+        <identification diplomatic="false" knownExpired="false" knownFalse="false" reportedLost="false" revokedByIssuer="false" issuedBy="" latinNumber="" nameOnDocument="" number="290201375179" region="" identificationTypeCode="other" identificationTypeDescription="Other identification number" countryIso2Code="00" countryDescription="UNKNOWN" regulationLanguage="en" logicalId="162397">
+            <remark>Tax Identification Number</remark>
+            <regulationSummary regulationType="amendment" publicationDate="2024-02-23" numberTitle="2024/753 (OJ L23022024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202400753" />
+        </identification>
+    </sanctionEntity>
     <sanctionEntity designationDate="2024-02-23" designationDetails="" unitedNationId="" euReferenceNumber="EU.11274.13" logicalId="162769">
         <regulation regulationType="amendment" organisationType="council" publicationDate="2024-02-23" entryIntoForceDate="2024-02-23" numberTitle="2024/753 (OJ L23022024) (2)" programme="UKR" logicalId="191580">
             <publicationUrl>https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202400753</publicationUrl>
@@ -26710,6 +26815,48 @@ Principal place of business: Ukraine</remark>
             <remark>Airline / Joint Stock Company</remark>
             <regulationSummary regulationType="amendment" publicationDate="2024-06-24" numberTitle="2024/1746 (OJ L24062024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202401746" />
         </identification>
+    </sanctionEntity>
+    <sanctionEntity designationDate="2024-06-24" designationDetails="" unitedNationId="" euReferenceNumber="EU.11667.77" logicalId="166239">
+        <regulation regulationType="amendment" organisationType="council" publicationDate="2024-06-24" entryIntoForceDate="2024-06-24" numberTitle="2024/1746 (OJ L24062024)" programme="UKR" logicalId="195840">
+            <publicationUrl>https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202401746</publicationUrl>
+        </regulation>
+        <subjectType code="enterprise" classificationCode="E" />
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Belarussische Republikanische Junge Union" function="" title="" nameLanguage="DE" strong="true" regulationLanguage="en" logicalId="167191">
+            <regulationSummary regulationType="amendment" publicationDate="2024-06-24" numberTitle="2024/1746 (OJ L24062024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202401746" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="União da Juventude Republicana da Bielorrússia" function="" title="" nameLanguage="PT" strong="true" regulationLanguage="en" logicalId="167192">
+            <regulationSummary regulationType="amendment" publicationDate="2024-06-24" numberTitle="2024/1746 (OJ L24062024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202401746" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Uniunea Republicană a Tineretului din Belarus" function="" title="" nameLanguage="RO" strong="true" regulationLanguage="en" logicalId="167193">
+            <regulationSummary regulationType="amendment" publicationDate="2024-06-24" numberTitle="2024/1746 (OJ L24062024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202401746" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Belarussische Republikeinse Jeugdunie" function="" title="" nameLanguage="NL" strong="true" regulationLanguage="en" logicalId="167194">
+            <regulationSummary regulationType="amendment" publicationDate="2024-06-24" numberTitle="2024/1746 (OJ L24062024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202401746" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Belarusz Köztársasági Ifjúsági Unió" function="" title="" nameLanguage="HU" strong="true" regulationLanguage="en" logicalId="167195">
+            <regulationSummary regulationType="amendment" publicationDate="2024-06-24" numberTitle="2024/1746 (OJ L24062024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202401746" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Valko-Venäjän tasavaltalainen nuorisoliitto" function="" title="" nameLanguage="FI" strong="true" regulationLanguage="en" logicalId="167196">
+            <regulationSummary regulationType="amendment" publicationDate="2024-06-24" numberTitle="2024/1746 (OJ L24062024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202401746" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Den belarusiske republikanske ungdomsunion" function="" title="" nameLanguage="DA" strong="true" regulationLanguage="en" logicalId="167197">
+            <regulationSummary regulationType="amendment" publicationDate="2024-06-24" numberTitle="2024/1746 (OJ L24062024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202401746" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Беларускі рэспубліканскі саюз моладзі" function="" title="" nameLanguage="BE" strong="true" regulationLanguage="en" logicalId="166241">
+            <regulationSummary regulationType="amendment" publicationDate="2024-06-24" numberTitle="2024/1746 (OJ L24062024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202401746" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Белорусский республиканский союз молодёжи" function="" title="" nameLanguage="RU" strong="true" regulationLanguage="en" logicalId="166242">
+            <regulationSummary regulationType="amendment" publicationDate="2024-06-24" numberTitle="2024/1746 (OJ L24062024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202401746" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Belarusian Republican Youth Union" function="The Belarusian Republican Youth Union is an organisation in Belarus and is one of the main actors involved in the deportation of Ukrainian children from the illegally occupied territories of Ukraine to Belarus." title="Non-Governmental Organisation" nameLanguage="EN" strong="true" regulationLanguage="en" logicalId="166243">
+            <regulationSummary regulationType="amendment" publicationDate="2024-06-24" numberTitle="2024/1746 (OJ L24062024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202401746" />
+        </nameAlias>
+        <address city="Minsk" street="40-79 Karl Marx street," poBox="" zipCode="220030" region="" place="" asAtListingTime="false" countryIso2Code="BY" countryDescription="BELARUS" regulationLanguage="en" logicalId="166240">
+            <regulationSummary regulationType="amendment" publicationDate="2024-06-24" numberTitle="2024/1746 (OJ L24062024)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202401746" />
+            <contactInfo key="WEB" value="http://www.brsm.by/ru" />
+            <contactInfo key="PHONE" value="8 (017) 371 04 64" />
+            <contactInfo key="EMAIL" value="okrckbrsm@gmail.com" />
+        </address>
     </sanctionEntity>
     <sanctionEntity designationDate="2024-06-24" designationDetails="" unitedNationId="" euReferenceNumber="EU.11679.44" logicalId="166299">
         <regulation regulationType="amendment" organisationType="council" publicationDate="2024-06-24" entryIntoForceDate="2024-06-24" numberTitle="2024/1746 (OJ L24062024)" programme="UKR" logicalId="195840">
@@ -27694,6 +27841,57 @@ Principal place of business: Russian Federation</remark>
             <regulationSummary regulationType="amendment" publicationDate="2025-05-20" numberTitle="2025/933 (OJ L202500933)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500933" />
         </identification>
     </sanctionEntity>
+    <sanctionEntity designationDate="2025-05-20" designationDetails="" unitedNationId="" euReferenceNumber="EU.13055.32" logicalId="175016">
+        <regulation regulationType="amendment" organisationType="council" publicationDate="2025-05-20" entryIntoForceDate="2025-05-20" numberTitle="2025/933 (OJ L202500933)" programme="UKR" logicalId="212682">
+            <publicationUrl>https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500933</publicationUrl>
+        </regulation>
+        <subjectType code="enterprise" classificationCode="E" />
+        <nameAlias firstName="" middleName="" lastName="" wholeName="»Kommunikációs és Irányítási Rendszerek Kutatóintézete« Részvénytársaság" function="" title="" nameLanguage="HU" strong="true" regulationLanguage="en" logicalId="175251">
+            <regulationSummary regulationType="amendment" publicationDate="2025-05-20" numberTitle="2025/933 (OJ L202500933)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500933" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="»NIISSU« Rt." function="" title="" nameLanguage="HU" strong="true" regulationLanguage="en" logicalId="175250">
+            <regulationSummary regulationType="amendment" publicationDate="2025-05-20" numberTitle="2025/933 (OJ L202500933)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500933" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Instituto de Investigação de Comunicações e Sistemas de Controlo" function="" title="" nameLanguage="PT" strong="true" regulationLanguage="en" logicalId="175249">
+            <regulationSummary regulationType="amendment" publicationDate="2025-05-20" numberTitle="2025/933 (OJ L202500933)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500933" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Joint Stock Company “Research Institute of Communication and Control Systems”" function="JSC “Research Institute of Communication and Control Systems” (JSC NIISSU) is a Russian military industry company and part of the JSC Sozvezdie Concern, and is therefore ultimately part of the State Corporation Rostec." title="Joint Stock Company" nameLanguage="EN" strong="true" regulationLanguage="en" logicalId="175026">
+            <regulationSummary regulationType="amendment" publicationDate="2025-05-20" numberTitle="2025/933 (OJ L202500933)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500933" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Акционерное общество “Научно-Исследовательский Институт Систем Связи и Управления”" function="" title="" nameLanguage="RU" strong="true" regulationLanguage="en" logicalId="175025">
+            <regulationSummary regulationType="amendment" publicationDate="2025-05-20" numberTitle="2025/933 (OJ L202500933)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500933" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="АО “Научно-Исследовательский Институт Систем Связи и Управления”" function="" title="" nameLanguage="RU" strong="true" regulationLanguage="en" logicalId="175024">
+            <regulationSummary regulationType="amendment" publicationDate="2025-05-20" numberTitle="2025/933 (OJ L202500933)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500933" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="JSC “NIISSU”" function="" title="" nameLanguage="EN" strong="true" regulationLanguage="en" logicalId="175023">
+            <regulationSummary regulationType="amendment" publicationDate="2025-05-20" numberTitle="2025/933 (OJ L202500933)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500933" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="АО “НИИССУ”" function="" title="" nameLanguage="RU" strong="true" regulationLanguage="en" logicalId="175021">
+            <regulationSummary regulationType="amendment" publicationDate="2025-05-20" numberTitle="2025/933 (OJ L202500933)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500933" />
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="AO NIISSU" function="" title="" nameLanguage="RU" strong="true" regulationLanguage="en" logicalId="175022">
+            <regulationSummary regulationType="amendment" publicationDate="2025-05-20" numberTitle="2025/933 (OJ L202500933)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500933" />
+        </nameAlias>
+        <address city="Moscow" street="Starokaluzhskoe shosse, 58" poBox="" zipCode="117630" region="" place="" asAtListingTime="false" countryIso2Code="RU" countryDescription="RUSSIAN FEDERATION" regulationLanguage="en" logicalId="175017">
+            <regulationSummary regulationType="amendment" publicationDate="2025-05-20" numberTitle="2025/933 (OJ L202500933)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500933" />
+            <contactInfo key="WEB" value="http://www.niissu.ru" />
+            <contactInfo key="PHONE" value="+7 (495) 333-7503" />
+            <contactInfo key="EMAIL" value="niissu@niissu.ru" />
+        </address>
+        <identification diplomatic="false" knownExpired="false" knownFalse="false" reportedLost="false" revokedByIssuer="false" issueDate="2012-04-09" issuedBy="" latinNumber="" nameOnDocument="" number="1127746262390" region="" identificationTypeCode="regnumber" identificationTypeDescription="Registration Number" countryIso2Code="RU" countryDescription="RUSSIAN FEDERATION" regulationLanguage="en" logicalId="175020">
+            <remark>Principal place of business: Russian Federation</remark>
+            <regulationSummary regulationType="amendment" publicationDate="2025-05-20" numberTitle="2025/933 (OJ L202500933)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500933" />
+        </identification>
+        <identification diplomatic="false" knownExpired="false" knownFalse="false" reportedLost="false" revokedByIssuer="false" issuedBy="" latinNumber="" nameOnDocument="" number="772801001" region="" identificationTypeCode="other" identificationTypeDescription="Other identification number" countryIso2Code="RU" countryDescription="RUSSIAN FEDERATION" regulationLanguage="en" logicalId="175018">
+            <remark>KPP</remark>
+            <regulationSummary regulationType="amendment" publicationDate="2025-05-20" numberTitle="2025/933 (OJ L202500933)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500933" />
+        </identification>
+        <identification diplomatic="false" knownExpired="false" knownFalse="false" reportedLost="false" revokedByIssuer="false" issuedBy="" latinNumber="" nameOnDocument="" number="7728804257" region="" identificationTypeCode="fiscalcode" identificationTypeDescription="National Fiscal Code" countryIso2Code="RU" countryDescription="RUSSIAN FEDERATION" regulationLanguage="en" logicalId="175019">
+            <remark>Tax Identification Number</remark>
+            <regulationSummary regulationType="amendment" publicationDate="2025-05-20" numberTitle="2025/933 (OJ L202500933)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500933" />
+        </identification>
+    </sanctionEntity>
     <sanctionEntity designationDate="2025-05-20" designationDetails="" unitedNationId="" euReferenceNumber="EU.13081.40" logicalId="175160">
         <regulation regulationType="amendment" organisationType="council" publicationDate="2025-05-20" entryIntoForceDate="2025-05-20" numberTitle="2025/933 (OJ L202500933)" programme="UKR" logicalId="212682">
             <publicationUrl>https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500933</publicationUrl>
@@ -27820,6 +28018,33 @@ Principal place of business: Russian Federation</remark>
         <birthdate circa="false" calendarType="GREGORIAN" city="" zipCode="" birthdate="1979-08-12" dayOfMonth="12" monthOfYear="8" year="1979" region="" place="" countryIso2Code="RU" countryDescription="RUSSIAN FEDERATION" regulationLanguage="en" logicalId="175983">
             <regulationSummary regulationType="amendment" publicationDate="2025-05-20" numberTitle="2025/958 (OJ L202500958)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202500958" />
         </birthdate>
+    </sanctionEntity>
+    <sanctionEntity designationDate="2025-06-12" designationDetails="" unitedNationId="" euReferenceNumber="EU.13216.76" logicalId="176235">
+        <regulation regulationType="amendment" organisationType="council" publicationDate="2026-01-09" entryIntoForceDate="2026-01-10" numberTitle="2026/87 (OJ L202600087)" programme="GTM" logicalId="220334">
+            <publicationUrl>https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=OJ:L_202600087</publicationUrl>
+        </regulation>
+        <subjectType code="person" classificationCode="P" />
+        <nameAlias firstName="Ricardo" middleName="Rafael" lastName="MÉNDEZ-RUIZ  VALDÉS" wholeName="Ricardo Rafael MÉNDEZ-RUIZ  VALDÉS" function="President, Foundation against Terrorism (Fundación contra el Terrorismo), FCT" gender="M" title="" nameLanguage="EN" strong="true" regulationLanguage="en" logicalId="176240">
+            <remark>Associated individuals:
+Raúl Amílcar Falla Ovalle
+Associated entities:
+Foundation against Terrorism (Fundación contra el Terrorismo), FCT</remark>
+            <regulationSummary regulationType="amendment" publicationDate="2025-06-12" numberTitle="2025/1198 (OJ L202501198)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202501198" />
+        </nameAlias>
+        <citizenship region="" countryIso2Code="GT" countryDescription="GUATEMALA" regulationLanguage="en" logicalId="176238">
+            <regulationSummary regulationType="amendment" publicationDate="2025-06-12" numberTitle="2025/1198 (OJ L202501198)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202501198" />
+        </citizenship>
+        <birthdate circa="false" calendarType="GREGORIAN" city="" zipCode="" birthdate="1959-10-09" dayOfMonth="9" monthOfYear="10" year="1959" region="" place="" countryIso2Code="00" countryDescription="UNKNOWN" regulationLanguage="en" logicalId="176237">
+            <regulationSummary regulationType="amendment" publicationDate="2025-06-12" numberTitle="2025/1198 (OJ L202501198)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202501198" />
+        </birthdate>
+        <address city="" street="" poBox="" zipCode="" region="" place="" asAtListingTime="false" countryIso2Code="00" countryDescription="UNKNOWN" regulationLanguage="en" logicalId="176236">
+            <remark>Social media: https://x.com/rmendezruiz</remark>
+            <regulationSummary regulationType="amendment" publicationDate="2025-06-12" numberTitle="2025/1198 (OJ L202501198)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202501198" />
+        </address>
+        <identification diplomatic="false" knownExpired="false" knownFalse="false" reportedLost="false" revokedByIssuer="false" issuedBy="" latinNumber="" nameOnDocument="" number="268287872" region="" identificationTypeCode="passport" identificationTypeDescription="National passport" countryIso2Code="GT" countryDescription="GUATEMALA" regulationLanguage="en" logicalId="176239">
+            <remark>National identification number</remark>
+            <regulationSummary regulationType="amendment" publicationDate="2025-06-12" numberTitle="2025/1198 (OJ L202501198)" publicationUrl="https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202501198" />
+        </identification>
     </sanctionEntity>
     <sanctionEntity designationDate="2025-06-23" designationDetails="" unitedNationId="" euReferenceNumber="EU.13294.24" logicalId="176590">
         <regulation regulationType="amendment" organisationType="council" publicationDate="2025-06-23" entryIntoForceDate="2025-06-23" numberTitle="2025/1256 (OJ L202501256)" programme="HR" logicalId="214855">

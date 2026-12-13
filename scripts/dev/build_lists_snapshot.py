@@ -25,6 +25,7 @@ KEYWORDS = [
     "li, na", "li na", "zhang, wei", "wei, zhao", "23647", "45391",
     "15258", "qadhafi", "kadhafi", "qaddafi",
     "irgc", "islamic revolutionary guard corps",
+    "6239", "125228",
 ]
 
 
