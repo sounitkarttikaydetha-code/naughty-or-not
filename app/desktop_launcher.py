@@ -227,7 +227,7 @@ def main():
     except Exception as e:
         print(f"Notice: Seed init: {e}")
 
-    # Warm up screening engine in background daemon thread (T8-3) and pre-populate records cache
+    # Warm up screening engine in background daemon thread and pre-populate records cache
     try:
         from modules.engine_client.client import get_python_engine
         import threading

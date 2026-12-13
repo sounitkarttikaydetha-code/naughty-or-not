@@ -9,7 +9,7 @@ Clearance Check is packaged as a standalone Windows desktop application (per-use
    Get-FileHash .\ClearanceCheck_Setup_v1.2.3.exe -Algorithm SHA256
    ```
 3. Run `ClearanceCheck_Setup_v1.2.3.exe`. It installs to `%LOCALAPPDATA%\Programs\ClearanceCheck` without administrator rights.
-4. Runtime data, downloaded lists, audit logs (`screening.db`), and reports are stored per user under `%LOCALAPPDATA%\ClearanceCheck\`.
+4. Runtime data, downloaded lists, activity logs (`screening.db`), and reports are stored per user under `%LOCALAPPDATA%\ClearanceCheck\`.
 
 ## 2. Portable ZIP Archive (For Evaluation)
 1. Download `ClearanceCheck_v1.2.3_Portable.zip` and verify its SHA-256 checksum against `SHA256.txt`.
@@ -29,4 +29,4 @@ Clearance Check is packaged as a standalone Windows desktop application (per-use
 ## 4. Network & Freshness Policy
 - Screening queries, beneficial ownership calculations, and PDF/Excel exports run locally on your workstation.
 - The application checks official regulatory publisher endpoints on the configured allow-list (`config/sources.yaml`) daily and on manual **Update lists** clicks.
-- Honest `ClearanceCheck/1.2.3 (+compliance contact)` User-Agent is sent first; if an allow-listed publisher returns HTTP 403, one fallback retry with a standard browser User-Agent is logged. Bot challenges/CAPTCHAs are never bypassed and instead prompt user-assisted import.
+- Honest `ClearanceCheck/1.2.3 (+compliance contact)` User-Agent is sent first; if an allow-listed publisher returns HTTP 403, one fallback retry with a standard browser User-Agent is logged. Bot challenges/CAPTCHAs are never bypassed and instead trigger user-assisted import.

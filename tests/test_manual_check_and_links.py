@@ -1,4 +1,4 @@
-"""Unit tests for T5.2 (Verification links and Manual check tab).
+"""Unit tests for (Verification links and Manual check tab).
 Validates official link formats, SQLite audit logging for mode='manual',
 and inclusion of manual check results in screening reports.
 """
@@ -16,7 +16,7 @@ SOURCES_YAML_PATH = Path(__file__).resolve().parent.parent / "config" / "sources
 
 
 class TestManualCheckAndVerificationLinks(unittest.TestCase):
-    """Test suite for T5.2 verification links and manual check logging/reporting."""
+    """Test suite for verification links and manual check logging/reporting."""
 
     def test_sources_yaml_contains_verify_urls(self):
         """Every source in config/sources.yaml must have a non-empty verify_url."""

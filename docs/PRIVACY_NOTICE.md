@@ -26,14 +26,14 @@ Personal data is processed solely for regulatory compliance purposes:
 ---
 
 ### 3. Location of Processing and Storage
-- **Local Storage:** All entered data, imported ownership files, screening results, and audit trails remain on this workstation.
+- **Local Storage:** All entered data, imported ownership files, screening results, and activity trails remain on this workstation.
 - **File System:** Stored in the local user profile (`%LOCALAPPDATA%\ClearanceCheck\`).
-- **Zero Inbound/Outbound Transmission:** Normal screening operates entirely in local memory and local SQLite databases. No counterparty personal data is transmitted across the local network or internet during standard searches.
+- **No Inbound/Outbound Transmission:** Normal screening operates entirely in local memory and local SQLite databases. No counterparty personal data is transmitted across the local network or internet during standard searches.
 
 ---
 
 ### 4. Data Retention
-- **Audit Logs:** Screening history is retained in the local database (`screening.db`).
+- **Activity Logs:** Screening history is retained in the local database (`screening.db`).
 - **Retention Period:** To be confirmed by the owner in accordance with corporate records retention and data governance policies.
 - **List Backups:** Previous regulatory list downloads are retained locally (previous 3 versions archived in `lists/archive/`) to verify historical screening integrity.
 

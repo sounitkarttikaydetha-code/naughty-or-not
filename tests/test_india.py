@@ -165,7 +165,7 @@ def test_b1_mha_queries_and_benchmark_integration():
 
 
 def test_t20_item1_salman_sheikh_not_likely_and_mutation_guard(monkeypatch):
-    """T20 Item 1: Salman Sheikh is capped below LIKELY via tiering.py; bypassing tiering fails."""
+    """Item 1: Salman Sheikh is capped below LIKELY via tiering.py; bypassing tiering fails."""
     from modules.screening import tiering
     from scripts.run_query_set import _merge_india_results, _summarize_list_results
 

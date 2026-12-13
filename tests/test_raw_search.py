@@ -1,4 +1,4 @@
-"""Unit tests for Raw Search mode (T5.1).
+"""Unit tests for Raw Search mode.
 Validates text indexing, match options, filters, and target queries.
 """
 

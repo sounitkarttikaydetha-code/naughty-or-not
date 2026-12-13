@@ -22,22 +22,22 @@ Clearance Check is a standalone Windows desktop application for screening indivi
 ---
 
 ## Install from the Latest Release
-1. Open the **Releases** page on GitHub and download the latest release (`v1.2.7` or newer):
-   - `ClearanceCheck_Setup_v1.2.7.exe` (Windows installer), or `ClearanceCheck_v1.2.7_Portable.zip` (portable folder)
+1. Open the **Releases** page on GitHub and download the latest release (`v1.2.12` or newer):
+   - `ClearanceCheck_Setup_v1.2.12.exe` (Windows installer), or `ClearanceCheck_v1.2.12_Portable.zip` (portable folder)
    - `SHA256.txt`
 2. Before running the installer, check its SHA-256 checksum in PowerShell:
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\ClearanceCheck_Setup_v1.2.7.exe
+   Get-FileHash -Algorithm SHA256 .\ClearanceCheck_Setup_v1.2.12.exe
    ```
    Confirm the hash matches the value in `SHA256.txt`.
 3. **Company laptops:** Obtain IT approval before installing if your organization restricts unsigned or newly downloaded executables.
-4. Double-click `ClearanceCheck_Setup_v1.2.7.exe` and follow the setup wizard.
+4. Double-click `ClearanceCheck_Setup_v1.2.12.exe` and follow the setup wizard.
 
 ---
 
 ## System Requirements
 - **Operating System:** Windows 10 or Windows 11 (64-bit)
-- **Web Runtime:** Microsoft Edge WebView2 Runtime (pre-installed on Windows 11; prompt provided if missing on Windows 10)
+- **Web Runtime:** Microsoft Edge WebView2 Runtime (pre-installed on Windows 11; installer dialog provided if missing on Windows 10)
 - **RAM:** 4 GB minimum (8 GB recommended)
 - **Disk Space:** ~500 MB free space for the application and local sanctions lists
 - **Network:** Only needed to download official list updates; screening works offline
@@ -62,7 +62,7 @@ python app/desktop_launcher.py
 ---
 
 ## Compliance & Governance (Privacy, Support, Licence & Notices)
-- **Privacy:** Queries and screening logs stay in your local application folder (`%LOCALAPPDATA%\ClearanceCheck\logs\screening.db` and `reports\`, with a one-time verified copy from the legacy `NaughtyOrNot` folder). See [docs/PRIVACY_NOTICE.md](docs/PRIVACY_NOTICE.md).
+- **Privacy:** Queries and screening logs stay in your local application folder (`%LOCALAPPDATA%\ClearanceCheck\logs\screening.db` and `reports\`, with a one-time verified copy from the legacy folder). See [docs/PRIVACY_NOTICE.md](docs/PRIVACY_NOTICE.md).
 - **Support:** Raise issues or questions on the GitHub repository Issues tab.
 - **Licence & Notices:** Licensed under the terms in [LICENSE.md](LICENSE.md). Third-party open-source notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/NOTICE.md](docs/NOTICE.md).
 

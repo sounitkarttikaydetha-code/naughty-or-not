@@ -33,7 +33,7 @@ def ensure_records():
 
 
 # =====================================================================
-# PART A TESTS: Report Generation, Self-Check, Fallback & No Missing Glyphs
+# TESTS: Report Generation, Self-Check, Fallback & No Missing Glyphs
 # =====================================================================
 
 def test_a6_fallback_on_reportlab_failure(tmp_path):
@@ -134,7 +134,7 @@ def test_a7_pdf_no_missing_glyphs():
 
 
 # =====================================================================
-# PART B TESTS: Full Record Exposure across 11 Sources & 13 Sections
+# TESTS: Full Record Exposure across 11 Sources & 13 Sections
 # =====================================================================
 
 TEST_RECORDS_BY_SOURCE = [

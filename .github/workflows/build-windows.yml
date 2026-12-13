@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   evidence_integrity:
-    name: Evidence Integrity Check
+    name: Build & Data Integrity Check
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -27,7 +27,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.14'
-      - name: Verify no hardcoded statuses or dates in evidence scripts
+      - name: Verify no hardcoded statuses or dates in verification scripts
         run: |
           python scripts/check_evidence_integrity.py
 

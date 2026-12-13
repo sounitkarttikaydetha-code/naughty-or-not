@@ -1,4 +1,4 @@
-"""Tests for Part B2 (false-red caps), B3 (edge inputs), B4 (country detail), and B5 (FATF dates)."""
+"""Tests for (false-red caps), B3 (edge inputs), B4 (country detail), and B5 (FATF dates)."""
 
 from modules.engine.engine import PythonEngine
 from modules.fatf.client import FATF_NOTICE_DATE, FATF_STATEMENT_DATE, check_plenary_refresh

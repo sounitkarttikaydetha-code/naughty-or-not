@@ -1,4 +1,4 @@
-"""Acceptance tests for FATF official republications and MHA official discovery (T11.2).
+"""Acceptance tests for FATF official republications and MHA official discovery.
 Enforces:
 1. FATF parser reads June 2026 HM Treasury fixture (3 call-for-action, 22 increased monitoring).
 2. Cross-source disagreement -> ⚪ with difference shown.

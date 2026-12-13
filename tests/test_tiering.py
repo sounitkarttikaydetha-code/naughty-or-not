@@ -81,7 +81,7 @@ class TestMatchTieringLayerV2(unittest.TestCase):
             "entityType": "organisation",
         }
         res_siberia = tier_single_entity("Siberia Airlines", dummy_csl_low)
-        # T1.7: Does not force a core_name match (< 0.70 without core match) -> kept as BELOW_THRESHOLD
+        # Does not force a core_name match (< 0.70 without core match) -> kept as BELOW_THRESHOLD
         self.assertIsNotNone(res_siberia)
         self.assertEqual(res_siberia["tier"], TIER_BELOW_THRESHOLD)
         self.assertEqual(res_siberia["tier_icon"], "ℹ️")
@@ -244,7 +244,7 @@ class TestMatchTieringLayerV2(unittest.TestCase):
         self.assertIsNone(res)
 
     def test_7_sberbank_of_russia_on_eu_csl_live(self):
-        """T1.3 Item 1: 'Sberbank of Russia' on eu_csl must be 🔴 via core_name_reverse."""
+        """Item 1: 'Sberbank of Russia' on eu_csl must be 🔴 via core_name_reverse."""
         from modules.screening.tiering import screen_query_all_lists
         res = screen_query_all_lists("Sberbank of Russia", query_type="organisation")
         eu_hit = res["eu_csl"]["best_hit"]
@@ -253,7 +253,7 @@ class TestMatchTieringLayerV2(unittest.TestCase):
         self.assertEqual(eu_hit["matched_name"], "Sberbank")
 
     def test_8_s7_airlines_on_us_csl_live(self):
-        """T1.3/T1.4: 'S7 Airlines' on us_csl must return 'SIBERIAN AIRLINES D/B/A S7 AIRLINES'."""
+        """'S7 Airlines' on us_csl must return 'SIBERIAN AIRLINES D/B/A S7 AIRLINES'."""
         from modules.screening.tiering import screen_query_all_lists
         res = screen_query_all_lists("S7 Airlines", query_type="airline")
         csl_hit = res["us_csl"]["best_hit"]
@@ -264,7 +264,7 @@ class TestMatchTieringLayerV2(unittest.TestCase):
         self.assertGreaterEqual(csl_hit["score"], 0.70)
 
     def test_9_siberia_airlines_on_us_csl_stem_difference(self):
-        """T1.6 Item 2: 'Siberia Airlines' via alias table expansion -> POTENTIAL_MATCH on us_csl (b04d5f...)."""
+        """Item 2: 'Siberia Airlines' via alias table expansion -> POTENTIAL_MATCH on us_csl (b04d5f...)."""
         from modules.screening.tiering import screen_query_all_lists
         res = screen_query_all_lists("Siberia Airlines", query_type="airline")
         csl_hit = res["us_csl"]["best_hit"]
@@ -274,7 +274,7 @@ class TestMatchTieringLayerV2(unittest.TestCase):
         self.assertIsNotNone(csl_hit.get("expanded_from"))
 
     def test_10_fuzzy_word_pairs(self):
-        """T1.6 Item 5 / T1.7 Item 2: Fuzzy word matching (>= 5 chars, >= 90% similarity)."""
+        """Item 5 / Item 2: Fuzzy word matching (>= 5 chars, >= 90% similarity)."""
         from modules.screening.tiering import is_fuzzy_word_pair, check_core_name_match
         # >= 90% pairs pass
         self.assertTrue(is_fuzzy_word_pair("aeroflot", "aeroflote"))  # 16/17 = 0.941
@@ -297,7 +297,7 @@ class TestMatchTieringLayerV2(unittest.TestCase):
         self.assertFalse(m)
 
     def test_11_siberia_vessel_not_red_on_us_ofac(self):
-        """T1.7 Item 1: S7 or Siberia Airlines must NOT be 🔴 on us_ofac through SIBERIA (37078) alone."""
+        """Item 1: S7 or Siberia Airlines must NOT be 🔴 on us_ofac through SIBERIA (37078) alone."""
         from modules.screening.tiering import screen_query_all_lists
         for q in ["S7", "Siberia Airlines"]:
             res = screen_query_all_lists(q, query_type="airline")
@@ -309,7 +309,7 @@ class TestMatchTieringLayerV2(unittest.TestCase):
                 self.assertEqual(ofac_hit["reason"], "type_mismatch")
 
     def test_12_volga_logistics_lists_all_candidates(self):
-        """T1.7 Item 4: Volga Logistics lists all candidates including info_hits."""
+        """Item 4: Volga Logistics lists all candidates including info_hits."""
         from modules.screening.tiering import screen_query_all_lists
         res = screen_query_all_lists("Volga Logistics", query_type="organisation")
         all_cands = []
@@ -321,7 +321,7 @@ class TestMatchTieringLayerV2(unittest.TestCase):
         self.assertGreater(len(info_cands), 0, "Volga Logistics search must yield sub-threshold info candidates")
 
     def test_13_jaipur_airport_overall_clean_with_info_candidates(self):
-        """T1.7 Item 4: Jaipur International Airport Limited stays ✅ on overall banner even with ℹ️ candidates."""
+        """Item 4: Jaipur International Airport Limited stays ✅ on overall banner even with ℹ️ candidates."""
         from modules.screening.tiering import screen_query_all_lists
         res = screen_query_all_lists("Jaipur International Airport Limited", query_type="organisation")
         for src, data in res.items():
@@ -330,7 +330,7 @@ class TestMatchTieringLayerV2(unittest.TestCase):
             self.assertEqual(best.get("tier_icon"), "✅")
 
     def test_14_person_search_below_floor_never_orange_or_red(self):
-        """T1.7 Item 4: A Person search never turns a candidate below 0.60 into 🟠 or 🔴."""
+        """Item 4: A Person search never turns a candidate below 0.60 into 🟠 or 🔴."""
         dummy_person_low = {
             "name": "Mohammad Khan Test",
             "match": 0.55,

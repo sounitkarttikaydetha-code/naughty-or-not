@@ -1,4 +1,4 @@
-"""Test for %LOCALAPPDATA% path fallback and safe one-time migration (Finding A-10 / T21 Part 5A)."""
+"""Test for %LOCALAPPDATA% path fallback and safe one-time migration."""
 
 import sqlite3
 import sys

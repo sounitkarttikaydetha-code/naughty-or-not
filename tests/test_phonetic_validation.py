@@ -116,7 +116,7 @@ def test_reports_show_phonetic_disabled_banner(tmp_path):
 
 
 def test_database_schema_has_phonetic_and_metadata_columns():
-    """Verify screening_logs and screening_hits contain T9-2 required columns."""
+    """Verify screening_logs and screening_hits contain required columns."""
     conn = get_db_connection()
     c = conn.cursor()
 

@@ -1,4 +1,4 @@
-"""Tests for T21 Part 4 security hardening (XML entity expansion, HTTP allowlist, SQLite)."""
+"""Tests for Part 4 security hardening (XML entity expansion, HTTP allowlist, SQLite)."""
 
 from pathlib import Path
 import pytest

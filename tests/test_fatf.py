@@ -1,4 +1,4 @@
-"""Unit tests for modules.fatf.client and FATF data parity (T8-2)."""
+"""Unit tests for modules.fatf.client and FATF data parity."""
 
 import json
 from pathlib import Path
@@ -238,7 +238,7 @@ def test_fatf_cross_check_disagreement_keeps_update_due():
 
 
 def test_fatf_daily_check_notice_and_statement_dates():
-    """T21 Part 2: notice_date vs notice_date and statement_date vs statement_date."""
+    """Part 2: notice_date vs notice_date and statement_date vs statement_date."""
     from scripts.source_update_check import evaluate_fatf_freshness
 
     status, anom = evaluate_fatf_freshness("2026-11-11", "2026-10-30", "2026-11-11", "2026-10-30")

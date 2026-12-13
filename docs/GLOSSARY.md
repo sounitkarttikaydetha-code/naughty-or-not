@@ -5,7 +5,7 @@ This glossary establishes standard terminology for Clearance Check. One term is 
 | Term | Definition |
 |---|---|
 | **Adverse Finding** | A screening result indicating a potential match, designated airline restriction, or high-risk jurisdiction alert requiring compliance officer review. |
-| **Audit Trail** | An append-only local database record documenting screening queries, timestamps, source versions evaluated, and operator actions. |
+| **Activity Trail** | An append-only local database record documenting screening queries, timestamps, source versions evaluated, and operator actions. |
 | **Beneficial Owner** | A natural person or legal entity holding direct or indirect shareholding or voting rights in a corporate entity. |
 | **Candidate Match** | A listed record retrieved from regulatory lists that meets initial indexing and token similarity criteria prior to tiering. |
 | **Clearance Check** | The official product name for the regulatory sanctions, export control, and aviation screening system. |

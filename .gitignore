@@ -43,5 +43,6 @@ junit_ci.xml
 handover/
 prompts/
 SUMMARY.md
+SUMMARY_MAKEOVER.md
 REVIEW_*.md
 evidence.json

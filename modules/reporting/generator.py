@@ -732,7 +732,7 @@ def _build_pdf(
         story.append(t_ubo)
         story.append(Spacer(1, 10))
 
-    # Section F: Full Records Appendix (Part B4 - ON by default for 🔴 and 🟠 hits)
+    # Section F: Full Records Appendix
     if include_full_records and hits_to_show:
         priority_hits = [h for h in hits_to_show if h.get("tier") in ("POTENTIAL_MATCH", "POSSIBLE_MATCH_REVIEW")]
         if not priority_hits:
@@ -936,7 +936,7 @@ def _build_excel(
                 mc.get("verify_url", "—"),
             ])
 
-    # Sheet 7: Full records (Part B4 - long format: Source, Record ID, Section, Field, Value)
+    # Sheet 7: Full records
     if include_full_records and hits_to_show:
         ws_full = wb.create_sheet(title="Full records")
         headers_full = ["Source", "Record ID", "Section", "Field", "Value"]

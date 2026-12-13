@@ -9,7 +9,7 @@ from modules.common.records_store import (
 )
 from modules.common.branding import APP_NAME, APP_SUBTITLE, MAIN_TITLE, VERSION_LABEL, CODENAME
 # Naughty or not — Sanction checK
-# Streamlit User Interface (T5, T5.1, T5.2).
+# Streamlit User Interface.
 
 import getpass
 import html
@@ -140,12 +140,12 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# Modern UI Theme (T11 Part G)
+# Modern UI Theme
 _theme_css_text = get_cached_theme_css()
 if _theme_css_text:
     st.markdown(f"<style>{_theme_css_text}</style>", unsafe_allow_html=True)
 
-# Responsive Layout, Display Size Scaling & Status Chip Styling (T9-1)
+# Responsive Layout, Display Size Scaling & Status Chip Styling
 display_scale = get_display_scale()
 st.markdown(
     f"""
@@ -1183,7 +1183,7 @@ with tab_screened:
                 _logger.warning("EU high-risk country check failed: %s", exc)
 
 
-        # Non-Latin check (T8-6)
+        # Non-Latin check
         is_non_latin = any(w_results.get(s, {}).get("is_non_latin") for s in ["us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl"])
         non_latin_warning = "This name contains non-Latin characters. Automatic matching is limited — also use Text search and Manual check." if is_non_latin else None
         searched_as_text = next((w_results.get(s, {}).get("searched_as") for s in ["us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl"] if w_results.get(s, {}).get("searched_as")), None)
@@ -1321,7 +1321,7 @@ with tab_screened:
         if res.get("searched_as"):
             st.info(f"**Transliteration:** {res.get('searched_as')}")
 
-        # PDF Error Fallback Banner (Part A6)
+        # PDF Error Fallback Banner
         if res.get("pdf_error"):
             st.error("PDF report generation failed. An Excel report is available below.")
             with st.expander("Copy details for IT", expanded=False):
@@ -1440,7 +1440,7 @@ with tab_screened:
                     unsafe_allow_html=True,
                 )
 
-                # Corroboration Panel (T11 Part H1)
+                # Corroboration Panel
                 corrob = h.get("corroboration") or {}
                 if corrob and any(v != "UNKNOWN" for v in [corrob.get("dob_status"), corrob.get("nat_status"), corrob.get("id_status")]):
                     dob_st = corrob.get("dob_status", "UNKNOWN")
@@ -1492,7 +1492,7 @@ with tab_screened:
                     else:
                         st.info("Full record details not available locally; verify on official portal.")
 
-        # Render Flagged Hits as 3-Line Cards with Sound-alike grouping (T9-2)
+        # Render Flagged Hits as 3-Line Cards with Sound-alike grouping
         if res["sanctions_hits"]:
             standard_hits = [h for h in res["sanctions_hits"] if not (h.get("tier") == "POSSIBLE_MATCH_REVIEW" and str(h.get("reason") or "").startswith("phonetic"))]
             soundalike_hits = [h for h in res["sanctions_hits"] if (h.get("tier") == "POSSIBLE_MATCH_REVIEW" and str(h.get("reason") or "").startswith("phonetic"))]
@@ -1607,7 +1607,7 @@ with tab_screened:
 
 
 # =========================================================================
-# TAB: OWNERSHIP & CONTROL CHECK (T11 Part E)
+# TAB: OWNERSHIP & CONTROL CHECK
 # =========================================================================
 with tab_ownership:
     from modules.ownership.ui import render_ownership_tab
@@ -1729,7 +1729,7 @@ with tab_raw:
         if rr.get("limit_reached"):
             st.warning("**Showing top 200** — more may exist; refine the search.")
 
-        # PDF Error Fallback Banner (Part A6)
+        # PDF Error Fallback Banner
         if rr.get("pdf_error"):
             st.error("PDF report generation failed. An Excel report is available below.")
             with st.expander("Copy details for IT", expanded=False):
@@ -1805,7 +1805,7 @@ with tab_raw:
 
 
 # =========================================================================
-# TAB 3: MANUAL CHECK (T5.2 / T8-9)
+# TAB 3: MANUAL CHECK
 # =========================================================================
 with tab_manual:
     st.markdown("### Manual Official List Check")
@@ -1969,5 +1969,5 @@ st.caption(
     "For authorised use by employees of the organisation for sanctions and export-control screening. Activity is logged. | "
     "Screening aid only. A result here is not a legal determination. "
     "Potential matches must be verified against the official source and escalated under the Sanctions Compliance Policy. "
-    "Antigravity and the developers accept no liability for reliance on this tool."
+    "The authors and contributors accept no liability for reliance on this tool."
 )

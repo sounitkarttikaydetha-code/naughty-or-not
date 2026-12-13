@@ -124,7 +124,7 @@ def is_fuzzy_word_pair(w1: str, w2: str) -> bool:
     l1, l2 = len(w1), len(w2)
     if l1 < FUZZY_WORD_MIN_LEN or l2 < FUZZY_WORD_MIN_LEN:
         return False
-    # Exact mathematical upper bound on SequenceMatcher.ratio(): 2*min/(l1+l2) < threshold
+    # Exact mathematical upper bound on SequenceMatcher.ratio: 2*min/(l1+l2) < threshold
     if 2 * min(l1, l2) < FUZZY_WORD_MIN_SIMILARITY * (l1 + l2):
         return False
     # Stem differences (e.g. siberia vs siberian) are not fuzzy misspellings
@@ -165,7 +165,7 @@ def check_core_name_match(
     c_set = set(c_words)
     effective_weak = _EFFECTIVE_WEAK
 
-    # Rule 2 / T1.6.1: A core-name pass is blocked if EVERY shared word is weak or a country word
+    # Rule 2 / A core-name pass is blocked if EVERY shared word is weak or a country word
     shared = q_set & c_set
     shared_has_distinctive = bool(shared and not shared.issubset(effective_weak))
 
@@ -184,7 +184,7 @@ def check_core_name_match(
             if extra_cand_words.issubset(effective_weak):
                 return True, "core_name"
 
-    # Reverse subset check: c_set is subset of q_set (Rule 1 / T1.6.1)
+    # Reverse subset check: c_set is subset of q_set
     if c_set.issubset(q_set):
         # Candidate core must have at least 1 distinctive word of 4 or more chars
         distinctive_candidate_words = [
@@ -196,7 +196,7 @@ def check_core_name_match(
             else:
                 return True, "core_name_reverse"
 
-    # Fuzzy word matching: words >= 5 chars with >= 85% similarity (T1.6.5)
+    # Fuzzy word matching: words >= 5 chars with >= 85% similarity
     # Forward fuzzy: match all q_words to c_words
     matched_c = set()
     matched_q = set()
@@ -486,7 +486,7 @@ def tier_single_entity(
     q_distinctive = [w for w in q_words_norm if len(w) >= MIN_DISTINCTIVE_WORD_LEN and w not in _EFFECTIVE_WEAK]
     c_distinctive = [w for w in c_words_matched if len(w) >= MIN_DISTINCTIVE_WORD_LEN and w not in _EFFECTIVE_WEAK]
 
-    # T1.7.1 / B2: A reverse core-name match against a listed name of one word must be 🟠, never 🔴
+    # B2: A reverse core-name match against a listed name of one word must be 🟠, never 🔴
     # Cap when query has extra distinctive words OR weak/generic words (e.g. "Lotus Logistics Limited" vs "LOTUS"),
     # while preserving country-qualified matches like "Sberbank of Russia" vs "Sberbank".
     is_single_word_reverse_partial = (
@@ -503,16 +503,16 @@ def tier_single_entity(
     reason = "none"
 
     if is_person and score < 0.60:
-        # T1.7.4: Person searches: candidates below 0.60 are shown as ℹ️ and can never become 🟠 or 🔴
+        # Person searches: candidates below 0.60 are shown as ℹ️ and can never become 🟠 or 🔴
         tier = TIER_BELOW_THRESHOLD
         reason = "below_threshold"
     elif best_match_type == "core_name_fuzzy":
-        # T1.6.5: A pass that relies on a fuzzy word gives 🟠 with reason core_name_fuzzy, NEVER 🔴
+        # A pass that relies on a fuzzy word gives 🟠 with reason core_name_fuzzy, NEVER 🔴
         tier = TIER_POSSIBLE_MATCH
         reason = "core_name_fuzzy_person" if is_person else "core_name_fuzzy"
     elif is_person:
         # Rule 5: Person Rule
-        # T1.7.4: Person searches: candidates below 0.60 are shown as ℹ️ and can never become 🟠 or 🔴
+        # Person searches: candidates below 0.60 are shown as ℹ️ and can never become 🟠 or 🔴
         if score < 0.60:
             tier = TIER_BELOW_THRESHOLD
             reason = "below_threshold"
@@ -539,7 +539,7 @@ def tier_single_entity(
 
     else:
         # Organisation / Entity Rule
-        # T1.7.1: A reverse core-name match against a listed name of one word must be 🟠, never 🔴
+        # A reverse core-name match against a listed name of one word must be 🟠, never 🔴
         if best_match_type == "core_name_reverse" and is_single_word_reverse_partial:
             tier = TIER_POSSIBLE_MATCH
             reason = "core_name_reverse"
@@ -565,7 +565,7 @@ def tier_single_entity(
             tier = TIER_BELOW_THRESHOLD
             reason = "below_threshold"
 
-    # T1.7.1: For Airline and Organisation searches, a candidate whose entity type is
+    # For Airline and Organisation searches, a candidate whose entity type is
     # Vessel, Aircraft or Person must be 🟠 at most, with reason type_mismatch.
     is_airline_or_org = (
         query_type is not None
@@ -692,7 +692,7 @@ def tier_single_entity(
                 tier = TIER_BELOW_THRESHOLD
                 reason = "generic_word_overlap_only"
 
-    # T8-6A: Phonetic matching layer (capped at 🟠 with reason phonetic_match / phonetic_name_person)
+    # Phonetic matching layer (capped at 🟠 with reason phonetic_match / phonetic_name_person)
     if PHONETIC_ENABLED and tier in [TIER_BELOW_THRESHOLD, TIER_NO_MATCH] and not (is_airline_or_org and (is_truly_person or is_truly_vessel or is_truly_aircraft)):
         ph_strong = False
         ph_evidence = {}
@@ -903,7 +903,7 @@ def _screen_direct_all_lists(
                         entity_map[sid] = ie_copy
 
         # Extra retrieval pass: Query distinctive words (>= 4 chars, non-weak)
-        # T1.6.3: Run token pass ONLY for Organisation and Airline searches, NEVER for Person searches
+        # Run token pass ONLY for Organisation and Airline searches, NEVER for Person searches
         if not is_person_search and query_type and query_type.lower() in ["organisation", "organization", "airline"]:
             q_tokens = normalize_name(query)
             weak_set = {w.lower() for w in WEAK_WORDS}
@@ -1155,11 +1155,11 @@ def screen_query_all_lists(
         identifiers=identifiers,
     )
 
-    # T1.6.2: Query expansion through the airline alias table
+    # Query expansion through the airline alias table
 
     if expansion_row:
         all_expanded_aliases = expansion_row.get("aliases", [])
-        # De-duplicate alias queries after normalisation (T8-3)
+        # De-duplicate alias queries after normalisation
         query_norm_tuple = tuple(normalize_name(query))
         seen_norm_aliases = {query_norm_tuple}
         filtered_aliases = []
@@ -1190,7 +1190,7 @@ def screen_query_all_lists(
 
                 if exp_best["tier"] == TIER_POTENTIAL_MATCH:
                     if is_ambiguous:
-                        # T8-5: A hit that matched ONLY through an ambiguous alias is capped at 🟠 with reason alias_ambiguous
+                        # A hit that matched ONLY through an ambiguous alias is capped at 🟠 with reason alias_ambiguous
                         if cur_best["tier"] != TIER_POTENTIAL_MATCH:
                             exp_best_copy = dict(exp_best)
                             exp_best_copy["tier"] = TIER_POSSIBLE_MATCH
@@ -1258,7 +1258,7 @@ def screen_query_all_lists(
                 if direct_results[src]["best_hit"]["tier"] == TIER_NO_MATCH and len(direct_results[src]["info_hits"]) > 0:
                     direct_results[src]["best_hit"]["note"] = f"({len(direct_results[src]['info_hits'])} candidates below threshold — see list)"
 
-    # T8-6: Non-Latin input detection and metadata
+    # Non-Latin input detection and metadata
     is_nl, nl_warning, transliterated = get_transliteration(query)
     for src in SOURCE_LISTS:
         direct_results[src]["is_non_latin"] = is_nl
@@ -1341,7 +1341,7 @@ def tier_india_results(
     nationality: Optional[str] = None,
     identifiers: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
-    """Route IndiaClient matches through tier_single_entity() so all tiering rules and caps apply."""
+    """Route IndiaClient matches through tier_single_entity so all tiering rules and caps apply."""
     in_tier = str(india_res.get("tier") or TIER_NO_MATCH)
     if in_tier == TIER_NOT_CHECKED or india_res.get("finding") == "SOURCE_UNAVAILABLE":
         return {

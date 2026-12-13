@@ -21,14 +21,14 @@ from modules.reporting.generator import format_chip_text
 
 
 def test_work_area_dimensions_bounds():
-    """T9-1.1: Default window size must respect work area bounds (1000x640 min, 1500x950 max)."""
+    """Default window size must respect work area bounds (1000x640 min, 1500x950 max)."""
     w, h = get_work_area_dimensions()
     assert 1000 <= w <= 1500, f"Width {w} out of allowed bounds [1000, 1500]"
     assert 640 <= h <= 950, f"Height {h} out of allowed bounds [640, 950]"
 
 
 def test_settings_display_size_scaling(tmp_path, monkeypatch):
-    """T9-1.2: Display size settings must map to relative scale factors."""
+    """Display size settings must map to relative scale factors."""
     test_settings_file = tmp_path / "settings.json"
     monkeypatch.setattr("modules.common.settings.get_settings_path", lambda: test_settings_file)
 
@@ -41,7 +41,7 @@ def test_settings_display_size_scaling(tmp_path, monkeypatch):
 
 
 def test_window_geometry_persistence(tmp_path, monkeypatch):
-    """T9-1.1: Window size and position must be persisted and restored."""
+    """Window size and position must be persisted and restored."""
     test_settings_file = tmp_path / "settings.json"
     monkeypatch.setattr("modules.common.settings.get_settings_path", lambda: test_settings_file)
 
@@ -53,7 +53,7 @@ def test_window_geometry_persistence(tmp_path, monkeypatch):
 
 
 def test_status_chip_accessible_components():
-    """T9-1.4: Status chips must include a symbol and a plain-English word for colour-blind users."""
+    """Status chips must include a symbol and a plain-English word for colour-blind users."""
     expected_tiers = {
         "POTENTIAL_MATCH": ("🔴", "LIKELY"),
         "POSSIBLE_MATCH_REVIEW": ("🟠", "POSSIBLE"),
@@ -78,7 +78,7 @@ def test_status_chip_accessible_components():
 
 
 def test_report_chip_text():
-    """T9-1.4 & Part P: Reports must use drawn marker + word chip text."""
+    """& Part P: Reports must use drawn marker + word chip text."""
     assert format_chip_text("POTENTIAL_MATCH") == "● LIKELY"
     assert format_chip_text("POSSIBLE_MATCH_REVIEW") == "● POSSIBLE"
     assert format_chip_text("BELOW_THRESHOLD") == "● INFO"
@@ -89,7 +89,7 @@ def test_report_chip_text():
 
 
 def test_viewport_overflow_rules():
-    """T11 Part B6: Viewport & overflow rules at 1024px, 1366px, 1920px."""
+    """Viewport & overflow rules at 1024px, 1366px, 1920px."""
     app_py = (Path(__file__).resolve().parent.parent / "app" / "app.py").read_text(encoding="utf-8")
     assert "overflow-x: hidden !important" in app_py
     assert "max-width: 100vw !important" in app_py

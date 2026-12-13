@@ -1,4 +1,4 @@
-"""Unit and regression tests for screening engine performance (T8-3)."""
+"""Unit and regression tests for screening engine performance."""
 
 import time
 import pytest

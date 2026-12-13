@@ -150,7 +150,7 @@ def looks_like_imo_input(val: str) -> bool:
 
 
 def validate_and_normalize_imo(imo_input: str) -> Tuple[bool, Optional[str], Optional[str]]:
-    """Validate IMO via validate_imo() and normalize to 7 digits, or return user-facing error."""
+    """Validate IMO via validate_imo and normalize to 7 digits, or return user-facing error."""
     ok, res = validate_imo(imo_input)
     if ok and res:
         digits_7 = re.sub(r"[^0-9]", "", res)

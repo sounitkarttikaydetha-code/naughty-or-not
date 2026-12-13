@@ -1,4 +1,4 @@
-"""Tests for Part D: Nayara matching fixes (D1) and IMO validation (D2)."""
+"""Tests for Nayara matching fixes (D1) and IMO validation (D2)."""
 
 import json
 import sqlite3

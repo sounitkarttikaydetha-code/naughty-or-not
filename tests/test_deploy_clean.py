@@ -38,7 +38,7 @@ def test_readme_is_clean_and_customer_ready():
     with open(readme_path, "r", encoding="utf-8") as f:
         readme = f.read()
 
-    # Main text above the restored T9-4 easter egg
+    # Main text above the restored easter egg
     main_text = readme.split("<!--")[0]
 
     prohibited_strings = [

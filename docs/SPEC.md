@@ -4,7 +4,7 @@
 **Main Screen Title:** Sanction checK  
 **Version:** 1.2.0  
 **Status:** Pilot — test version  
-**Distribution:** Windows 10/11 x64 Standalone Desktop Application (Zero Admin Rights)  
+**Distribution:** Windows 10/11 x64 Standalone Desktop Application (No Admin Rights Required)  
 
 ---
 
@@ -12,7 +12,7 @@
 
 Clearance Check is a unified desktop sanctions screening and beneficial ownership analysis engine (Status: Pilot — test version). It provides compliance officers with a single interface to evaluate individuals, corporate entities, aircraft, vessels, countries, and complex multi-tier ownership structures against official global sanctions lists, export controls, and regulatory registers.
 
-All entity matching, phonetic expansion, corporate hierarchy traversal, and report generation execute locally on the analyst's machine with zero outbound network calls during screening. Network interactions are strictly restricted to user-initiated list updates, background source freshness checking (with identifying User-Agent `ClearanceCheck/1.1.1 (+compliance contact)` and conditional HTTP requests), and user-assisted manual imports.
+All entity matching, phonetic expansion, corporate hierarchy traversal, and report generation execute locally on the analyst's machine with no outbound network calls during screening. Network interactions are strictly restricted to user-initiated list updates, background source freshness checking (with identifying User-Agent `ClearanceCheck/1.1.1 (+compliance contact)` and conditional HTTP requests), and user-assisted manual imports.
 
 The application operates as a computational compliance screening aid. It flags potential matches and computes statutory ownership thresholds; statutory determinations and regulatory escalations remain the responsibility of the compliance analyst.
 
@@ -49,7 +49,7 @@ The application operates as a computational compliance screening aid. It flags p
 - **Multi-Regime Statutory Aggregation:**
   - **US OFAC 50% Rule (FAQs 399, 401 Examples 1–3):**
     - Aggregation of direct and indirect holdings owned by blocked persons.
-    - Multi-tier subsidiary pass-through: Intermediate entities >=50% blocked are treated as 100% blocked downstream.
+    - Multi-tier subsidiary pass-through: Intermediate entities >=50% blocked are treated as fully blocked downstream.
     - Non-blocked intermediate entities (<50% blocked) do not pass through blocked status.
   - **EU Ownership & Control:**
     - Proprietary ownership 50% or more (Council Regulation (EU) 267/2012 / EU Guidance).
@@ -67,17 +67,17 @@ The application operates as a computational compliance screening aid. It flags p
   - Any holder at >=20% with incomplete KYC (missing DOB or identification) is flagged `KYC incomplete`.
 - **Structural Integrity & Traceability:**
   - Cycle detection (Tarjan / DFS) preventing infinite loops.
-  - Shortfall detection: Shortfall below 100% displayed as `Undisclosed ownership: X%`.
+  - Shortfall detection: Shortfall below 100 percent displayed as `Undisclosed ownership: X%`.
   - Dependence warning: Triggers `Result depends on undisclosed X%` when undisclosed equity could alter statutory block determinations.
   - Nominee look-through & natural person resolution: Intermediate corporate wrappers traversed to ultimate beneficial individuals, flagging `Ultimate owner not identified` when chains do not terminate in natural persons.
   - Senior managing official fallback: Identified when no natural person exceeds ownership thresholds.
   - Trusts: Evaluates settlors, trustees, protectors, and beneficiaries.
-- **Workflow, Import/Export & Audit:**
+- **Workflow, Import/Export & Logging:**
   - Standardized 7-sheet Excel workbook (`ownership_template.xlsx`) with openpyxl data validation dropdowns (`Instructions`, `Counterparty`, `Parties`, `Holdings`, `Control`, `Key_Persons`, `Documents`).
   - Word (`.docx`) table parser.
   - User mapping discovery (`%LOCALAPPDATA%\...\import_mappings\\`) with SHA-256 fingerprinting.
-  - Automatic append-only audit line: `Prepared by <Windows user> at <timestamp>` recorded in SQLite `ownership_checks`.
-  - Evidence Pack generation: Bundles complete JSON audit trace, XLSX ownership hierarchy with Results/Regime_Verdicts sheets, and PDF compliance dossier.
+  - Automatic append-only log line: `Prepared by <Windows user> at <timestamp>` recorded in SQLite `ownership_checks`.
+  - Compliance Pack generation: Bundles complete JSON trace, XLSX ownership hierarchy with Results/Regime_Verdicts sheets, and PDF compliance dossier.
 
 ### 2.3 Country Check
 - **Territorial Sanctions Analysis:**
@@ -87,7 +87,7 @@ The application operates as a computational compliance screening aid. It flags p
   - **Selective Regimes:** Belarus (BY), Myanmar (MM — no UN Security Council sanctions regime), Venezuela (VE), Zimbabwe (ZW), Sudan (SD).
 - **Official Documentation:** Every regime entry includes official publisher `source_url`, `verification_date`, and `reviewed_by` across US, UK, EU, and UN authorities.
 - **Integrated Risk Factors:** FATF Call for Action (Black) and Monitored (Grey) lists, EU Air Safety banned states, and EAR Country Groups.
-- **Audit Logging:** Dedicated `mode = 'country'` records in local SQLite trail.
+- **Activity Logging:** Dedicated `mode = 'country'` records in local SQLite trail.
 
 ### 2.4 Text Search (Keyword Exploration)
 - High-performance SQLite FTS5 full-text search across 12 indexed sanctions sources (40,400+ indexed sanctions records and aviation registries):
@@ -123,7 +123,7 @@ The application operates as a computational compliance screening aid. It flags p
 
 - **PDF Generation (ReportLab):**
   - Standard portrait A4 printable width: strictly 523pt (with 36pt margins).
-  - Cell rendering uses `Paragraph` flowables with soft zero-width space wrapping on delimiter characters (`/ ; , - _`).
+  - Cell rendering uses `Paragraph` flowables with soft ZWSP wrapping on delimiter characters (`/ ; , - _`).
   - Table headers repeat on every page (`repeatRows=1`).
 - **Excel Generation (openpyxl):**
   - All cells enabled with `wrap_text=True` and automatic row height adjustments.
@@ -134,9 +134,9 @@ The application operates as a computational compliance screening aid. It flags p
 
 ## 4. Security, Privacy & Local Storage
 
-- **Privacy-First Local Execution:** Zero outbound network socket connections during standard screening, UBO calculations, and report generation.
+- **Privacy-First Local Execution:** No outbound network socket connections during standard screening, UBO calculations, and report generation.
 - **Local Datastore:** Stored in `%LOCALAPPDATA%\ClearanceCheck\`:
-  - `logs/screening.db`: SQLite database with WAL journaling (append-only audit trails).
+  - `logs/screening.db`: SQLite database with WAL journaling (append-only activity trails).
   - `reports/`: PDF and Excel compliance exports.
 
 
@@ -154,12 +154,12 @@ The application operates as a computational compliance screening aid. It flags p
   10. Vessel & Aircraft Details
   11. Remarks, Reasons & Regulatory Statements
   12. Other fields (as published)
-  13. Verification & Audit
-- Both PDF (Appendix F) and Excel ("Full records" worksheet) reports include complete record details with zero field truncation or omissions.
+  13. Verification & Review
+- Both PDF (Appendix F) and Excel ("Full records" worksheet) reports include complete record details without field truncation or omissions.
 
 ### 2.8 Server & Headless Deployment Readiness
 - Support for containerized server deployments via `DEPLOYMENT_MODE=server` environment flag:
   - Bypasses `%LOCALAPPDATA%` and Windows Credential Manager dependencies.
   - Configurable data root via `BASE_DATA_DIR` and network binding via `PORT`.
   - Non-root UID 10001 execution in read-only filesystem containers.
-  - Standard JSON formatted event logging on stdout with strict zero PII exposure.
+  - Standard JSON formatted event logging on stdout with strict no-PII exposure.

@@ -1,4 +1,4 @@
-"""Tests for T21 Part 3: EU high-risk third countries (AML) & BIS Denied Persons List via US CSL."""
+"""Tests for Part 3: EU high-risk third countries (AML) & BIS Denied Persons List via US CSL."""
 
 from datetime import datetime, timedelta, timezone
 from pathlib import Path

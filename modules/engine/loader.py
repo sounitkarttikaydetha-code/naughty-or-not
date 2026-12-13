@@ -120,7 +120,7 @@ class EntityRecord:
         self.raw_entity = raw_entity
         self.identifiers = identifiers or {source_id.lower()}
 
-        # Precompute Soundex first-character classes for fast disjoint filtering (T8-3)
+        # Precompute Soundex first-character classes for fast disjoint filtering
         s_classes = {SOUNDEX_MAP_LOWER.get(t[0], t[0]) for t in primary_tokens if t}
         for alt in alt_tokens_list:
             s_classes.update(SOUNDEX_MAP_LOWER.get(t[0], t[0]) for t in alt if t)

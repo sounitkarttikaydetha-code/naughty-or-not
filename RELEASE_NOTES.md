@@ -12,7 +12,7 @@ New & Improved
 - **IMO number validation:** Mistyped IMO numbers in Vessel search and ID-only text search are now caught with a clear message and never treated as "no match" (recorded as "IMO not valid: not used").
 
 Removed
-- **OpenSanctions removed:** Removed the optional OpenSanctions integration, API key prompt, installer option, and related configuration. Existing local usage logs remain read-only.
+- **OpenSanctions removed:** Removed the optional OpenSanctions integration, API key field, installer option, and related configuration. Existing local usage logs remain read-only.
 
 Checksums: see SHA256.txt in the assets.
 
@@ -81,7 +81,7 @@ Checksums: see SHA256.txt in the assets.
 
 ## v1.2.5 (01 Dec 2026)
 - **India MHA List Coverage in Search:** Integrated Indian MHA First Schedule, Fourth Schedule, and Unlawful Associations lists into the screening path and fixed substring-in-word matching.
-- **False-Positive Caps on Clean Names:** Added one-word reverse partial cap, short-name review cap (`<= 3` chars), generic-word-only overlap cap, Person alias-only differing word-set cap, transliteration-only cap (`POSSIBLE` max), UK CSL ship/aircraft type mapping, and common-name date-of-birth prompt.
+- **False-Positive Caps on Clean Names:** Added one-word reverse partial cap, short-name review cap (`<= 3` chars), generic-word-only overlap cap, Person alias-only differing word-set cap, transliteration-only cap (`POSSIBLE` max), UK CSL ship/aircraft type mapping, and common-name date-of-birth notice.
 - **Edge Input Hardening:** Rejected 1–2 character queries (except identifier/airline alias routes such as `S7`) and no-letter inputs (`*`, `%`, `..`), capped single generic words below `LIKELY`, enforced a 200-character limit, and preserved non-Latin warnings.
 - **FATF Dates:** Separated statement date (`2026-10-30`) and notice date (`2026-11-11`).
 

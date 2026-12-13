@@ -1,4 +1,4 @@
-"""Tests for Part B3 early-signal trackers (UN, OFAC, UK) and OFAC SHA-256 integrity."""
+"""Tests for early-signal trackers (UN, OFAC, UK) and OFAC SHA-256 integrity."""
 
 import hashlib
 import json
