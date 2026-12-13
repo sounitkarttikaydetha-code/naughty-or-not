@@ -1,7 +1,6 @@
 """
-Local Python Screening Engine
-Drop-in replacement for Moov Watchman (v1.2.2).
-Complies with Watchman's HTTP API response format and scoring semantics.
+Clearance Check screening engine
+Contains portions derived from Moov Watchman (Apache-2.0); modified.
 """
 
 from collections import defaultdict
@@ -38,25 +37,75 @@ logger = logging.getLogger(__name__)
 LIST_SOURCES = ["us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl"]
 
 
+def _edit_distance_le_1(a: str, b: str) -> bool:
+    """Return True if strings a and b are within Levenshtein edit distance 1."""
+    la, lb = len(a), len(b)
+    if abs(la - lb) > 1:
+        return False
+    if a == b:
+        return True
+    if la == lb:
+        diffs = sum(1 for ca, cb in zip(a, b) if ca != cb)
+        return diffs <= 1
+    # Ensure a is shorter
+    if la > lb:
+        a, b = b, a
+        la, lb = lb, la
+    i = j = 0
+    found_diff = False
+    while i < la and j < lb:
+        if a[i] != b[j]:
+            if found_diff:
+                return False
+            found_diff = True
+            j += 1
+        else:
+            i += 1
+            j += 1
+    return True
+
+
+def _near_spelling_postings(tok: str, token_index: Dict[str, List[int]]) -> List[int]:
+    """Retrieve postings for near spellings (edit distance <= 1 or shared 3-grams) of a 5+ char token."""
+    t_len = len(tok)
+    if t_len < 5:
+        return []
+    tok_grams = {tok[i:i + 3] for i in range(t_len - 2)}
+    out: Set[int] = set()
+    for key, postings in token_index.items():
+        if abs(len(key) - t_len) > 1:
+            continue
+        if _edit_distance_le_1(tok, key):
+            out.update(postings)
+        elif len(key) >= 5 and len(tok_grams) >= 3:
+            key_grams = {key[i:i + 3] for i in range(len(key) - 2)}
+            shared = len(tok_grams & key_grams)
+            if shared >= max(3, len(tok_grams) - 2):
+                out.update(postings)
+    return list(out)
+
+
 def select_candidates_for_query(
     tokens: List[str],
     token_index: Dict[str, List[int]],
     partition_size: int,
 ) -> List[int]:
     """
-    Port of Watchman internal/index/corpus.go nameCandidateIndices and distinctiveQueryTokens.
-    Selects candidates by intersecting distinctive query tokens (DF <= 0.20),
-    dropping overly frequent tokens (DF >= 2x next), and falling back to union or full partition.
+    Selects candidates by intersecting/unioning distinctive query tokens (DF <= 0.20),
+    retrieving near spellings for 5+ letter tokens with no exact hit.
     """
     if not tokens or partition_size == 0:
         return list(range(partition_size))
 
-    # Find hitting postings
+    # Find exact hitting postings
     hitting: List[List[int]] = []
+    missing_5plus: List[str] = []
     for tok in tokens:
         hits = token_index.get(tok)
         if hits:
             hitting.append(hits)
+        elif len(tok) >= 5:
+            missing_5plus.append(tok)
 
     if not hitting:
         # Runaway-token guard: no real entity token exceeds ~36 chars.
@@ -66,6 +115,12 @@ def select_candidates_for_query(
             return []
         # Pure typo / unknown tokens: scan partition to preserve fuzzy recall
         return list(range(partition_size))
+
+    # For 5+ letter distinctive tokens with no exact hit, also retrieve near spellings
+    for tok in missing_5plus:
+        near = _near_spelling_postings(tok, token_index)
+        if near:
+            hitting.append(near)
 
     # Keep tokens where DF <= 0.20
     distinctive = [h for h in hitting if (len(h) / partition_size) <= 0.20]
@@ -89,11 +144,16 @@ def select_candidates_for_query(
 class PythonEngine:
     """
     In-memory Python Screening Engine with inverted token candidate selection.
-    Exposes the same interface as WatchmanClient (search, listinfo, health).
+    Exposes the ScreeningClient interface (search, listinfo, health).
     """
 
     @staticmethod
     def _resolve_default_data_dir() -> Path:
+        raw_override = os.environ.get("NAUGHTY_RAW_DIR")
+        if raw_override:
+            p = Path(raw_override)
+            if p.is_dir():
+                return p
         try:
             from modules.common.paths import get_lists_dir, get_seed_data_dir
             active_raw = get_lists_dir() / "raw"
@@ -182,7 +242,7 @@ class PythonEngine:
             else:
                 file_signatures.append(f"{src}:missing")
 
-        cache_key = hashlib.sha256((";".join(file_signatures) + ":json_v3").encode()).hexdigest()[:24]
+        cache_key = hashlib.sha256((";".join(file_signatures) + ":json_v4").encode()).hexdigest()[:24]
 
         cache_dir = None
         try:
@@ -303,7 +363,7 @@ class PythonEngine:
                 logger.warning(f"Failed to save engine disk cache: {pe}")
 
     def health(self) -> Dict[str, Any]:
-        """Health check matching Watchman's /health endpoint."""
+        """Health check endpoint."""
         total_records = sum(len(recs) for recs in self.records_by_source.values())
         healthy = total_records > 0 and len(self.source_errors) == 0
         return {
@@ -315,7 +375,7 @@ class PythonEngine:
         }
 
     def listinfo(self) -> Dict[str, Any]:
-        """List metadata matching Watchman's /v2/listinfo endpoint."""
+        """List metadata endpoint."""
         counts = {s: len(self.records_by_source[s]) for s in LIST_SOURCES}
         return {
             "lists": counts,
@@ -334,8 +394,8 @@ class PythonEngine:
         limit: int = 50,
     ) -> Dict[str, Any]:
         """
-        Search entities matching Watchman's /v2/search endpoint.
-        Returns a dictionary with identical schema to WatchmanClient.search.
+        Search entities using the screening engine.
+        Returns a dictionary matching the ScreeningClient.search schema.
         """
         if not name or not name.strip():
             return {
@@ -396,7 +456,7 @@ class PythonEngine:
             if not records:
                 continue
 
-            # Candidate selection: port of Watchman internal/index/corpus.go
+            # Candidate selection via inverted token index
             cand_indices = select_candidates_for_query(
                 tokens=q_tokens,
                 token_index=self.token_index_by_source[src],

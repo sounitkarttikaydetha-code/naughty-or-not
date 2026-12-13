@@ -9,8 +9,7 @@ Clearance Check is packaged as a standalone Windows desktop application (per-use
    Get-FileHash .\ClearanceCheck_Setup_v1.2.3.exe -Algorithm SHA256
    ```
 3. Run `ClearanceCheck_Setup_v1.2.3.exe`. It installs to `%LOCALAPPDATA%\Programs\ClearanceCheck` without administrator rights.
-4. During setup, **OpenSanctions integration is optional and unchecked by default**. Leave it unchecked unless your compliance team requires OpenSanctions enrichment.
-5. Runtime data, downloaded lists, audit logs (`screening.db`), and reports are stored per user under `%LOCALAPPDATA%\ClearanceCheck\`.
+4. Runtime data, downloaded lists, audit logs (`screening.db`), and reports are stored per user under `%LOCALAPPDATA%\ClearanceCheck\`.
 
 ## 2. Portable ZIP Archive (For Evaluation)
 1. Download `ClearanceCheck_v1.2.3_Portable.zip` and verify its SHA-256 checksum against `SHA256.txt`.

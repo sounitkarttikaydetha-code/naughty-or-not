@@ -194,9 +194,9 @@ def main():
     # 5. Search & Screening Performance Benchmarks
     print("\n--- 5. PERFORMANCE BENCHMARKS (TIMINGS) ---")
     from modules.screening.tiering import screen_query_all_lists
-    from modules.watchman.client import WatchmanClient
+    from modules.engine_client.client import ScreeningClient
 
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
 
     # Warm search 1: Aeroflot (Airline)
     t0 = time.perf_counter()

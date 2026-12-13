@@ -19,7 +19,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from modules.watchman.client import WatchmanClient, get_python_engine
+from modules.engine_client.client import ScreeningClient, get_python_engine
 from modules.screening.tiering import screen_query_all_lists
 from modules.raw_search.indexer import build_full_raw_index
 
@@ -74,7 +74,7 @@ def run_all_benchmarks():
     # To measure cold startup from scratch: simulate uncached engine load in isolated calls
     for i in range(5):
         t0 = time.perf_counter()
-        client = WatchmanClient(engine="python")
+        client = ScreeningClient(engine="python")
         # Cold search immediately after client init
         _ = screen_query_all_lists("Test Cold Probe", client=client, query_type="Person")
         t1 = time.perf_counter()
@@ -83,7 +83,7 @@ def run_all_benchmarks():
     print(f"Cold first launch + search runs (ms): {cold_launch_runs}")
 
     warm_launch_runs = []
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
     for i in range(5):
         t0 = time.perf_counter()
         _ = get_python_engine()
@@ -95,7 +95,7 @@ def run_all_benchmarks():
     print("\n--- 2. First Search After Launch (5 runs) ---")
     first_search_runs = []
     for i in range(5):
-        c = WatchmanClient(engine="python")
+        c = ScreeningClient(engine="python")
         t0 = time.perf_counter()
         _ = screen_query_all_lists("Aeroflot", client=c, query_type="Airline")
         t1 = time.perf_counter()

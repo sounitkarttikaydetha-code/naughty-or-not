@@ -110,6 +110,10 @@ def _parse_dob_parts(raw: str) -> Tuple[Optional[str], Optional[int], bool]:
     return None, None, False
 
 
+IMO_INVALID_MSG = "This IMO number isn't valid (check digit doesn't match). Please check it."
+IMO_LOG_NOTE = "IMO not valid: not used"
+
+
 def validate_imo(imo_input: str) -> Tuple[bool, Optional[str]]:
     """
     Validate an IMO ship identification number according to SOLAS regulation XI-1/3.
@@ -122,11 +126,12 @@ def validate_imo(imo_input: str) -> Tuple[bool, Optional[str]]:
     fmt_re = imo_cfg.get("format_regex", r"^(?:IMO)?\s*(\d{7})$")
     weights = imo_cfg.get("check_digit_weights", [7, 6, 5, 4, 3, 2])
 
-    m = re.match(fmt_re, str(imo_input).strip(), re.IGNORECASE)
+    compact = re.sub(r"[\s\-:]+", "", str(imo_input).strip())
+    m = re.match(fmt_re, compact, re.IGNORECASE)
     if m:
         clean = m.group(1)
     else:
-        clean = re.sub(r"[^0-9]", "", str(imo_input))
+        clean = re.sub(r"[^0-9]", "", compact)
     if len(clean) != 7:
         return False, f"IMO must have 7 digits (got {len(clean)})"
 
@@ -137,6 +142,20 @@ def validate_imo(imo_input: str) -> Tuple[bool, Optional[str]]:
     if digits[6] != expected_check:
         return False, f"Invalid IMO check digit: expected {expected_check}, got {digits[6]}"
     return True, f"IMO {clean}"
+
+
+def looks_like_imo_input(val: str) -> bool:
+    """Return True if a free-text identifier input is clearly an IMO (e.g. 'IMO 9239458' or 'IMO923945')."""
+    return bool(re.match(r"^\s*IMO[\s\-:]*\d+\s*$", str(val or ""), re.IGNORECASE))
+
+
+def validate_and_normalize_imo(imo_input: str) -> Tuple[bool, Optional[str], Optional[str]]:
+    """Validate IMO via validate_imo() and normalize to 7 digits, or return user-facing error."""
+    ok, res = validate_imo(imo_input)
+    if ok and res:
+        digits_7 = re.sub(r"[^0-9]", "", res)
+        return True, digits_7, None
+    return False, None, IMO_INVALID_MSG
 
 
 def extract_candidate_identifiers(entity: Dict[str, Any]) -> Set[str]:
@@ -155,7 +174,7 @@ def extract_candidate_identifiers(entity: Dict[str, Any]) -> Set[str]:
     identifications = entity.get("identifications") or []
     for item in identifications:
         if isinstance(item, dict):
-            num = str(item.get("number") or item.get("id") or "").strip().lower()
+            num = str(item.get("number") or item.get("idNumber") or item.get("id") or "").strip().lower()
             if num:
                 ids.add(num)
                 ids.add(re.sub(r"[^a-z0-9]", "", num))

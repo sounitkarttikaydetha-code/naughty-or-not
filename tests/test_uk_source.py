@@ -16,7 +16,11 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 from modules.common.source_manager import get_source_file_path, load_sources_registry
 
 
+import pytest
+
+
 class TestUKSource(unittest.TestCase):
+    @pytest.mark.live
     def test_uk_sanctions_list_fcdo_post_jan_2026(self):
         path = get_source_file_path("uk_csl")
         self.assertTrue(path.is_file(), f"UK list file not found at {path}")

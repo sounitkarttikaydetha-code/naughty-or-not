@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Independently extract expected_record_ids for Category A queries directly from official list files.
 
-Does NOT import or call PythonEngine, WatchmanClient, IndiaClient, or tiering.py.
+Does NOT import or call PythonEngine, ScreeningClient, IndiaClient, or tiering.py.
 Inputs:
   - data/raw/us_ofac_sdn.csv (+ data/raw/us_ofac_alt.csv if present)
   - data/raw/us_csl.csv

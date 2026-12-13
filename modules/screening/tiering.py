@@ -1,6 +1,6 @@
 """
 Match Tiering Layer (v2)
-Performs candidate retrieval from Watchman (minMatch=0.60), alias splitting,
+Performs candidate retrieval from Screening Engine (minMatch=0.60), alias splitting,
 weak word filtering, two-way core-name equivalence, person-specific validation,
 secondary identifier conflict checks, and multi-tier categorization.
 """
@@ -38,7 +38,7 @@ from modules.screening.config import (
     KNOWN_CITIES as CONFIG_KNOWN_CITIES,
 )
 import metaphone
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 from modules.engine.name_prep import get_transliteration
 
 # Tier Constants
@@ -660,6 +660,38 @@ def tier_single_entity(
                 tier = TIER_POSSIBLE_MATCH
                 reason = "alias_only_match"
 
+    # D1: Generic-only overlap on non-person queries is never POSSIBLE (must share at least one rare/distinctive word or near spelling)
+    if (
+        not is_person
+        and not core_pass
+        and tier in (TIER_POTENTIAL_MATCH, TIER_POSSIBLE_MATCH)
+        and q_distinctive
+        and not entity.get("airline_alias_expansion")
+        and not entity.get("expanded_from")
+        and not entity.get("id_match")
+        and entity.get("score_source") != "id_exact"
+    ):
+        has_distinctive_overlap = bool(set(q_distinctive) & set(c_distinctive))
+        if not has_distinctive_overlap and entity.get("altNames"):
+            alt_tokens_all = {
+                w
+                for an in (entity.get("altNames") or [])
+                for w in normalize_name(str(an))
+                if len(w) >= MIN_DISTINCTIVE_WORD_LEN and w not in _EFFECTIVE_WEAK
+            }
+            has_distinctive_overlap = bool(set(q_distinctive) & alt_tokens_all)
+        if not has_distinctive_overlap:
+            # Allow 5+ letter near-spelling (e.g. Nayra vs Nayara)
+            from modules.engine.scoring import _token_similarity_cached
+            has_near_distinctive = any(
+                len(qw) >= 5 and len(cw) >= 5 and _token_similarity_cached(qw, cw) >= 0.85
+                for qw in q_distinctive
+                for cw in c_distinctive
+            )
+            if not has_near_distinctive:
+                tier = TIER_BELOW_THRESHOLD
+                reason = "generic_word_overlap_only"
+
     # T8-6A: Phonetic matching layer (capped at 🟠 with reason phonetic_match / phonetic_name_person)
     if PHONETIC_ENABLED and tier in [TIER_BELOW_THRESHOLD, TIER_NO_MATCH] and not (is_airline_or_org and (is_truly_person or is_truly_vessel or is_truly_aircraft)):
         ph_strong = False
@@ -752,7 +784,7 @@ def tier_single_entity(
         "label": label,
         "reason": reason,
         "score": score,
-        "watchman_raw_score": score,
+        "raw_score": score,
         "tier_reason": reason,
         "score_source": score_source,
         "common_name_prompt": common_name_prompt,
@@ -826,7 +858,7 @@ def get_airline_alias_row(query: str) -> Optional[Dict[str, Any]]:
 
 def _screen_direct_all_lists(
     query: str,
-    client: WatchmanClient,
+    client: ScreeningClient,
     query_type: Optional[str] = None,
     dob: Optional[str] = None,
     yob: Optional[str] = None,
@@ -899,7 +931,7 @@ def _screen_direct_all_lists(
             unavail_hit = {
                 "tier": TIER_NOT_CHECKED,
                 "tier_icon": "⚪",
-                "reason": "watchman_unavailable",
+                "reason": "engine_unavailable",
                 "score": 0.0,
                 "score_source": "query",
                 "primary_name": "—",
@@ -971,7 +1003,7 @@ def _screen_direct_all_lists(
                 "tier_icon": "✅",
                 "reason": "none",
                 "score": 0.0,
-                "watchman_raw_score": 0.0,
+                "raw_score": 0.0,
                 "tier_reason": "none",
                 "score_source": "query",
                 "primary_name": "—",
@@ -1004,7 +1036,7 @@ def _screen_direct_all_lists(
 
 def screen_query_all_lists(
     query: str,
-    client: Optional[WatchmanClient] = None,
+    client: Optional[ScreeningClient] = None,
     query_type: Optional[str] = None,
     dob: Optional[str] = None,
     yob: Optional[str] = None,
@@ -1024,7 +1056,7 @@ def screen_query_all_lists(
       - 'limit_reached': bool indicating if DISPLAY_LIMIT was reached
     """
     if client is None:
-        client = WatchmanClient()
+        client = ScreeningClient()
 
     if not query or not query.strip():
         results_by_source: Dict[str, Dict[str, Any]] = {}
@@ -1213,7 +1245,7 @@ def screen_query_all_lists(
                         existing = existing_cands[sid]
                         if cand.get("score", 0.0) > existing.get("score", 0.0):
                             existing["score"] = cand.get("score")
-                            existing["watchman_raw_score"] = cand.get("watchman_raw_score", cand.get("score"))
+                            existing["raw_score"] = cand.get("raw_score", cand.get("score"))
                             existing["tier"] = cand.get("tier")
                             existing["tier_icon"] = cand.get("tier_icon")
                             existing["matched_name"] = cand.get("matched_name")
@@ -1271,7 +1303,7 @@ def screen_query_all_lists(
 # Backward-compatible wrapper for previous smoke runner
 def screen_query_per_list(
     query: str,
-    client: Optional[WatchmanClient] = None,
+    client: Optional[ScreeningClient] = None,
     query_type: Optional[str] = None,
     dob: Optional[str] = None,
     yob: Optional[str] = None,

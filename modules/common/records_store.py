@@ -112,7 +112,7 @@ def _collect_records_for_source(source_id: str, now_str: str) -> List[Tuple[str,
     batch: List[Tuple[str, str, str, str, str, str]] = []
 
     if norm_id in ("us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl"):
-        from modules.watchman.client import get_python_engine, reset_python_engine
+        from modules.engine_client.client import get_python_engine, reset_python_engine
         reset_python_engine()
         eng = get_python_engine()
         for rec in eng.records_by_source.get(norm_id, []):
@@ -328,7 +328,7 @@ def get_record(source_id: str, record_id: str, db_path: Optional[Path] = None) -
             logger.warning("In-memory India MHA lookup failed for %s/%s: %s", source_id, record_id, exc)
 
     try:
-        from modules.watchman.client import get_python_engine
+        from modules.engine_client.client import get_python_engine
         eng = get_python_engine()
         for src in candidate_sources:
             for rec in eng.records_by_source.get(src, []):

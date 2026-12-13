@@ -2,8 +2,8 @@
 
 import time
 import pytest
-from modules.watchman.client import WatchmanClient, get_python_engine
-import modules.watchman.client as wc
+from modules.engine_client.client import ScreeningClient, get_python_engine
+import modules.engine_client.client as wc
 from modules.screening.tiering import screen_query_all_lists
 
 
@@ -19,7 +19,7 @@ def test_disk_cache_load_timing():
 
 def test_clean_organisation_search_timing():
     """Verify screening a clean organisation completes in under generous CI buffer (<= 3.0 s)."""
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
     # Warmup
     screen_query_all_lists("warmup", client=client)
 
@@ -34,7 +34,7 @@ def test_clean_organisation_search_timing():
 
 def test_airline_alias_search_timing():
     """Verify screening an airline with alias expansion (Aeroflot) completes in <= 4.0 s."""
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
     t0 = time.perf_counter()
     res = screen_query_all_lists("Aeroflot", client=client, query_type="airline")
     dt = time.perf_counter() - t0

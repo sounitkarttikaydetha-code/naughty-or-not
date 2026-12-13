@@ -4,13 +4,14 @@ Priority order:
 1. HM Treasury "Money Laundering Advisory Notice: High Risk Third Countries" on GOV.UK
    via GOV.UK Content API (https://www.gov.uk/api/content/<path>).
 2. IFSCA press release (ifsca.gov.in)
-3. FinCEN news release (fincen.gov)
-4. User-assisted import fallback
+3. RBI press release (rbi.org.in)
+4. Singapore Ministry of Law Registrar notice (mlaw.gov.sg)
+5. User-assisted import fallback
 
 Rules:
 - Parse country names and map to ISO codes with existing country aliases.
 - Attribution formatted as: "FATF lists (<Plenary Date>) — via <Publisher>, updated <Date>"
-- Cross-check with secondary source; if disagreement, flag ⚪ with difference.
+- Cross-check with full-list republications; if disagreement, flag amber with difference.
 - Republication lag: "FATF update due" between plenary end and publication of new notice.
 - Disallows unofficial aggregators as primary source.
 """
@@ -87,13 +88,15 @@ COUNTRY_TO_ISO = {
     "syria": "SY",
     "syrian arab republic": "SY",
     "tanzania": "TZ",
+    "türkiye": "TR",
+    "turkiye": "TR",
+    "turkey": "TR",
     "venezuela": "VE",
     "vietnam": "VN",
     "yemen": "YE",
 }
 
 DISALLOWED_AGGREGATOR_KEYWORDS = [
-    "opensanctions",
     "sanctions_aggregator",
     "unofficial_api",
     "third_party_scraper",
@@ -376,70 +379,181 @@ def parse_ifsca_fatf_html(body_html: str, source_url: str = "") -> Dict[str, Any
     }
 
 
-def parse_fincen_fatf_html(body_html: str, source_url: str = "") -> Dict[str, Any]:
-    """Parse FinCEN FATF news release/advisory HTML into call-for-action and increased-monitoring sets."""
+def parse_rbi_fatf_html(body_html: str, source_url: str = "") -> Dict[str, Any]:
+    """Parse RBI press release on FATF public statements (full grey list + call for action)."""
     text = _strip_html_text(body_html)
     iso_date = _extract_plenary_iso_date(text)
 
     black_list: List[str] = []
     grey_list: List[str] = []
-    removed_grey: List[str] = []
-    grey_partial = False
 
-    for cfa_m in re.finditer(
-        r"High[- ]Risk Jurisdictions Subject to a Call for Action[^.]{0,160}(?:remains the same,?\s*with|includes?|are|:)\s*([^.]+)",
-        text,
-        re.I,
-    ):
-        for c in _extract_countries_from_clause(cfa_m.group(1)):
-            if c not in black_list:
-                black_list.append(c)
-
-    rem_m = re.search(
-        r"removed\s+([^.]+?)\s+from\s+(?:its\s+list\s+of\s+)?Jurisdictions\s+Under\s+Increased\s+Monitoring",
+    cfa_m = re.search(
+        r"(?:High[- ]Risk Jurisdictions\s+subject\s+to\s+a\s+Call\s+for\s+Action|Call\s+for\s+Action)(.*?)(?:Jurisdictions\s+under\s+Increased\s+Monitoring|Increased\s+Monitoring|$)",
         text,
         re.I,
     )
-    if rem_m:
-        removed_grey = _extract_countries_from_clause(rem_m.group(1))
-        grey_partial = True
+    if cfa_m:
+        black_list = _extract_countries_from_clause(cfa_m.group(1))
 
-    im_full_m = re.search(
-        r"Jurisdictions\s+Under\s+Increased\s+Monitoring\s*(?:now\s+includes?|:)\s*([^.]+)",
+    im_m = re.search(
+        r"(?:Jurisdictions\s+under\s+Increased\s+Monitoring|Increased\s+Monitoring)(.*?)(?:Note|RBI|Reserve Bank|$)",
         text,
         re.I,
     )
-    if im_full_m:
-        grey_list = _extract_countries_from_clause(im_full_m.group(1))
-        grey_partial = False
+    if im_m:
+        grey_list = _extract_countries_from_clause(im_m.group(1))
 
     return {
-        "source": "FinCEN",
+        "source": "RBI",
         "source_url": source_url,
         "statement_date": iso_date,
         "black_list": black_list,
         "grey_list": grey_list,
-        "removed_grey": removed_grey,
         "black_list_iso": sorted({map_country_to_iso(c) for c in black_list if map_country_to_iso(c) != "UNMAPPED"}),
         "grey_list_iso": sorted({map_country_to_iso(c) for c in grey_list if map_country_to_iso(c) != "UNMAPPED"}),
-        "removed_grey_iso": sorted({map_country_to_iso(c) for c in removed_grey if map_country_to_iso(c) != "UNMAPPED"}),
-        "grey_list_partial": grey_partial,
+        "grey_list_partial": False,
     }
+
+
+def parse_sg_minlaw_fatf_html(body_html: str, source_url: str = "") -> Dict[str, Any]:
+    """Parse Singapore Ministry of Law Registrar notice ('call for action in accordance with <month year> FATF statement')."""
+    text = _strip_html_text(body_html)
+    iso_date = _extract_plenary_iso_date(text)
+    if not iso_date:
+        # Handle "<Month Year>" e.g. "October 2026 FATF statement"
+        m_my = re.search(r"([A-Za-z]{3,9}\s+202\d)\s+FATF\s+statement", text, re.I)
+        if m_my:
+            for fmt in ("%B %Y", "%b %Y"):
+                try:
+                    iso_date = datetime.strptime(m_my.group(1), fmt).strftime("%Y-%m-01")
+                    break
+                except ValueError:
+                    continue
+
+    black_list: List[str] = []
+    grey_list: List[str] = []
+
+    cfa_m = re.search(
+        r"(?:High[- ]Risk Jurisdictions\s+Subject\s+to\s+a\s+Call\s+for\s+Action|Call\s+for\s+Action)(.*?)(?:Jurisdictions\s+under\s+Increased\s+Monitoring|Increased\s+Monitoring|$)",
+        text,
+        re.I,
+    )
+    if cfa_m:
+        black_list = _extract_countries_from_clause(cfa_m.group(1))
+
+    im_m = re.search(
+        r"(?:Jurisdictions\s+under\s+Increased\s+Monitoring|Increased\s+Monitoring)(.*?)(?:Ministry\s+of\s+Law|Registrar|Annex|$)",
+        text,
+        re.I,
+    )
+    if im_m:
+        grey_list = _extract_countries_from_clause(im_m.group(1))
+
+    return {
+        "source": "Singapore MinLaw",
+        "source_url": source_url,
+        "statement_date": iso_date,
+        "black_list": black_list,
+        "grey_list": grey_list,
+        "black_list_iso": sorted({map_country_to_iso(c) for c in black_list if map_country_to_iso(c) != "UNMAPPED"}),
+        "grey_list_iso": sorted({map_country_to_iso(c) for c in grey_list if map_country_to_iso(c) != "UNMAPPED"}),
+        "grey_list_partial": False,
+    }
+
+
+def detect_cloudflare_block(
+    status_code: int = 200,
+    headers: Optional[Dict[str, str]] = None,
+    body: str = "",
+) -> bool:
+    """Detect Cloudflare challenge / block without attempting to bypass it."""
+    hdrs = {str(k).lower(): str(v).lower() for k, v in (headers or {}).items()}
+    if "cf-ray" in hdrs or "cloudflare" in hdrs.get("server", ""):
+        if status_code in (403, 429, 503) or "just a moment" in (body or "").lower():
+            return True
+    if "just a moment" in (body or "").lower() or "checking your browser" in (body or "").lower():
+        return True
+    if status_code == 403:
+        return True
+    return False
+
+
+def check_fatf_early_signal(fetcher: Optional[Any] = None) -> Dict[str, Any]:
+    """Check latest statement date on FATF's own page, detecting Cloudflare blocks."""
+    from modules.common.http_client import safe_http_get
+
+    fatf_url = "https://www.fatf-gafi.org/en/topics/high-risk-and-other-monitored-jurisdictions.html"
+    try:
+        if fetcher is not None:
+            resp = fetcher(fatf_url)
+            status_code = getattr(resp, "status_code", 200)
+            headers = getattr(resp, "headers", {})
+            body = getattr(resp, "text", resp if isinstance(resp, str) else "")
+        else:
+            resp = safe_http_get(fatf_url, allowed_domains=["fatf-gafi.org"], timeout=15)
+            status_code = getattr(resp, "status_code", 200)
+            headers = getattr(resp, "headers", {})
+            body = getattr(resp, "text", "")
+
+        if detect_cloudflare_block(status_code=status_code, headers=headers, body=body):
+            return {
+                "status": "BROWSER_CHECK_REQUIRED",
+                "statement_date": "",
+                "message": "FATF's site requires a browser check",
+                "actions": ["Open official page", "Import saved page"],
+                "url": fatf_url,
+            }
+        dt = _extract_plenary_iso_date(_strip_html_text(body))
+        if not dt:
+            return {
+                "status": "NOT_COMPLETED",
+                "statement_date": "",
+                "message": "not completed (date not found)",
+                "actions": ["Open official page", "Import saved page"],
+                "url": fatf_url,
+            }
+        return {
+            "status": "OK",
+            "statement_date": dt,
+            "message": f"Latest FATF statement date: {dt}",
+            "actions": [],
+            "url": fatf_url,
+        }
+    except Exception as exc:
+        msg = str(exc)
+        if "403" in msg or "cloudflare" in msg.lower():
+            return {
+                "status": "BROWSER_CHECK_REQUIRED",
+                "statement_date": "",
+                "message": "FATF's site requires a browser check",
+                "actions": ["Open official page", "Import saved page"],
+                "url": fatf_url,
+            }
+        return {
+            "status": "NOT_COMPLETED",
+            "statement_date": "",
+            "message": f"FATF early signal check not completed ({msg})",
+            "actions": ["Open official page", "Import saved page"],
+            "url": fatf_url,
+        }
 
 
 def reconcile_fatf_cross_checks(
     primary: Dict[str, Any],
     ifsca_result: Optional[Dict[str, Any]] = None,
-    fincen_result: Optional[Dict[str, Any]] = None,
+    rbi_result: Optional[Dict[str, Any]] = None,
+    sg_minlaw_result: Optional[Dict[str, Any]] = None,
     ifsca_error: Optional[str] = None,
-    fincen_error: Optional[str] = None,
+    rbi_error: Optional[str] = None,
+    sg_minlaw_error: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    Compare primary HM Treasury FATF lists against IFSCA and FinCEN for the same plenary.
-    - All agree -> 'Verified against HM Treasury and <IFSCA / FinCEN / both>' (with plenary date).
-    - Source has not published same plenary -> 'Cross-check pending (<source> not yet published)'.
-    - Disagreement -> 'FATF lists differ between sources: review' + exact country diffs + amber state.
-    - Fetch/parse error -> 'Cross-check not completed (<reason>)', never verified.
+    Compare primary HM Treasury FATF lists against full-list cross-checks (IFSCA, RBI, Singapore MinLaw)
+    for the same plenary.
+    - All matching full-list sources -> 'Verified against HM Treasury and <sources>' (with plenary date).
+    - Source has not published same plenary -> 'pending' (<source> not yet published).
+    - Statement date cannot be parsed -> 'not completed (date not found)'.
+    - Disagreement -> 'differ: review' with countries named, keeping primary list (amber).
     """
     plenary_date = str(primary.get("statement_date") or "")
     p_black = {map_country_to_iso(c) for c in primary.get("black_list", [])} - {"UNMAPPED"}
@@ -450,37 +564,42 @@ def reconcile_fatf_cross_checks(
     error_reasons: List[str] = []
     discrepancies: List[str] = []
 
-    for src_label, res, err in (
+    checks = (
         ("IFSCA", ifsca_result, ifsca_error),
-        ("FinCEN", fincen_result, fincen_error),
-    ):
+        ("RBI", rbi_result, rbi_error),
+        ("Singapore MinLaw", sg_minlaw_result, sg_minlaw_error),
+    )
+
+    for src_label, res, err in checks:
         if err:
             error_reasons.append(f"{src_label}: {err}")
             continue
-        if not res or not res.get("statement_date"):
+        if res is None:
             pending_sources.append(src_label)
             continue
-        if plenary_date and res["statement_date"] < plenary_date:
+        stmt_date = str(res.get("statement_date") or "").strip()
+        if not stmt_date:
+            error_reasons.append(f"{src_label}: not completed (date not found)")
+            continue
+        if plenary_date and stmt_date < plenary_date:
             pending_sources.append(src_label)
             continue
 
-        s_black = set(res.get("black_list_iso") or [])
-        s_grey = set(res.get("grey_list_iso") or [])
+        s_black = set(res.get("black_list_iso") or [map_country_to_iso(c) for c in res.get("black_list", [])]) - {"UNMAPPED"}
+        s_grey = set(res.get("grey_list_iso") or [map_country_to_iso(c) for c in res.get("grey_list", [])]) - {"UNMAPPED"}
+
+        src_diff = False
         diff_b = sorted(p_black.symmetric_difference(s_black))
         if diff_b:
+            src_diff = True
             discrepancies.append(f"{src_label} Call-for-Action differs on {diff_b}")
 
-        if res.get("grey_list_partial"):
-            rem_g = set(res.get("removed_grey_iso") or [])
-            still_present = sorted(p_grey.intersection(rem_g))
-            if still_present:
-                discrepancies.append(f"{src_label} reports removed from Increased Monitoring: {still_present}")
-        elif s_grey:
-            diff_g = sorted(p_grey.symmetric_difference(s_grey))
-            if diff_g:
-                discrepancies.append(f"{src_label} Increased-Monitoring differs on {diff_g}")
+        diff_g = sorted(p_grey.symmetric_difference(s_grey))
+        if diff_g:
+            src_diff = True
+            discrepancies.append(f"{src_label} Increased-Monitoring differs on {diff_g}")
 
-        if not discrepancies or (not diff_b and not (res.get("grey_list_partial") and p_grey.intersection(set(res.get("removed_grey_iso") or []))) and (res.get("grey_list_partial") or not s_grey or p_grey == s_grey)):
+        if not src_diff:
             agreed_sources.append(src_label)
 
     if discrepancies:
@@ -489,7 +608,7 @@ def reconcile_fatf_cross_checks(
             "status": "DISAGREEMENT",
             "agreed": False,
             "plenary_date": plenary_date,
-            "label": f"FATF lists differ between sources: review ({detail})",
+            "label": f"FATF lists differ: review ({detail})",
             "source_state_override": "UPDATE_DUE_REVIEW",
             "discrepancies": discrepancies,
             "agreed_sources": agreed_sources,
@@ -511,10 +630,13 @@ def reconcile_fatf_cross_checks(
         }
 
     parts: List[str] = []
-    if len(agreed_sources) == 2:
-        parts.append(f"Verified against HM Treasury and both (IFSCA & FinCEN) (plenary {plenary_date})" if plenary_date else "Verified against HM Treasury and both (IFSCA & FinCEN)")
-    elif len(agreed_sources) == 1:
-        parts.append(f"Verified against HM Treasury and {agreed_sources[0]} (plenary {plenary_date})" if plenary_date else f"Verified against HM Treasury and {agreed_sources[0]}")
+    if agreed_sources:
+        joined = ", ".join(agreed_sources)
+        parts.append(
+            f"Verified against HM Treasury and {joined} (plenary {plenary_date})"
+            if plenary_date
+            else f"Verified against HM Treasury and {joined}"
+        )
 
     if pending_sources:
         parts.append(f"Cross-check pending ({', '.join(pending_sources)} not yet published)")
@@ -522,9 +644,13 @@ def reconcile_fatf_cross_checks(
         parts.append(f"Cross-check not completed ({'; '.join(error_reasons)})")
 
     if not parts:
-        parts.append("Cross-check pending (IFSCA and FinCEN not yet published)")
+        parts.append("Cross-check pending (IFSCA, RBI, and Singapore MinLaw not yet published)")
 
-    status = "VERIFIED" if len(agreed_sources) == 2 and not error_reasons else ("PARTIAL_VERIFIED" if agreed_sources else "PENDING")
+    status = (
+        "VERIFIED"
+        if len(agreed_sources) == 3 and not error_reasons
+        else ("PARTIAL_VERIFIED" if agreed_sources else "PENDING")
+    )
     return {
         "status": status,
         "agreed": True,
@@ -542,7 +668,9 @@ def _discover_latest_url(html: str, base_url: str, pattern: str) -> Optional[str
     m = re.search(pattern, html, re.I)
     if not m:
         return None
-    href = m.group(1).strip()
+    href = (m.group(1) or (m.group(2) if m.lastindex and m.lastindex >= 2 else "") or "").strip()
+    if not href:
+        return None
     if href.startswith("http"):
         return href
     return urllib.parse.urljoin(base_url, href)
@@ -552,14 +680,16 @@ def fetch_and_cross_check_fatf(
     primary: Dict[str, Any],
     cross_check_cfg: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Fetch IFSCA & FinCEN FATF pages via safe_http_get and compare with primary HM Treasury data."""
+    """Fetch IFSCA, RBI & Singapore MinLaw FATF pages via safe_http_get and compare with primary HM Treasury data."""
     from modules.common.http_client import safe_http_get
 
     cfg = cross_check_cfg or {}
     ifsca_res: Optional[Dict[str, Any]] = None
-    fincen_res: Optional[Dict[str, Any]] = None
+    rbi_res: Optional[Dict[str, Any]] = None
+    sg_res: Optional[Dict[str, Any]] = None
     ifsca_err: Optional[str] = None
-    fincen_err: Optional[str] = None
+    rbi_err: Optional[str] = None
+    sg_err: Optional[str] = None
 
     # 1. IFSCA
     ifsca_cfg = cfg.get("ifsca", {})
@@ -576,37 +706,46 @@ def fetch_and_cross_check_fatf(
     except Exception as exc:
         ifsca_err = str(exc)
 
-    # 2. FinCEN
-    fincen_cfg = cfg.get("fincen", {})
-    fincen_listing = fincen_cfg.get("listing_url") or "https://www.fincen.gov/news/news-releases"
+    # 2. RBI
+    rbi_cfg = cfg.get("rbi", {})
+    rbi_url = rbi_cfg.get("listing_url") or "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx"
     try:
-        resp = safe_http_get(fincen_listing, allowed_domains=["fincen.gov"], timeout=15)
-        m = re.search(
-            r'href=(?:["\']([^"\']*financial-action-task-force[^"\']*)["\']|([^\s>]*financial-action-task-force[^\s>]*))',
-            resp.text,
-            re.I,
-        )
-        target = None
-        if m:
-            raw_href = m.group(1) or m.group(2)
-            target = urllib.parse.urljoin("https://www.fincen.gov/", raw_href)
-        elif fincen_cfg.get("fallback_urls"):
-            target = fincen_cfg["fallback_urls"][0]
-        if target:
-            resp2 = safe_http_get(target, allowed_domains=["fincen.gov"], timeout=15)
-            fincen_res = parse_fincen_fatf_html(resp2.text, source_url=target)
+        resp = safe_http_get(rbi_url, allowed_domains=["rbi.org.in"], timeout=15)
+        pat = rbi_cfg.get("discovery", r'href=(?:["\']([^"\']*BS_PressReleaseDisplay[^"\']*)["\']|([^\s>]*BS_PressReleaseDisplay[^\s>]*))')
+        target = _discover_latest_url(resp.text, "https://www.rbi.org.in/", pat)
+        if target and target != rbi_url:
+            resp2 = safe_http_get(target, allowed_domains=["rbi.org.in"], timeout=15)
+            rbi_res = parse_rbi_fatf_html(resp2.text, source_url=target)
         else:
-            fincen_res = parse_fincen_fatf_html(resp.text, source_url=fincen_listing)
+            rbi_res = parse_rbi_fatf_html(resp.text, source_url=rbi_url)
     except Exception as exc:
-        fincen_err = str(exc)
+        rbi_err = str(exc)
+
+    # 3. Singapore MinLaw
+    sg_cfg = cfg.get("sg_minlaw", {})
+    sg_url = sg_cfg.get("listing_url") or "https://www.mlaw.gov.sg/news/press-releases/"
+    try:
+        resp = safe_http_get(sg_url, allowed_domains=["mlaw.gov.sg"], timeout=15)
+        pat = sg_cfg.get("discovery", r'href=(?:["\']([^"\']*fatf[^"\']*)["\']|([^\s>]*fatf[^\s>]*))')
+        target = _discover_latest_url(resp.text, "https://www.mlaw.gov.sg/", pat)
+        if target and target != sg_url:
+            resp2 = safe_http_get(target, allowed_domains=["mlaw.gov.sg"], timeout=15)
+            sg_res = parse_sg_minlaw_fatf_html(resp2.text, source_url=target)
+        else:
+            sg_res = parse_sg_minlaw_fatf_html(resp.text, source_url=sg_url)
+    except Exception as exc:
+        sg_err = str(exc)
 
     out = reconcile_fatf_cross_checks(
         primary,
         ifsca_result=ifsca_res,
-        fincen_result=fincen_res,
+        rbi_result=rbi_res,
+        sg_minlaw_result=sg_res,
         ifsca_error=ifsca_err,
-        fincen_error=fincen_err,
+        rbi_error=rbi_err,
+        sg_minlaw_error=sg_err,
     )
     out["ifsca_result"] = ifsca_res
-    out["fincen_result"] = fincen_res
+    out["rbi_result"] = rbi_res
+    out["sg_minlaw_result"] = sg_res
     return out

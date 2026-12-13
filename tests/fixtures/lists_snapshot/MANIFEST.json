@@ -1,0 +1,38 @@
+{
+  "us_ofac_sdn.csv": {
+    "source_date": "Not stated by publisher",
+    "source_sha256": "7f43332dae0d1b78ce44c31692d87a3c66e4075bcd97e36d3f18585572ff55b8",
+    "snapshot_sha256": "61c03c7385ac14d2e197d5961a067d139cd0fce219e578ea41aebe763d412c84",
+    "record_count": 1422
+  },
+  "us_ofac_alt.csv": {
+    "source_date": "Not stated by publisher",
+    "source_sha256": "7b76ad83a434083be9525f5effda986b1c1a70afd028836cf4cae031a13fb365",
+    "snapshot_sha256": "fafe09a2f3b168edb37fa81501660ffb3424aaef89ae22f35888e49c0e909d8d",
+    "record_count": 2259
+  },
+  "us_csl.csv": {
+    "source_date": "Not stated by publisher",
+    "source_sha256": "0dd7cf4a9fdf458862c59cbed5928b3635b52b683d1248b835126f6cfdc27d1d",
+    "snapshot_sha256": "224bf9f18f9bc6b854c8795784a20f52f83ae6a8bd5c79f939f2ddf02054b07c",
+    "record_count": 1764
+  },
+  "uk_csl.csv": {
+    "source_date": "10-Nov-2026",
+    "source_sha256": "06e8b9290460dfc71d4bcad8af13cc3c01f32f5ed2aa9ae21547dd707d434045",
+    "snapshot_sha256": "5ca584da99d47973860853259738208c34310957afc38ff80f37ad17562ba592",
+    "record_count": 4349
+  },
+  "eu_csl.xml": {
+    "source_date": "2026-10-23",
+    "source_sha256": "636800c3e494b2ef8934f51f5e23c914a6208a383ac850e674b1b35a7d49d34f",
+    "snapshot_sha256": "ab4b86882c6d4483134d24a0b2d0aa2b506fe0953c19c49025409987575033a9",
+    "record_count": 900
+  },
+  "un_csl.xml": {
+    "source_date": "2026-11-10",
+    "source_sha256": "93c239ab2ceee5e12951f94f3c556501e99074f0c129c7368a4ca4d3f8abd5aa",
+    "snapshot_sha256": "783da640941b20221dea6ea5562f98539f2d7c4daab73fd5562c6119d738ad0f",
+    "record_count": 424
+  }
+}

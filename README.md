@@ -32,7 +32,6 @@ Clearance Check is a standalone Windows desktop application for screening indivi
    Confirm the hash matches the value in `SHA256.txt`.
 3. **Company laptops:** Obtain IT approval before installing if your organization restricts unsigned or newly downloaded executables.
 4. Double-click `ClearanceCheck_Setup_v1.2.7.exe` and follow the setup wizard.
-   - *(Optional)* OpenSanctions integration is **off by default** during installation and requires your own OpenSanctions API key if enabled.
 
 ---
 

@@ -33,7 +33,7 @@ def test_xml_entity_expansion_rejected_cleanly(tmp_path: Path):
 
 
 def test_https_allowlist_blocks_file_and_http():
-    assert is_allowed_https_url("https://api.opensanctions.org/match/default", ["api.opensanctions.org"])
-    assert not is_allowed_https_url("file:///etc/passwd", ["api.opensanctions.org"])
-    assert not is_allowed_https_url("http://api.opensanctions.org/match/default", ["api.opensanctions.org"])
-    assert not is_allowed_https_url("https://evil.example.com/exfil", ["api.opensanctions.org"])
+    assert is_allowed_https_url("https://www.gov.uk/api/content/test", ["gov.uk"])
+    assert not is_allowed_https_url("file:///etc/passwd", ["gov.uk"])
+    assert not is_allowed_https_url("http://www.gov.uk/api/content/test", ["gov.uk"])
+    assert not is_allowed_https_url("https://evil.example.com/exfil", ["gov.uk"])

@@ -24,6 +24,12 @@ if str(PROJECT_ROOT) not in sys.path:
 logger = logging.getLogger(__name__)
 
 def _resolve_raw_dir() -> Path:
+    import os
+    raw_override = os.environ.get("NAUGHTY_RAW_DIR")
+    if raw_override:
+        p = Path(raw_override)
+        if p.is_dir():
+            return p
     try:
         from modules.common.paths import get_lists_dir, get_seed_data_dir
         active_raw = get_lists_dir() / "raw"

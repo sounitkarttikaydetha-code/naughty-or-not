@@ -35,26 +35,26 @@ if %ERRORLEVEL% NEQ 0 (
 :docker_ready
 echo Docker is running.
 
-echo [2/4] Starting Watchman container...
+echo [2/4] Starting Screening Engine container...
 docker compose up -d
 
-echo [3/4] Waiting for Watchman service health check (http://127.0.0.1:8084/ping)...
+echo [3/4] Waiting for Screening Engine service health check (http://127.0.0.1:8084/ping)...
 set /a WAIT_WATCHMAN=0
-:wait_watchman_loop
+:wait_screening_engine_loop
 curl -s http://127.0.0.1:8084/ping | findstr "PONG" >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
-    echo Watchman service is healthy and ready.
+    echo Screening Engine service is healthy and ready.
     goto launch_app
 )
 timeout /t 2 /nobreak >nul
 set /a WAIT_WATCHMAN+=2
 if !WAIT_WATCHMAN! GEQ 180 (
-    echo [ERROR] Timed out after 3 minutes waiting for Watchman service.
-    echo Please check container logs with 'docker compose logs watchman'.
+    echo [ERROR] Timed out after 3 minutes waiting for Screening Engine service.
+    echo Please check container logs with 'docker compose logs screening_engine'.
     pause
     exit /b 1
 )
-goto wait_watchman_loop
+goto wait_screening_engine_loop
 
 :launch_app
 echo [4/4] Launching Sanction checK Streamlit interface at http://127.0.0.1:8501...

@@ -208,6 +208,18 @@ def save_sources_state(state: Dict[str, Any]) -> None:
 
 def get_source_file_path(source_id: str) -> Path:
     """Get expected local file path for a source in lists directory."""
+    raw_override = os.environ.get("NAUGHTY_RAW_DIR")
+    if raw_override:
+        rp = Path(raw_override)
+        raw_override_map = {
+            "us_ofac": rp / "us_ofac_sdn.csv",
+            "us_csl": rp / "us_csl.csv",
+            "uk_csl": rp / "uk_csl.csv",
+            "eu_csl": rp / "eu_csl.xml",
+            "un_csl": rp / "un_csl.xml",
+        }
+        if source_id in raw_override_map and raw_override_map[source_id].is_file():
+            return raw_override_map[source_id]
     lists_dir = get_lists_dir()
     seed_dir = get_seed_data_dir()
     root_dir = Path(__file__).resolve().parent.parent.parent
@@ -737,21 +749,21 @@ def extract_publication_date(
                 from modules.india.parser import parse_first_schedule
                 res = parse_first_schedule(file_path)
                 d = res.get("publication_date") or res.get("last_good_date")
-                if d:
+                if d and d != "Not stated by publisher" and re.match(r"^\d{4}-\d{2}-\d{2}", str(d)):
                     return str(d)[:10], "MHA First Schedule notification date"
                 return "Not stated by publisher", "Not stated by publisher"
             elif source_id == "in_mha_fourth_schedule":
                 from modules.india.parser import parse_fourth_schedule
                 res = parse_fourth_schedule(file_path)
                 d = res.get("publication_date") or res.get("last_good_date")
-                if d:
+                if d and d != "Not stated by publisher" and re.match(r"^\d{4}-\d{2}-\d{2}", str(d)):
                     return str(d)[:10], "MHA Fourth Schedule notification date"
                 return "Not stated by publisher", "Not stated by publisher"
             elif source_id == "in_mha_unlawful_assoc":
                 from modules.india.parser import parse_unlawful_associations
                 res = parse_unlawful_associations(file_path)
                 d = res.get("publication_date") or res.get("last_good_date")
-                if d:
+                if d and d != "Not stated by publisher" and re.match(r"^\d{4}-\d{2}-\d{2}", str(d)):
                     return str(d)[:10], "MHA Section 3 notification date"
                 return "Not stated by publisher", "Not stated by publisher"
         except (ValueError, TypeError, ImportError, OSError) as exc:
@@ -1143,7 +1155,7 @@ class SourceManager:
                 new_state = STATE_ADDRESS_CHANGED if address_changed else STATE_OK
                 note = f"Source address changed to {successful_url}" if address_changed else "List verified and updated"
 
-                # Item 3: Automatic FATF cross-check against IFSCA and FinCEN on FATF refresh
+                # Item 3: Automatic FATF cross-check against IFSCA, RBI, and Singapore MinLaw on FATF refresh
                 cc_extra: Dict[str, Any] = {}
                 if source_id == "fatf_jurisdictions":
                     try:
@@ -1375,7 +1387,7 @@ class SourceManager:
                 logger.warning(f"Error rebuilding records cache post-manual-import: {e}")
 
             try:
-                from modules.watchman.client import reset_python_engine
+                from modules.engine_client.client import reset_python_engine
                 reset_python_engine()
             except Exception as e:
                 logger.warning(f"Error resetting python engine post-manual-import: {e}")
@@ -1404,7 +1416,7 @@ class SourceManager:
 
         # Trigger reload of Python screening engine
         try:
-            from modules.watchman.client import reset_python_engine
+            from modules.engine_client.client import reset_python_engine
             reset_python_engine()
         except Exception as e:
             logger.warning(f"Error resetting python engine post-refresh: {e}")
@@ -1417,8 +1429,27 @@ class SourceManager:
 
         return results
 
-    def run_egazette_check(self) -> Dict[str, Any]:
-        """Run the 6-route e-Gazette UAPA tracker and record findings in state + source_events."""
+    def run_early_signal_checks(self, fetcher: Optional[Any] = None) -> Dict[str, Any]:
+        """Run B3 early-signal trackers for UN, OFAC, and UK without editing data."""
+        from modules.common.early_signal_trackers import (
+            check_ofac_early_signal,
+            check_uk_early_signal,
+            check_un_early_signal,
+        )
+        un_date = str(self.get_source_state("un_csl").get("publication_date") or "")
+        ofac_date = str(self.get_source_state("us_ofac").get("publication_date") or "")
+        uk_date = str(self.get_source_state("uk_csl").get("publication_date") or "")
+        results = {
+            "un_csl": check_un_early_signal(un_date, fetcher=fetcher),
+            "us_ofac": check_ofac_early_signal(ofac_date, fetcher=fetcher),
+            "uk_csl": check_uk_early_signal(uk_date, fetcher=fetcher),
+        }
+        self.state["early_signal_trackers"] = results
+        save_sources_state(self.state)
+        return results
+
+    def run_egazette_check(self, fetcher: Optional[Any] = None, routes_cfg: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+        """Run the e-Gazette UAPA tracker and record findings in state + source_events."""
         from modules.india.mha_discovery import run_egazette_tracker
 
         mha_ids = ("in_mha_first_schedule", "in_mha_fourth_schedule", "in_mha_unlawful_assoc")
@@ -1427,9 +1458,15 @@ class SourceManager:
             for mid in mha_ids
         ]
         valid_dates = [d for d in dates if re.match(r"^\d{4}-\d{2}-\d{2}$", d)]
-        last_copy_date = max(valid_dates) if valid_dates else "2026-10-18"
+        last_copy_date = max(valid_dates) if valid_dates else ""
 
-        res = run_egazette_tracker(last_copy_date=last_copy_date)
+        confirmed_list = list(self.state.get("egazette_confirmed") or [])
+        res = run_egazette_tracker(
+            last_copy_date=last_copy_date,
+            routes_cfg=routes_cfg,
+            fetcher=fetcher,
+            confirmed_notifications=confirmed_list,
+        )
         self.state["egazette_tracker"] = {
             "status": res["status"],
             "update_due": res["update_due"],
@@ -1438,6 +1475,8 @@ class SourceManager:
             "last_checked": res["last_checked"],
             "last_notification_date_seen": res["last_notification_date_seen"],
             "last_notification_title_seen": res.get("last_notification_title_seen", ""),
+            "last_notification_so_seen": res.get("last_notification_so_seen", ""),
+            "newer_findings": res.get("newer_findings") or [],
             "route_used": res["route_used"],
             "banner": res["banner"],
             "message": res["message"],
@@ -1449,6 +1488,13 @@ class SourceManager:
                 st["state"] = "UPDATE_DUE"
                 st["note"] = res["message"]
                 self.state[mid] = st
+        else:
+            for mid in mha_ids:
+                st = self.get_source_state(mid)
+                if st.get("state") == "UPDATE_DUE":
+                    st["state"] = STATE_OK
+                    st["note"] = res["message"]
+                    self.state[mid] = st
         save_sources_state(self.state)
         log_source_event(
             source="egazette_tracker",
@@ -1463,15 +1509,55 @@ class SourceManager:
         )
         return res
 
-    def confirm_egazette_checked(self, user_name: str, note: str = "I checked, nothing new") -> None:
+    def confirm_egazette_checked(
+        self,
+        user_name: str,
+        note: str = "I checked, nothing new",
+        notifications: Optional[List[Dict[str, Any]]] = None,
+    ) -> None:
         """User-assisted confirmation when e-Gazette tracker is blocked or flagged."""
         now_iso = datetime.now(timezone.utc).isoformat()
+        prev_tracker = self.state.get("egazette_tracker") or {}
+        confirmed = list(self.state.get("egazette_confirmed") or [])
+
+        to_confirm = list(notifications or prev_tracker.get("newer_findings") or [])
+        if not to_confirm and prev_tracker.get("last_notification_date_seen"):
+            to_confirm = [{
+                "date": prev_tracker.get("last_notification_date_seen", ""),
+                "title": prev_tracker.get("last_notification_title_seen", ""),
+                "so_number": prev_tracker.get("last_notification_so_seen", ""),
+            }]
+
+        existing_keys = {
+            (c.get("date", ""), (c.get("so_number") or "").upper(), (c.get("title") or "").strip().lower())
+            for c in confirmed
+        }
+        for item in to_confirm:
+            key = (
+                (item.get("date") or "").strip(),
+                (item.get("so_number") or "").strip().upper(),
+                (item.get("title") or "").strip().lower(),
+            )
+            if any(key) and key not in existing_keys:
+                confirmed.append({
+                    "date": key[0],
+                    "so_number": (item.get("so_number") or "").strip(),
+                    "title": (item.get("title") or "").strip(),
+                    "confirmed_by": user_name,
+                    "confirmed_at": now_iso,
+                    "note": note,
+                })
+                existing_keys.add(key)
+
+        self.state["egazette_confirmed"] = confirmed
         self.state["egazette_tracker"] = {
             "status": STATE_OK,
             "update_due": False,
             "needs_help": False,
             "last_checked": now_iso,
-            "last_notification_date_seen": self.state.get("egazette_tracker", {}).get("last_notification_date_seen", ""),
+            "last_notification_date_seen": prev_tracker.get("last_notification_date_seen", ""),
+            "last_notification_title_seen": prev_tracker.get("last_notification_title_seen", ""),
+            "last_notification_so_seen": prev_tracker.get("last_notification_so_seen", ""),
             "route_used": "user_assisted",
             "banner": "",
             "message": f"User confirmed ({user_name}): {note}",
@@ -1490,7 +1576,7 @@ class SourceManager:
             old_url="",
             new_url="user_assisted",
             count_before=0,
-            count_after=0,
+            count_after=len(confirmed),
             hash_before="",
             hash_after="",
             message=f"User {user_name}: {note}",
@@ -1539,7 +1625,7 @@ class SourceManager:
             except Exception as e:
                 logger.warning(f"Error rebuilding raw index post-auto-refresh: {e}")
             try:
-                from modules.watchman.client import reset_python_engine
+                from modules.engine_client.client import reset_python_engine
                 reset_python_engine()
             except Exception as e:
                 logger.warning(f"Error resetting python engine post-auto-refresh: {e}")

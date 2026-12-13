@@ -1,7 +1,7 @@
 """
 Sanctions List Loader
-Reads official download files and constructs in-memory searchable entities.
-Matches Watchman's entity IDs and schema exactly:
+Contains portions derived from Moov Watchman (Apache-2.0); modified.
+Reads official download files and constructs in-memory searchable entities:
 - us_ofac: OFAC ent_num (e.g. '18715')
 - us_csl: CSL id (e.g. '1d6ca9a675')
 - uk_csl: UniqueID (e.g. 'RUS0250')
@@ -577,6 +577,20 @@ def load_uk_csl(path: Path) -> Tuple[List[EntityRecord], str]:
                 former.append(af)
 
         rf = d.get("raw_fields", {})
+        uk_identifications: List[Dict[str, Any]] = []
+        for id_col, id_type in (
+            ("Passport Number", "passport"),
+            ("National Identification Number", "national_id"),
+            ("Business Registration Number", "registration"),
+            ("IMO number", "imo"),
+        ):
+            val = (rf.get(id_col) or "").strip()
+            if val:
+                for part in re.split(r"[;,\n]+", val):
+                    p = part.strip()
+                    if p:
+                        uk_identifications.append({"type": id_type, "idNumber": p})
+
         raw_dict = {
             "name": primary_name,
             "entityType": d["entityType"],
@@ -589,6 +603,7 @@ def load_uk_csl(path: Path) -> Tuple[List[EntityRecord], str]:
             "vessel": {"name": norm_primary, "altNames": alts_combined} if d["entityType"] == "vessel" else None,
             "organization": None,
             "addresses": [rf.get("Address Country")] if rf.get("Address Country") else [],
+            "identifications": uk_identifications,
             "sourceData": {
                 "uniqueID": uid,
                 "name": primary_name,
@@ -599,6 +614,11 @@ def load_uk_csl(path: Path) -> Tuple[List[EntityRecord], str]:
         }
 
         all_ids = extract_identifiers(d["all_text"], uid)
+        for ident_obj in uk_identifications:
+            num = str(ident_obj.get("idNumber") or "").strip().lower()
+            if num:
+                all_ids.add(num)
+                all_ids.add(re.sub(r"[^\w]", "", num))
 
         records.append(
             EntityRecord(
@@ -634,7 +654,7 @@ def load_eu_csl(path: Path) -> Tuple[List[EntityRecord], str]:
                 st_cls = (st_el.attrib.get("classificationCode", "") if st_el is not None else "").lower()
                 mapped_type = "person" if (st_code in ("person", "p") or st_cls == "p") else "business"
                 alias_nodes = elem.findall(".//{*}nameAlias")
-                # Watchman orders EU CSL aliases by their integer logicalId
+                # Order EU CSL aliases by their integer logicalId
                 alias_nodes.sort(key=lambda x: int(x.attrib.get("logicalId", 0)) if x.attrib.get("logicalId", "").isdigit() else 99999999)
                 names = []
                 for name_alias in alias_nodes:
@@ -693,6 +713,16 @@ def load_eu_csl(path: Path) -> Tuple[List[EntityRecord], str]:
                     else:
                         eu_raw[sub_tag] = [eu_raw[sub_tag], sub_info or (sub.text.strip() if sub.text else "")]
 
+                eu_identifications: List[Dict[str, Any]] = []
+                for id_el in elem.findall(".//{*}identification"):
+                    num = (id_el.attrib.get("number") or id_el.attrib.get("latinNumber") or "").strip()
+                    if num:
+                        eu_identifications.append({
+                            "type": id_el.attrib.get("identificationTypeCode", "other"),
+                            "idNumber": num,
+                            "country": id_el.attrib.get("countryIso2Code", ""),
+                        })
+
                 raw_dict = {
                     "name": primary_name,
                     "entityType": mapped_type,
@@ -705,6 +735,7 @@ def load_eu_csl(path: Path) -> Tuple[List[EntityRecord], str]:
                     "vessel": {"name": norm_primary, "altNames": alts_combined} if mapped_type == "vessel" else None,
                     "organization": None,
                     "addresses": [],
+                    "identifications": eu_identifications,
                     "sourceData": {
                         "logicalId": logical_id,
                         "name": primary_name,
@@ -716,6 +747,11 @@ def load_eu_csl(path: Path) -> Tuple[List[EntityRecord], str]:
                 }
 
                 all_ids = extract_identifiers(ET.tostring(elem, encoding="utf-8").decode("utf-8", errors="ignore"), logical_id)
+                for ident_obj in eu_identifications:
+                    num = str(ident_obj.get("idNumber") or "").strip().lower()
+                    if num:
+                        all_ids.add(num)
+                        all_ids.add(re.sub(r"[^\w]", "", num))
 
                 records.append(
                     EntityRecord(

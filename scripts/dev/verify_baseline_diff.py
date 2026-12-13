@@ -16,7 +16,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 import metaphone
 from modules.screening.tiering import screen_query_all_lists
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 from scripts.dev.build_baseline import QUERIES
 
 def get_phonetic_tuple(name: str):
@@ -36,7 +36,7 @@ def main():
         baseline_data = json.load(f)
 
     print(f"Comparing current engine against {baseline_file.name} under Python {sys.version}...")
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
 
     diffs = []
     total_checks = 0

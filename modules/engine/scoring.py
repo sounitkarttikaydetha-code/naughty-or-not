@@ -1,11 +1,6 @@
 """
 Scoring Pipeline
-Ported from moov-io/watchman (v1.2.2):
-- internal/stringscore/jaro_winkler.go
-- internal/stringscore/phonetics.go
-- internal/stringscore/soundex.go
-- pkg/search/similarity.go
-- pkg/search/similarity_fuzzy.go
+Contains portions derived from Moov Watchman (Apache-2.0); modified.
 """
 
 from functools import lru_cache
@@ -26,7 +21,7 @@ SOUNDEX_MAP = {
 SOUNDEX_MAP_LOWER = {k.lower(): v for k, v in SOUNDEX_MAP.items()}
 SOUNDEX_MAP_LOWER.update(SOUNDEX_MAP)
 
-# Watchman scoring constants (DefaultScoringConfig)
+# Scoring constants (DefaultScoringConfig)
 LENGTH_DIFFERENCE_CUTOFF_FACTOR = 0.90
 LENGTH_DIFFERENCE_PENALTY_WEIGHT = 0.30
 DIFFERENT_LETTER_PENALTY_WEIGHT = 0.90

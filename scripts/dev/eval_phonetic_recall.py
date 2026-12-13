@@ -8,10 +8,10 @@ import sys
 from pathlib import Path
 sys.path.insert(0, ".")
 from modules.screening.tiering import screen_query_all_lists
-from modules.watchman.client import WatchmanClient, get_python_engine
+from modules.engine_client.client import ScreeningClient, get_python_engine
 
 def run_recall_eval():
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
     engine = get_python_engine()
     
     # Collect sample names from the 5 lists

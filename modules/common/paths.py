@@ -199,6 +199,9 @@ def get_cache_dir() -> Path:
 
 def get_index_db_path() -> Path:
     """Path to SQLite raw search index."""
+    override = os.environ.get("NAUGHTY_INDEX_DB_PATH")
+    if override:
+        return Path(override)
     # In development mode, check repo data/raw_index.db first
     if not getattr(sys, "frozen", False) and not os.environ.get("NAUGHTY_DESKTOP_MODE"):
         repo_index = get_base_dir() / "data" / "raw_index.db"

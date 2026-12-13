@@ -1,13 +1,11 @@
 """
-Moov Watchman Python Client
-Client for querying the locally-running Moov Watchman sanctions search engine.
+Clearance Check Screening Engine Client
+Client for querying the local Python screening engine or remote screening service.
 """
 
-import json
 import logging
 import os
 import urllib.parse
-import urllib.request
 import urllib.error
 from typing import Any, Dict, Optional
 
@@ -29,27 +27,27 @@ def reset_python_engine() -> None:
     _singleton_python_engine = None
 
 
-class WatchmanClient:
-    """Client for interacting with the sanctions search engine (Python or Moov Watchman)."""
+class ScreeningClient:
+    """Client for interacting with the Clearance Check sanctions screening engine."""
 
     def __init__(self, base_url: Optional[str] = None, timeout: float = 10.0, engine: Optional[str] = None):
         """
-        Initialize the search engine client.
+        Initialize the screening engine client.
 
-        :param base_url: URL where Watchman is hosted. Defaults to WATCHMAN_URL env var or http://localhost:8084.
+        :param base_url: URL where remote screening service is hosted. Defaults to SCREENING_ENGINE_URL env var or http://localhost:8084.
         :param timeout: Request timeout in seconds.
-        :param engine: 'python' (default) or 'watchman' (Docker). Defaults to ENGINE env var.
+        :param engine: 'python' (default) or remote service mode. Defaults to ENGINE env var.
         """
         from modules.screening.config import ENGINE
-        default_engine = "watchman" if base_url else os.getenv("ENGINE", ENGINE)
+        default_engine = "remote" if base_url else os.getenv("ENGINE", ENGINE)
         self.engine = (engine or default_engine).lower()
-        self.base_url = (base_url or os.getenv("WATCHMAN_URL", "http://localhost:8084")).rstrip("/")
+        self.base_url = (base_url or os.getenv("SCREENING_ENGINE_URL", "http://localhost:8084")).rstrip("/")
         self.timeout = float(timeout)
 
     def _make_request(self, path: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
         Helper to make HTTP GET requests and return parsed JSON or unavailable status.
-        Never crashes when Watchman is unavailable or times out.
+        Never crashes when the screening service is unavailable or times out.
         """
         url = f"{self.base_url}{path}"
         if params:
@@ -61,7 +59,7 @@ class WatchmanClient:
             import requests
             resp = requests.get(
                 url,
-                headers={"User-Agent": "ClearanceCheck-WatchmanClient/1.0", "Accept": "application/json"},
+                headers={"User-Agent": "ClearanceCheck-ScreeningClient/1.0", "Accept": "application/json"},
                 timeout=self.timeout,
             )
             status_code = resp.status_code
@@ -72,55 +70,52 @@ class WatchmanClient:
                     return {
                         "status": "ok",
                         "status_code": status_code,
-                        "data": data
+                        "data": data,
                     }
                 except ValueError:
                     return {
                         "status": "ok",
                         "status_code": status_code,
-                            "data": raw_body
-                        }
-                return {
-                    "status": "ok",
-                    "status_code": status_code,
-                    "data": {}
-                }
+                        "data": raw_body,
+                    }
+            return {
+                "status": "ok",
+                "status_code": status_code,
+                "data": {},
+            }
         except urllib.error.HTTPError as e:
-            logger.warning("Watchman HTTP error on %s: %s", url, e)
+            logger.warning("Screening engine HTTP error on %s: %s", url, e)
             body = ""
             try:
                 body = e.read().decode("utf-8")
             except (OSError, UnicodeDecodeError) as decode_err:
-                logger.debug("Failed to decode Watchman error body: %s", decode_err)
+                logger.debug("Failed to decode screening engine error body: %s", decode_err)
 
             return {
                 "status": "error",
                 "status_code": e.code,
                 "error": f"HTTP {e.code}: {e.reason}",
-                "body": body
+                "body": body,
             }
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
-            logger.warning("Watchman unavailable at %s: %s", url, e)
+            logger.warning("Screening engine unavailable at %s: %s", url, e)
             return {
                 "status": "unavailable",
                 "status_code": None,
                 "error": str(e),
-                "url": url
+                "url": url,
             }
         except Exception as e:
-            logger.error("Unexpected error querying Watchman at %s: %s", url, e)
+            logger.error("Unexpected error querying screening engine at %s: %s", url, e)
             return {
                 "status": "unavailable",
                 "status_code": None,
                 "error": f"Unexpected error: {e}",
-                "url": url
+                "url": url,
             }
 
     def health(self) -> Dict[str, Any]:
-        """
-        Check health of search engine.
-        Returns clean dict with status and healthy boolean.
-        """
+        """Check health of search engine."""
         if self.engine == "python":
             py_h = get_python_engine().health()
             return {
@@ -137,27 +132,23 @@ class WatchmanClient:
                 "status": "ok",
                 "healthy": True,
                 "status_code": res.get("status_code"),
-                "details": res.get("data")
+                "details": res.get("data"),
             }
         elif res.get("status") == "unavailable":
             return {
                 "status": "unavailable",
                 "healthy": False,
-                "error": res.get("error")
+                "error": res.get("error"),
             }
-        else:
-            return {
-                "status": res.get("status", "error"),
-                "healthy": False,
-                "error": res.get("error", "Unknown health check failure"),
-                "status_code": res.get("status_code")
-            }
-
+        return {
+            "status": res.get("status", "error"),
+            "healthy": False,
+            "error": res.get("error", "Unknown health check failure"),
+            "status_code": res.get("status_code"),
+        }
 
     def list_info(self) -> Dict[str, Any]:
-        """
-        Retrieve loaded lists, record counts, hashes and timestamps.
-        """
+        """Retrieve loaded lists, record counts, hashes and timestamps."""
         if self.engine == "python":
             py_info = get_python_engine().listinfo()
             return {
@@ -176,12 +167,12 @@ class WatchmanClient:
         if res.get("status") == "ok":
             return {
                 "status": "ok",
-                "lists": res.get("data", {})
+                "lists": res.get("data", {}),
             }
         return {
             "status": "unavailable" if res.get("status") == "unavailable" else "error",
             "lists": {},
-            "error": res.get("error")
+            "error": res.get("error"),
         }
 
     def search(
@@ -189,17 +180,9 @@ class WatchmanClient:
         name: str,
         type: Optional[str] = None,
         min_match: float = 0.80,
-        **fields: Any
+        **fields: Any,
     ) -> Dict[str, Any]:
-        """
-        Screen a name against the search engine.
-
-        :param name: Entity name to screen
-        :param type: Entity type (person, entity, etc.)
-        :param min_match: Match threshold between 0.0 and 1.0 (default 0.80)
-        :param fields: Additional search filters/parameters
-        :return: Clean dict with search results or unavailable error
-        """
+        """Screen a name against the search engine."""
         if self.engine == "python":
             source = fields.get("source")
             limit = int(fields.get("limit", 50))
@@ -214,7 +197,7 @@ class WatchmanClient:
         params = {
             "name": name,
             "minMatch": min_match,
-            **fields
+            **fields,
         }
         if type:
             params["type"] = type
@@ -223,20 +206,12 @@ class WatchmanClient:
         if res.get("status") == "ok":
             return {
                 "status": "ok",
-                "query": {
-                    "name": name,
-                    "type": type,
-                    "minMatch": min_match
-                },
-                "results": res.get("data", {})
+                "query": {"name": name, "type": type, "minMatch": min_match},
+                "results": res.get("data", {}),
             }
         return {
             "status": "unavailable" if res.get("status") == "unavailable" else "error",
-            "query": {
-                "name": name,
-                "type": type,
-                "minMatch": min_match
-            },
+            "query": {"name": name, "type": type, "minMatch": min_match},
             "results": {},
-            "error": res.get("error")
+            "error": res.get("error"),
         }

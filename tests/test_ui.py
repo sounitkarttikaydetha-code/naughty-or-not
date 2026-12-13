@@ -27,26 +27,13 @@ class TestSanctionCheckUI(unittest.TestCase):
         at.run(timeout=30)
         self.assertFalse(at.exception)
 
-        # Check single permanent banner (no OpenSanctions in default UI)
+        # Check single permanent banner
         self.assertEqual(len(at.warning), 1)
         self.assertIn("Test version: for internal evaluation only", at.warning[0].value)
 
         # Check Title
         titles = [t.value for t in at.title]
         self.assertIn("Sanction checK", titles)
-
-    def test_opensanctions_default_off(self):
-        """OpenSanctions checkbox is absent by default when not chosen during setup."""
-        at = AppTest.from_file(APP_FILE)
-        at.run(timeout=30)
-        self.assertFalse(at.exception)
-
-        os_checkbox = None
-        for cb in at.checkbox:
-            if "OpenSanctions" in cb.label:
-                os_checkbox = cb
-                break
-        self.assertIsNone(os_checkbox)
 
     def test_search_aeroflot_airline(self):
         """Test Airline search: Aeroflot -> triggers findings, report, and log."""
@@ -136,9 +123,9 @@ class TestSanctionCheckUI(unittest.TestCase):
         pdf_reports = list(REPORTS_DIR.glob("*Mohammed_Khan*.pdf"))
         self.assertTrue(len(pdf_reports) > 0)
 
-    def test_simulated_watchman_down_incomplete_banner(self):
-        """Simulate Watchman being down -> produces ⚪ Incomplete banner."""
-        with patch("modules.watchman.client.WatchmanClient.search", return_value={"status": "unavailable", "results": {"entities": []}}):
+    def test_simulated_screening_engine_down_incomplete_banner(self):
+        """Simulate Screening Engine being down -> produces ⚪ Incomplete banner."""
+        with patch("modules.engine_client.client.ScreeningClient.search", return_value={"status": "unavailable", "results": {"entities": []}}):
             at = AppTest.from_file(APP_FILE, default_timeout=30)
             at.session_state["acknowledged"] = True
             at.run(timeout=15)
@@ -156,7 +143,7 @@ class TestSanctionCheckUI(unittest.TestCase):
 
     def test_simulated_india_down_incomplete_banner(self):
         """Simulate India MHA list failure -> must produce ⚪ Incomplete banner, never false clean."""
-        with patch("modules.watchman.client.WatchmanClient.search", return_value={"status": "ok", "results": {"entities": []}}), \
+        with patch("modules.engine_client.client.ScreeningClient.search", return_value={"status": "ok", "results": {"entities": []}}), \
              patch("modules.india.client.IndiaClient.screen", return_value={"tier": "NOT_CHECKED", "status": "FAILED", "finding": "SOURCE_UNAVAILABLE"}):
             at = AppTest.from_file(APP_FILE, default_timeout=30)
             at.session_state["acknowledged"] = True
@@ -215,11 +202,11 @@ class TestSanctionCheckUI(unittest.TestCase):
             at.text_input[0].input("Test Vessel Co")
             for ti in at.text_input:
                 if "imo" in (ti.label or "").lower():
-                    ti.input("IMO 9123456")
+                    ti.input("IMO 9239458")
                     break
             at.button[0].click().run(timeout=60)
         self.assertTrue(captured.get("identifiers"), f"Expected identifiers to propagate, got: {captured}")
-        self.assertIn("IMO 9123456", captured["identifiers"])
+        self.assertIn("9239458", captured["identifiers"])
 
 
 

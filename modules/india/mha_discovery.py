@@ -32,7 +32,6 @@ NIA_MIRRORS = {
 }
 
 DISALLOWED_AGGREGATOR_KEYWORDS = [
-    "opensanctions",
     "third_party_india_aggregator",
     "scraped_portal",
     "unofficial_mirror",
@@ -244,8 +243,110 @@ def _extract_so_number(text: str) -> str:
 
 
 def _extract_entity_from_title(text: str) -> str:
-    m = re.search(r"(?:entry\s+\d+,?\s*|declares?\s+|designated?\s+|ban\s+on\s+)([A-Z][A-Za-z0-9\s\-&()]{3,60})", text or "")
-    return m.group(1).strip(" .,;:") if m else ""
+    raw = text or ""
+    # Strip trailing parentheticals like (CG-DL-E-...) or (S.O. ...)
+    cleaned = re.sub(r"\((?:CG-DL-E-|S\.?\s*O\.?)[^)]*\)", "", raw, flags=re.I).strip()
+    m = re.search(
+        r"(?:entry\s+\d+,?\s*|extension\s+of\s+ban\s+on\s+|ban\s+on\s+|declares?\s+|declaring\s+|declaration\s+of\s+|designated?\s+|designation\s+of\s+|addition\s+of\s+|notification\s+regarding\s+)([A-Z][A-Za-z0-9\s\-&'().]{2,80})",
+        cleaned,
+    )
+    if not m:
+        return ""
+    ent = m.group(1)
+    # Trim trailing legal/schedule clauses
+    ent = re.split(
+        r"\s+(?:under\s+(?:uapa|section)|as\s+(?:an?\s+)?(?:unlawful|terrorist)|to\s+(?:the\s+)?(?:first|fourth)\s+schedule|in\s+(?:the\s+)?(?:first|fourth)\s+schedule|extended\s+for|for\s+a\s+further|and\s+all\s+its)\b",
+        ent,
+        maxsplit=1,
+        flags=re.I,
+    )[0]
+    # Remove trailing acronym parenthetical e.g. "(IRF)" if present, keeping core name
+    ent = re.sub(r"\s*\([A-Z0-9\-/]{2,10}\)\s*$", "", ent).strip(" .,;:-")
+    return ent
+
+
+def _load_mha_entities_for_coverage() -> List[Dict[str, Any]]:
+    """Load all entities from the three MHA schedules for coverage checking."""
+    from modules.india.parser import (
+        parse_first_schedule,
+        parse_fourth_schedule,
+        parse_unlawful_associations,
+    )
+    entities: List[Dict[str, Any]] = []
+    for fn in (parse_first_schedule, parse_fourth_schedule, parse_unlawful_associations):
+        try:
+            res = fn()
+            if res.get("status") == "OK":
+                entities.extend(res.get("entities") or [])
+        except Exception as exc:
+            logger.debug("Failed loading MHA entities for coverage: %s", exc)
+    return entities
+
+
+def _lookup_entity_in_mha(
+    entity_name: str,
+    title: str,
+    mha_entities: List[Dict[str, Any]],
+) -> Optional[Dict[str, Any]]:
+    """Look up an extracted entity name in MHA lists using screening normalisation."""
+    from modules.india.client import normalize_text, score_match
+    try:
+        from modules.engine.name_prep import normalize_name
+    except ImportError:
+        normalize_name = None
+
+    if entity_name:
+        ent_norm = normalize_text(entity_name)
+        ent_prep = normalize_name(entity_name) if normalize_name else ent_norm
+        for rec in mha_entities:
+            candidates = [rec.get("name", "")] + list(rec.get("aliases") or [])
+            for cand in candidates:
+                if not cand:
+                    continue
+                matched, sc = score_match(entity_name, cand)
+                if matched and sc >= 0.70:
+                    return rec
+                if normalize_name and ent_prep and ent_prep == normalize_name(cand):
+                    return rec
+                if ent_norm and ent_norm == normalize_text(cand):
+                    return rec
+        return None
+
+    # Fallback when no entity could be extracted: check if a full MHA entity name appears in title
+    title_norm = normalize_text(title)
+    if not title_norm:
+        return None
+    for rec in mha_entities:
+        name = rec.get("name", "")
+        n_norm = normalize_text(name)
+        if len(n_norm) >= 6 and re.search(rf"\b{re.escape(n_norm)}\b", title_norm):
+            return rec
+    return None
+
+
+def _is_extension_notice(title: str) -> bool:
+    return bool(re.search(r"\b(?:exten\w*|continu\w*|renew\w*|further\s+period)\b", title or "", re.I))
+
+
+def _match_confirmed_notification(
+    notif: Dict[str, Any],
+    confirmed_list: List[Dict[str, Any]],
+) -> Optional[Dict[str, Any]]:
+    from modules.india.client import normalize_text
+    n_date = (notif.get("date") or "").strip()
+    n_so = (notif.get("so_number") or "").strip().upper()
+    n_title = normalize_text(notif.get("title") or "")
+    for c in confirmed_list:
+        c_date = (c.get("date") or "").strip()
+        if n_date and c_date and n_date != c_date:
+            continue
+        c_so = (c.get("so_number") or "").strip().upper()
+        c_title = normalize_text(c.get("title") or "")
+        if n_so and c_so and n_so == c_so:
+            return c
+        if n_title and c_title and n_title == c_title:
+            return c
+    return None
 
 
 def _is_uapa_relevant(text: str) -> bool:
@@ -584,11 +685,70 @@ def _fetch_rbi_live_months(base_url: str, initial_html: str, last_copy_date: str
     return pages
 
 
+SECONDARY_NOTICE_ROUTES = {"mha", "pib", "rbi", "fiu"}
+
+
+def check_secondary_change_notices(
+    last_copy_date: str = "",
+    latest_gazette_date: str = "",
+    routes_cfg: Optional[List[Dict[str, Any]]] = None,
+    fetcher: Optional[Any] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Check secondary change notice routes (MHA notifications, PIB, RBI, FIU-India).
+    Returns link and date only for notices newer than both last_copy_date and latest_gazette_date.
+    Never changes the list status on its own.
+    """
+    from modules.common.http_client import safe_http_get
+    from modules.common.source_manager import _is_bot_challenge
+
+    routes = routes_cfg if routes_cfg is not None else _load_gazette_routes_from_yaml()
+    cutoff = max(last_copy_date or "", latest_gazette_date or "")
+    notices: List[Dict[str, Any]] = []
+
+    for route in routes:
+        r_id = route.get("id", "")
+        n_role = route.get("notice_role", "")
+        if r_id not in SECONDARY_NOTICE_ROUTES and n_role != "secondary_change_notice":
+            continue
+        r_url = route.get("url", "")
+        r_domains = route.get("allowed_domains") or []
+        parser_fn = _ROUTE_PARSERS.get(route.get("parse_method", ""))
+        if not parser_fn or not r_url:
+            continue
+        try:
+            if fetcher is not None:
+                html_text = fetcher(r_url)
+            else:
+                resp = safe_http_get(r_url, allowed_domains=r_domains or None, timeout=15)
+                if _is_bot_challenge(resp.content[:8192]):
+                    continue
+                html_text = resp.text
+            for item in parser_fn(html_text, base_url=r_url):
+                n_date = item.get("date", "")
+                if n_date and (not cutoff or n_date > cutoff):
+                    title = item.get("title", "")
+                    link = item.get("link") or item.get("url") or r_url
+                    notices.append({
+                        "source": r_id,
+                        "date": n_date,
+                        "title": title,
+                        "url": link,
+                        "message": f"Newer notice found: {n_date}, {title}, open link to check",
+                    })
+        except Exception as exc:
+            logger.debug("Secondary notice route '%s' skipped: %s", r_id, exc)
+    return notices
+
+
 def run_egazette_tracker(
-    last_copy_date: str = "2026-10-18",
+    last_copy_date: str = "",
     routes_cfg: Optional[List[Dict[str, Any]]] = None,
     fetcher: Optional[Any] = None,
     stop_on_first: bool = True,
+    confirmed_notifications: Optional[List[Dict[str, Any]]] = None,
+    mha_entities: Optional[List[Dict[str, Any]]] = None,
+    include_secondary: bool = False,
 ) -> Dict[str, Any]:
     """
     Run the 6-route UAPA e-Gazette tracker in order.
@@ -695,16 +855,43 @@ def run_egazette_tracker(
             "message": f"check completed, no notifications could be read (tried: {tried_routes_str})",
         }
 
+    entities = mha_entities if mha_entities is not None else _load_mha_entities_for_coverage()
+    confirmed_list = list(confirmed_notifications or [])
+    for n in merged:
+        ent = _extract_entity_from_title(n.get("title", ""))
+        matched = _lookup_entity_in_mha(ent, n.get("title", ""), entities)
+        conf = _match_confirmed_notification(n, confirmed_list)
+        n["extracted_entity"] = ent
+        if matched:
+            n["covered"] = True
+            n["covered_entity_id"] = matched.get("id", "")
+            n["coverage_label"] = (
+                "covered (extension of existing entry)"
+                if _is_extension_notice(n.get("title", ""))
+                else "covered (entity present)"
+            )
+        elif conf:
+            n["covered"] = True
+            user = conf.get("confirmed_by") or "user"
+            n["coverage_label"] = f"confirmed by {user}; entity not found in list"
+        else:
+            n["covered"] = False
+            n["coverage_label"] = f"UPDATE_DUE ({ent})" if ent else "UPDATE_DUE"
+
     newest_seen = max(dated, key=lambda n: n["date"])
     latest_seen = newest_seen["date"]
     latest_title = newest_seen.get("title", "")
+    latest_so = newest_seen.get("so_number", "")
     newer = [n for n in dated if n["date"] > (last_copy_date or "")]
+    uncovered_newer = [n for n in newer if not n.get("covered")]
     primary_route = routes_parsed[0] if routes_parsed else routes_reached[0]
 
-    if newer:
-        newest = max(newer, key=lambda n: n["date"])
+    if uncovered_newer:
+        newest = max(uncovered_newer, key=lambda n: n["date"])
+        missing_ent = newest.get("extracted_entity", "")
+        ent_note = f" — missing entity: {missing_ent}" if missing_ent else ""
         msg = (
-            f"New UAPA notification found ({newest['date']}, {newest['title']}): "
+            f"New UAPA notification found ({newest['date']}, {newest['title']}{ent_note}): "
             f"our list may be out of date. Update lists, and check the official page."
         )
         return {
@@ -715,15 +902,27 @@ def run_egazette_tracker(
             "last_checked": now_iso,
             "last_notification_date_seen": latest_seen,
             "last_notification_title_seen": latest_title,
+            "last_notification_so_seen": latest_so,
             "route_used": primary_route,
             "routes_used": routes_parsed or routes_reached,
             "tried": tried,
             "findings": merged,
-            "newer_findings": newer,
+            "newer_findings": uncovered_newer,
             "banner": msg,
             "message": msg,
         }
 
+    secondary_notices: List[Dict[str, Any]] = []
+    if include_secondary:
+        secondary_notices = check_secondary_change_notices(
+            last_copy_date=last_copy_date,
+            latest_gazette_date=latest_seen,
+            routes_cfg=routes,
+            fetcher=fetcher,
+        )
+
+    coverage_notes = [n["coverage_label"] for n in newer if n.get("coverage_label")]
+    cov_suffix = f"; {'; '.join(coverage_notes)}" if coverage_notes else ""
     return {
         "status": "OK",
         "update_due": False,
@@ -732,15 +931,17 @@ def run_egazette_tracker(
         "last_checked": now_iso,
         "last_notification_date_seen": latest_seen,
         "last_notification_title_seen": latest_title,
+        "last_notification_so_seen": latest_so,
         "route_used": primary_route,
         "routes_used": routes_parsed or routes_reached,
         "tried": tried,
         "findings": merged,
         "newer_findings": [],
+        "secondary_notices": secondary_notices,
         "banner": "",
         "message": (
             f"e-Gazette check OK via {primary_route} "
-            f"({len(merged)} UAPA notifications; latest {latest_seen} covered by our MHA copy)"
+            f"({len(merged)} UAPA notifications; latest {latest_seen} covered by our MHA copy{cov_suffix})"
         ),
     }
 

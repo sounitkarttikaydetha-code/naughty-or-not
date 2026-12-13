@@ -32,14 +32,11 @@ class TestManualCheckAndVerificationLinks(unittest.TestCase):
             self.assertTrue(v_url.startswith("http"), f"Source {sid} verify_url must be HTTP/HTTPS")
 
     def test_record_level_link_templates_for_supported_publishers(self):
-        """Publishers with record-level links (OFAC, OpenSanctions, BIS, MHA) have valid templates."""
+        """Publishers with record-level links (OFAC, BIS, MHA) have valid templates."""
         sources = load_sources_config()
         # OFAC
         ofac = sources.get("us_ofac", {})
         self.assertIn("Details.aspx?id={id}", ofac.get("record_url_template", ""))
-        # OpenSanctions
-        os_cfg = sources.get("os_bulk", {})
-        self.assertIn("entities/{id}", os_cfg.get("record_url_template", ""))
 
     def test_save_manual_check_writes_sqlite_log(self):
         """Saving a manual check writes a row to screening_logs with mode = 'manual'."""

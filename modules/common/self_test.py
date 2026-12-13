@@ -219,7 +219,7 @@ def run_layer2_sampled_probes(
         # Fallback to engine if records table not yet populated
         if not rows:
             try:
-                from modules.watchman.client import get_python_engine
+                from modules.engine_client.client import get_python_engine
                 eng = get_python_engine()
                 for src_id, entities in eng.records_by_source.items():
                     for rec in entities:
@@ -331,7 +331,7 @@ def run_layer3_named_probes(
                 # Check active Python screening engine
                 try:
                     if eng is None:
-                        from modules.watchman.client import get_python_engine
+                        from modules.engine_client.client import get_python_engine
                         eng = get_python_engine()
                     s_res = eng.search(name)
                     res_obj = s_res.get("results")

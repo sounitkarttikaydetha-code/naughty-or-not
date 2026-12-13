@@ -76,10 +76,10 @@ def test_shutdown_flush_and_integrity():
 def test_shutdown_after_search_and_reopen_integrity():
     """Run search, immediate shutdown, reopen DB and verify PRAGMA integrity_check."""
     from modules.screening.tiering import screen_query_all_lists
-    from modules.watchman.client import WatchmanClient
+    from modules.engine_client.client import ScreeningClient
     from modules.reporting.logger import log_search
 
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
     w_res = screen_query_all_lists("Aeroflot", client=client, query_type="airline")
     log_search(
         search_type="airline",

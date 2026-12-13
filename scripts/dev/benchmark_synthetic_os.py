@@ -19,7 +19,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from modules.opensanctions.bulk import load_bulk, is_bulk_enabled
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 from modules.screening.tiering import screen_query_all_lists
 from scripts.dev.make_synthetic_os import generate_synthetic_dataset
 
@@ -48,7 +48,7 @@ def benchmark_size(count: int, file_path: Path):
     # Measure search latency (20 queries)
     entities = res.get("entities", [])
     queries = [e["name"] for e in entities[:20]] if entities else ["AeroSynthetica Global Trade LLC"]
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
 
     latencies = []
     for q in queries:

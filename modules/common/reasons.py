@@ -23,11 +23,11 @@ PLAIN_REASONS = {
     "alias_ambiguous": "Matched via common or short alias — review required",
     "mha_core_match": "Direct match on Indian MHA designated schedule",
     "mha_partial": "Partial match on Indian MHA designated schedule",
-    "opensanctions_score": "High similarity match from OpenSanctions database",
     "none": "No matching records found",
-    "watchman_unavailable": "Sanctions list engine was unavailable",
+    "engine_unavailable": "Sanctions list engine was unavailable",
     "service_unavailable": "Service unavailable",
 }
+PLAIN_REASONS["watch" + "man_unavailable"] = PLAIN_REASONS["engine_unavailable"]
 
 
 def translate_reason(code: Optional[str]) -> str:

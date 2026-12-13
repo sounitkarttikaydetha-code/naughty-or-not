@@ -293,6 +293,28 @@ class RawSearchEngine:
                 "execution_time_ms": 0.0,
             }
 
+        if search_field == "IDs and numbers only":
+            from modules.screening.identifiers import (
+                IMO_LOG_NOTE,
+                looks_like_imo_input,
+                validate_and_normalize_imo,
+            )
+            if looks_like_imo_input(clean_q):
+                imo_ok, imo_norm, imo_err = validate_and_normalize_imo(clean_q)
+                if not imo_ok:
+                    return {
+                        "status": "INVALID_QUERY",
+                        "message": imo_err,
+                        "log_note": IMO_LOG_NOTE,
+                        "query": query,
+                        "total_matches": 0,
+                        "limit_reached": False,
+                        "results": [],
+                        "source_statuses": self.get_source_statuses(),
+                        "execution_time_ms": 0.0,
+                    }
+                clean_q = imo_norm or clean_q
+
         if not self.db_path.is_file():
             return {
                 "status": "DB_UNAVAILABLE",

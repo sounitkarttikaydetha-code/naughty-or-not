@@ -15,8 +15,6 @@ services:
     environment:
       - DEPLOYMENT_MODE=server
       - LOG_STRUCTURED_JSON=1
-      - OPENSANCTIONS_API_KEY=${OPENSANCTIONS_API_KEY:-}
-      - ENABLE_OPENSANCTIONS=${ENABLE_OPENSANCTIONS:-false}
     volumes:
       - sanction_data:/app/data
       - sanction_logs:/app/logs

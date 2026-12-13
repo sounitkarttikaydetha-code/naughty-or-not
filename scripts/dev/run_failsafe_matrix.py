@@ -26,7 +26,7 @@ from modules.ownership.engine import UBOEngine, Holding
 from modules.raw_search.engine import RawSearchEngine
 from modules.common.source_manager import _normalize_fallback_to_csv
 from modules.screening.tiering import TIER_NOT_CHECKED, screen_query_all_lists
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 
 
 SOURCE_FILES = {
@@ -38,8 +38,8 @@ SOURCE_FILES = {
 }
 
 
-class _EngineAdapter(WatchmanClient):
-    """Adapter pointing WatchmanClient directly at a temporary PythonEngine instance."""
+class _EngineAdapter(ScreeningClient):
+    """Adapter pointing ScreeningClient directly at a temporary PythonEngine instance."""
 
     def __init__(self, eng: PythonEngine):
         self._eng = eng

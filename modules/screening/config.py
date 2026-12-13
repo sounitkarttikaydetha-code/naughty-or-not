@@ -21,7 +21,7 @@ def load_config() -> Dict[str, Any]:
 
 _config = load_config()
 
-# Screening engine: 'python' (default) or 'watchman' (reference container)
+# Screening engine: 'python' (default) or 'screening_engine' (reference container)
 ENGINE: str = os.getenv("ENGINE", _config.get("engine", "python")).lower()
 PHONETIC_ENABLED: bool = os.getenv("PHONETIC_ENABLED", str(_config.get("phonetic_enabled", "true"))).lower() in ("1", "true", "yes")
 

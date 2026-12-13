@@ -229,7 +229,7 @@ def main():
 
     # Warm up screening engine in background daemon thread (T8-3) and pre-populate records cache
     try:
-        from modules.watchman.client import get_python_engine
+        from modules.engine_client.client import get_python_engine
         import threading
         def warmup_engine_and_cache():
             get_python_engine()

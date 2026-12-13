@@ -1,6 +1,6 @@
 """
 Python Scoring & Screening Engine
-Port of Moov Watchman (v1.2.2) name-scoring pipeline.
+Clearance Check local Python screening engine.
 """
 
 from modules.engine.engine import PythonEngine

@@ -9,7 +9,7 @@ from pathlib import Path
 import unittest
 
 from modules.screening.tiering import screen_query_all_lists
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 
 GOLDEN_SET_PATH = Path(__file__).parent / "golden_set.json"
 
@@ -19,7 +19,7 @@ class TestGoldenRegression(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.client = WatchmanClient(engine="python")
+        cls.client = ScreeningClient(engine="python")
         health = cls.client.health()
         if not health.get("healthy"):
             raise AssertionError(f"Python screening engine is not healthy: {health}")

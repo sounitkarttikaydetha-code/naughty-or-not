@@ -18,7 +18,7 @@ from modules.screening.tiering import (
     TIER_NO_MATCH,
     screen_query_all_lists,
 )
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 
 
 class TestIdentifiersAndTranslit(unittest.TestCase):

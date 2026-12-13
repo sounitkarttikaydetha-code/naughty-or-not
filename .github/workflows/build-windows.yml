@@ -80,17 +80,13 @@ jobs:
           .\.ci-venv\Scripts\pip.exe install --require-hashes -r requirements.lock
           .\.ci-venv\Scripts\pip.exe install --require-hashes -r requirements-dev.lock
 
-      - name: Initialize Official Sanctions Data Snapshot
-        run: |
-          .\.ci-venv\Scripts\python.exe scripts/init_data.py
-
       - name: Run Offline Test Suite (Pinned Snapshot, No Disallowed Skips)
         env:
           ENGINE: python
         run: |
           .\.ci-venv\Scripts\python.exe -c "
           import subprocess, sys, xml.etree.ElementTree as ET
-          proc = subprocess.run([sys.executable, '-m', 'pytest', '-v', '-rs', '--junitxml=junit_ci.xml'], text=True)
+          proc = subprocess.run([sys.executable, '-m', 'pytest', '-v', '-rs', '-m', 'not live', '--junitxml=junit_ci.xml'], text=True)
           tree = ET.parse('junit_ci.xml')
           disallowed_skips = []
           for tc in tree.findall('.//testcase'):
@@ -99,9 +95,7 @@ jobs:
                   cn = tc.attrib.get('classname', '')
                   nm = tc.attrib.get('name', '')
                   print(f'SKIPPED: {cn}::{nm}')
-                  is_live_os = 'test_opensanctions_api' in cn and 'TestOpenSanctionsLive' in cn
-                  if not is_live_os:
-                      disallowed_skips.append(f'{cn}::{nm}')
+                  disallowed_skips.append(f'{cn}::{nm}')
           if disallowed_skips:
               print('DISALLOWED SKIPS:', disallowed_skips)
               sys.exit(1)

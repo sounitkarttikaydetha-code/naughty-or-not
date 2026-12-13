@@ -32,16 +32,7 @@ Personal data is processed solely for regulatory compliance purposes:
 
 ---
 
-### 4. Optional External Service (OpenSanctions — Only When Chosen)
-OpenSanctions is **optional** at installation (unchecked by default) and disabled by default in the application. Only if the user explicitly installs the OpenSanctions option, enables "Use OpenSanctions API", and provides an API key are the following fields transmitted to `api.opensanctions.org` over HTTPS:
-- Entity or person name entered in the search query.
-- Entity schema type (Individual or Organization).
-- Date of birth and nationality (only if entered in the query form).
-This feature is disabled by default and requires explicit operator action to activate.
-
----
-
-### 5. Data Retention
+### 4. Data Retention
 - **Audit Logs:** Screening history is retained in the local database (`screening.db`).
 - **Retention Period:** To be confirmed by the owner in accordance with corporate records retention and data governance policies.
 - **List Backups:** Previous regulatory list downloads are retained locally (previous 3 versions archived in `lists/archive/`) to verify historical screening integrity.

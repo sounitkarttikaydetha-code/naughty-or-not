@@ -13,7 +13,7 @@ from modules.screening.tiering import (
     TIER_POTENTIAL_MATCH,
 )
 import modules.screening.config as config
-from modules.watchman.client import WatchmanClient, get_python_engine
+from modules.engine_client.client import ScreeningClient, get_python_engine
 from modules.common.ui import render_status_chip
 from modules.reporting.generator import generate_reports
 from modules.reporting.logger import get_db_connection
@@ -53,7 +53,7 @@ def test_phonetic_probes_recall_orange():
     engine = get_python_engine()
     engine.phonetic_enabled = True
     config.PHONETIC_ENABLED = True
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
 
     probes = [
         ("Kadhafi", "person", "us_ofac", "15258"),

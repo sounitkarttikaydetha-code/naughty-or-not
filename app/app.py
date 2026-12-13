@@ -37,7 +37,6 @@ import streamlit as st
 from modules.aviation.client import AviationClient
 from modules.fatf.client import FATFClient
 from modules.india.client import IndiaClient
-from modules.common.install_options import is_opensanctions_enabled, require_opensanctions_enabled
 from modules.raw_search.engine import RawSearchEngine
 from modules.reporting.generator import generate_reports, generate_raw_reports, ReportGenerationError
 try:
@@ -48,7 +47,6 @@ try:
         log_raw_search,
         log_manual_check,
         get_manual_checks_for_entity,
-        get_total_opensanctions_credits,
         APP_VERSION,
     )
 except ImportError:
@@ -58,7 +56,6 @@ except ImportError:
         log_search,
         log_raw_search,
         log_manual_check,
-        get_total_opensanctions_credits,
         APP_VERSION,
     )
 
@@ -66,7 +63,7 @@ except ImportError:
         return []
 
 from modules.screening.tiering import screen_query_all_lists
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SOURCES_YAML = PROJECT_ROOT / "config" / "sources.yaml"
@@ -77,16 +74,6 @@ from modules.common.reasons import translate_reason
 from modules.common.settings import get_setting, set_setting, get_display_scale
 from modules.common.ui import render_status_chip
 from modules.screening.config import PHONETIC_ENABLED
-OPENSANCTIONS_ENABLED = is_opensanctions_enabled()
-if OPENSANCTIONS_ENABLED:
-    from modules.opensanctions.client import OpenSanctionsClient
-    from modules.opensanctions.key_manager import (
-        get_remembered_key,
-        set_session_key,
-        get_session_key,
-        clear_remembered_key,
-        mask_key,
-    )
 
 _logger = logging.getLogger(__name__)
 is_app_test = ("streamlit.testing" in sys.modules) or (os.environ.get("PYTEST_CURRENT_TEST") is not None)
@@ -101,8 +88,6 @@ except (ImportError, OSError, RuntimeError) as exc:
 
 if "acknowledged" not in st.session_state:
     st.session_state.acknowledged = True if is_app_test else has_user_acknowledged(app_version=APP_VERSION)
-if "session_os_credits" not in st.session_state:
-    st.session_state.session_os_credits = 0
 if "last_results" not in st.session_state:
     st.session_state.last_results = None
 if "raw_search_results" not in st.session_state:
@@ -111,13 +96,11 @@ if "manual_check_name" not in st.session_state:
     st.session_state.manual_check_name = ""
 if "manual_checks_saved" not in st.session_state:
     st.session_state.manual_checks_saved = {}
-if "os_key_dialog_done" not in st.session_state:
-    st.session_state.os_key_dialog_done = True if is_app_test else False
 if "first_run_init_done" not in st.session_state:
     st.session_state.first_run_init_done = False
 @st.cache_resource(show_spinner=False)
 def get_cached_engine():
-    from modules.watchman.client import get_python_engine
+    from modules.engine_client.client import get_python_engine
     return get_python_engine()
 
 
@@ -330,16 +313,11 @@ if st.query_params.get("autorun") == "true" or st.query_params.get("show_key_dia
 
 if not st.session_state.acknowledged:
     st.info("### Compliance Notice & Terms of Use")
-    os_notice_line = (
-        "\n        > OpenSanctions data is licensed CC BY-NC 4.0; commercial use requires a licence from OpenSanctions.\n"
-        if OPENSANCTIONS_ENABLED
-        else ""
-    )
     st.markdown(
-        f"""
+        """
         > **For authorised use by employees of the organisation for sanctions and export-control screening. Activity is logged.**
         >
-        > **Test version: for internal evaluation only. Not to be relied upon for transaction decisions.**{os_notice_line}
+        > **Test version: for internal evaluation only. Not to be relied upon for transaction decisions.**
         >
         > **Important:** Results must be verified on the official source and escalated under the Sanctions Compliance Policy.
         > The local audit log is append-only, not tamper-evident.
@@ -355,51 +333,7 @@ if not st.session_state.acknowledged:
             st.rerun()
     st.stop()
 
-# 3. OpenSanctions API Key Dialog (only when chosen during setup)
-if not OPENSANCTIONS_ENABLED:
-    st.session_state.os_key_dialog_done = True
-else:
-    if st.query_params.get("autorun") == "true" or st.query_params.get("show_first_run") == "true":
-        st.session_state.os_key_dialog_done = True
-    if st.query_params.get("show_key_dialog") == "true":
-        st.session_state.os_key_dialog_done = False
-
-    if not st.session_state.os_key_dialog_done:
-        st.info("### OpenSanctions API key (optional — uses credits)")
-        st.markdown(
-            """
-            OpenSanctions provides optional live search against global datasets and consumes API credits.
-            Enter your API key below, or choose **Skip** to screen using free offline lists only.
-            """
-        )
-        remembered_key = get_remembered_key() or ""
-        key_val = st.text_input(
-            "API Key",
-            value=remembered_key,
-            type="password",
-            placeholder="e.g. key_live_...",
-            help="OpenSanctions API key (stored securely, never written to error logs or reports)",
-        )
-        remember_key = st.checkbox(
-            "Remember on this computer",
-            value=bool(remembered_key),
-            help="Saves key in Windows Credential Manager for your user account only.",
-        )
-        col_k1, col_k2 = st.columns([1, 3])
-        with col_k1:
-            if st.button("Continue with key", type="primary"):
-                if key_val.strip():
-                    set_session_key(key_val.strip(), remember=remember_key)
-                st.session_state.os_key_dialog_done = True
-                st.rerun()
-        with col_k2:
-            if st.button("Skip — use free sources only"):
-                set_session_key(None, remember=False)
-                st.session_state.os_key_dialog_done = True
-                st.rerun()
-        st.stop()
-
-# 4. First-run list initialization & text search index
+# 3. First-run list initialization & text search index
 if not st.session_state.first_run_init_done:
     init_lists_from_seed()
     index_path = get_index_db_path()
@@ -538,7 +472,6 @@ FRIENDLY_AUTHORITIES = {
     "faa_iasa": "Federal Aviation Administration",
     "fatf_jurisdictions": "FATF",
     "eu_high_risk_third_countries": "European Commission (DG FISMA)",
-    "os_bulk": "OpenSanctions",
 }
 
 FRIENDLY_SOURCE_NAMES = {
@@ -557,10 +490,9 @@ FRIENDLY_SOURCE_NAMES = {
     "in_mha_unlawful_assoc": "India MHA Unlawful Associations",
     "fatf_jurisdictions": "FATF High-Risk & Monitored Jurisdictions",
     "eu_high_risk_third_countries": "EU High-Risk Third Countries",
-    "os_bulk": "OpenSanctions (Bulk)",
 }
 
-# Sidebar: Status, OpenSanctions, List Freshness & Support
+# Sidebar: Status, List Freshness & Support
 with st.sidebar:
     st.title("Source Status")
     st.caption(f"{APP_NAME} {VERSION_LABEL}")
@@ -576,23 +508,6 @@ with st.sidebar:
             for sn in st_res["soft_notes"]:
                 st.caption(f"• {sn}")
 
-    if OPENSANCTIONS_ENABLED:
-        # OpenSanctions Status (only when chosen during setup)
-        active_key = get_session_key()
-        masked = mask_key(active_key)
-        total_os_credits = get_total_opensanctions_credits()
-        st.caption(f"OpenSanctions credits used: {st.session_state.session_os_credits} this session · {total_os_credits} in total")
-        if active_key:
-            st.caption(f"Active Key: `{masked}`")
-        else:
-            st.caption("Active Key: _None (Free sources only)_")
-
-        if st.button("Change / clear key"):
-            st.session_state.os_key_dialog_done = False
-            st.rerun()
-
-        st.divider()
-
     st.subheader("Source Freshness")
     try:
         from modules.common.source_manager import SourceManager
@@ -600,8 +515,7 @@ with st.sidebar:
         sm = SourceManager()
         screening_items = [
             (sid, s) for sid, s in sm_registry.items()
-            if not (sid == "os_bulk" and not OPENSANCTIONS_ENABLED)
-            and not s.get("reference_only")
+            if not s.get("reference_only")
             and s.get("parser") != "reference_cross_check"
         ]
         screening_current = sum(
@@ -610,8 +524,6 @@ with st.sidebar:
         )
         st.caption(f"Screening sources: {screening_current} of {len(screening_items)} current")
         for sid, s in sm_registry.items():
-            if sid == "os_bulk" and not OPENSANCTIONS_ENABLED:
-                continue
             is_ref_only = bool(s.get("reference_only") or s.get("parser") == "reference_cross_check")
             st_entry = all_states.get(sid, {})
             fname = FRIENDLY_SOURCE_NAMES.get(sid, sid)
@@ -960,21 +872,7 @@ with tab_screened:
         with src_col3:
             use_aviation = st.checkbox("Aviation", value=(search_type in ["Airline", "Aircraft"]))
 
-        src_col4, src_col5 = st.columns([1.6, 2.0])
-        with src_col4:
-            use_country_risk = st.checkbox("Country risk (FATF)", value=True)
-        with src_col5:
-            if OPENSANCTIONS_ENABLED:
-                active_os_key = get_session_key() or os.getenv("OPENSANCTIONS_API_KEY")
-                os_key_present = bool(active_os_key and active_os_key.strip())
-                use_opensanctions = st.checkbox(
-                    "OpenSanctions (uses credits)",
-                    value=False,
-                    disabled=not os_key_present,
-                    help="No key entered this session" if not os_key_present else "Opt-in API search (consumes credits)",
-                )
-            else:
-                use_opensanctions = False
+        use_country_risk = st.checkbox("Country risk (FATF)", value=True)
 
         submitted = st.form_submit_button("🔍 Screen Entity", type="primary")
 
@@ -1061,6 +959,19 @@ with tab_screened:
                     st.caption(", ".join(c_res["eu_banned_airlines"][:10]))
             st.stop()
 
+        imo_validation_error = None
+        normalized_imo = None
+        if imo_input and imo_input.strip():
+            from modules.screening.identifiers import IMO_LOG_NOTE, validate_and_normalize_imo
+            imo_ok, imo_norm, imo_err = validate_and_normalize_imo(imo_input.strip())
+            if imo_ok and imo_norm:
+                normalized_imo = imo_norm
+            else:
+                imo_validation_error = imo_err
+                if not (name_input and name_input.strip()):
+                    st.error(imo_validation_error)
+                    st.stop()
+
         inputs_dict = {
             "search_type": search_type,
             "name": name_input,
@@ -1068,20 +979,16 @@ with tab_screened:
             "dob": dob_input,
             "nationality": nat_input,
             "country": country_input or aoc_input or flag_input,
-            "id_number": id_input or msn_input or imo_input,
+            "id_number": IMO_LOG_NOTE if imo_validation_error else (normalized_imo or id_input or msn_input),
+            "imo_status": IMO_LOG_NOTE if imo_validation_error else (normalized_imo or ""),
             "aircraft_type": aircraft_type_input,
             "operator": operator_input,
         }
 
-        watchman = WatchmanClient()
+        screening_engine = ScreeningClient()
         india_client = IndiaClient()
         aviation_client = AviationClient()
         fatf_client = FATFClient()
-        if use_opensanctions:
-            require_opensanctions_enabled()
-            os_client = OpenSanctionsClient()
-        else:
-            os_client = None
 
         overall_tier = "NO_MATCH"
         is_incomplete = False
@@ -1092,7 +999,7 @@ with tab_screened:
         country_risk_hits: List[Dict[str, Any]] = []
         per_list_data: Dict[str, Any] = {}
 
-        # 1. Sanctions Screening (Watchman 5 lists)
+        # 1. Sanctions Screening (Screening Engine 5 lists)
         search_t0 = time.time()
         w_query_type = "person" if search_type == "Person" else ("airline" if search_type == "Airline" else "organisation")
         active_identifiers = []
@@ -1100,12 +1007,12 @@ with tab_screened:
             active_identifiers.append(id_input.strip())
         if msn_input and msn_input.strip():
             active_identifiers.append(msn_input.strip())
-        if imo_input and imo_input.strip():
-            active_identifiers.append(imo_input.strip())
+        if normalized_imo:
+            active_identifiers.append(normalized_imo)
 
         w_results = screen_query_all_lists(
             query=primary_query,
-            client=watchman,
+            client=screening_engine,
             query_type=w_query_type,
             dob=dob_input or None,
             nationality=nat_input or None,
@@ -1164,7 +1071,7 @@ with tab_screened:
             source_statuses.append({
                 "id": "in_mha",
                 "authority": "MHA (India UAPA)",
-                "date": in_res.get("last_good_date", "2026-10-01"),
+                "date": in_res.get("last_good_date") or "Not stated by publisher",
                 "status": in_status,
                 "tier": in_tier,
                 "below_count": len(tiered_in.get("info_hits", [])),
@@ -1187,89 +1094,7 @@ with tab_screened:
                 "below_count": 0,
             })
 
-        # 3. OpenSanctions
-        if use_opensanctions:
-            st.session_state.session_os_credits += 1
-            os_schema = "Person" if search_type == "Person" else ("Vessel" if search_type == "Vessel" else ("Airplane" if search_type == "Aircraft" else "Organization"))
-            os_res = os_client.match(
-                name=primary_query,
-                schema=os_schema,
-                use_opensanctions=True,
-                birth_date=dob_input or None,
-                nationality=nat_input or None,
-            )
-            os_status = os_res.get("status")
-            if os_status in ["DISABLED", "UNAVAILABLE"]:
-                if os_status == "UNAVAILABLE":
-                    is_incomplete = True
-                source_statuses.append({
-                    "id": "opensanctions",
-                    "authority": "OpenSanctions API",
-                    "date": "live",
-                    "status": os_status,
-                    "tier": "NOT_CHECKED",
-                    "below_count": 0,
-                })
-            else:
-                hits = os_res.get("hits", [])
-                os_best_tier = "NO_MATCH"
-                for h in hits:
-                    h_tier = h.get("tier", "NO_MATCH")
-                    if h_tier == "POTENTIAL_MATCH":
-                        os_best_tier = "POTENTIAL_MATCH"
-                        overall_tier = "POTENTIAL_MATCH"
-                        sanctions_hits.append({
-                            "source_list": "opensanctions",
-                            "tier": "POTENTIAL_MATCH",
-                            "tier_icon": "🔴",
-                            "primary_name": h.get("name"),
-                            "matched_name": h.get("name"),
-                            "expanded_from": None,
-                            "source_id": h.get("id"),
-                            "entity_type": os_schema.lower(),
-                            "program": ", ".join(h.get("datasets", [])),
-                            "score": h.get("score"),
-                            "reason": "opensanctions_score",
-                            "score_source": "opensanctions_api",
-                        })
-                    elif h_tier == "POSSIBLE_MATCH_REVIEW":
-                        if os_best_tier != "POTENTIAL_MATCH":
-                            os_best_tier = "POSSIBLE_MATCH_REVIEW"
-                        if overall_tier != "POTENTIAL_MATCH":
-                            overall_tier = "POSSIBLE_MATCH_REVIEW"
-                        sanctions_hits.append({
-                            "source_list": "opensanctions",
-                            "tier": "POSSIBLE_MATCH_REVIEW",
-                            "tier_icon": "🟠",
-                            "primary_name": h.get("name"),
-                            "matched_name": h.get("name"),
-                            "expanded_from": None,
-                            "source_id": h.get("id"),
-                            "entity_type": os_schema.lower(),
-                            "program": ", ".join(h.get("datasets", [])),
-                            "score": h.get("score"),
-                            "reason": "opensanctions_score",
-                            "score_source": "opensanctions_api",
-                        })
-                source_statuses.append({
-                    "id": "opensanctions",
-                    "authority": "OpenSanctions API",
-                    "date": "live",
-                    "status": "OK",
-                    "tier": os_best_tier,
-                    "below_count": 0,
-                })
-        else:
-            source_statuses.append({
-                "id": "opensanctions",
-                "authority": "OpenSanctions API",
-                "date": "live",
-                "status": "NOT_RUN",
-                "tier": "NOT_RUN",
-                "below_count": 0,
-            })
-
-        # 4. Aviation Screening
+        # 3. Aviation Screening
         if use_aviation and search_type in ["Airline", "Aircraft"]:
             if search_type == "Airline":
                 av_res = aviation_client.screen_airline(
@@ -1326,7 +1151,7 @@ with tab_screened:
             source_statuses.append({
                 "id": "fatf",
                 "authority": "FATF High-Risk & Monitored",
-                "date": "2026-10-01",
+                "date": fatf_res.get("statement_date") or "Not stated by publisher",
                 "status": fatf_status,
                 "tier": fatf_res.get("tier", "NO_MATCH"),
                 "below_count": 0,
@@ -1406,19 +1231,6 @@ with tab_screened:
                     "is_top_hit": 1,
                 })
 
-        if use_opensanctions and 'hits' in locals():
-            for h in hits:
-                all_screening_candidates.append({
-                    "source_list": "opensanctions",
-                    "tier": "POTENTIAL_MATCH" if (h.get("score") or 0) >= 0.85 else "POSSIBLE_MATCH_REVIEW",
-                    "primary_name": h.get("caption"),
-                    "matched_name": h.get("caption"),
-                    "source_id": h.get("id"),
-                    "score": float(h.get("score") or 0.0),
-                    "reason": "opensanctions_score",
-                    "is_top_hit": 0,
-                })
-
         # Generate Reports & Log
         session_manual_checks = st.session_state.manual_checks_saved.get(primary_query, [])
         pdf_path = None
@@ -1433,7 +1245,6 @@ with tab_screened:
                 sanctions_hits=sanctions_hits,
                 aviation_hits=aviation_hits,
                 country_risk_hits=country_risk_hits,
-                opensanctions_used=use_opensanctions,
                 all_candidates=all_screening_candidates,
                 manual_checks=session_manual_checks,
                 phonetic_enabled=PHONETIC_ENABLED,
@@ -1453,7 +1264,6 @@ with tab_screened:
             inputs=inputs_dict,
             source_results=source_statuses,
             report_file_name=report_file_name,
-            opensanctions_used=use_opensanctions,
             query_type=w_query_type,
             sources_checked=[s["id"] for s in source_statuses if s.get("status") != "NOT_RUN"],
             duration_ms=duration_ms,
@@ -1480,6 +1290,7 @@ with tab_screened:
             "pdf_path": str(pdf_path) if pdf_path else None,
             "excel_path": str(excel_path) if excel_path else None,
             "pdf_error": pdf_error,
+            "imo_validation_error": imo_validation_error,
         }
 
     # Render Results in Tab 1
@@ -1495,6 +1306,9 @@ with tab_screened:
             st.success(f"### {res['banner_text']}")
         else:
             st.info(f"### {res['banner_text']}")
+
+        if res.get("imo_validation_error"):
+            st.warning(res["imo_validation_error"])
 
         if not PHONETIC_ENABLED:
             st.warning("**Sound-alike matching OFF** — Screening conducted with phonetic expansion disabled.")
@@ -2033,10 +1847,6 @@ with tab_manual:
         {"id": "in_mha_unlawful_assoc", "name": "India MHA Section 3 (Unlawful Associations)", "authority": "Ministry of Home Affairs, Government of India", "inst": "Search notifications issued under Section 3 of the Unlawful Activities (Prevention) Act declaring associations unlawful."},
         {"id": "fatf_jurisdictions", "name": "FATF High-Risk & Monitored Jurisdictions", "authority": "Financial Action Task Force (FATF)", "inst": "Check High-Risk Jurisdictions subject to a Call for Action (Black list) and Jurisdictions under Increased Monitoring (Grey list)."},
     ]
-    if OPENSANCTIONS_ENABLED:
-        official_publishers.append(
-            {"id": "os_bulk", "name": "OpenSanctions Database (Global Consolidated)", "authority": "OpenSanctions", "inst": "Search OpenSanctions international consolidated entities database across 40+ international sanctions bodies."}
-        )
 
     manual_form_values = {}
 

@@ -96,23 +96,23 @@ def test_clean_entities_no_match(india_client):
 
 
 def test_visibility_of_parse_failure():
-    """If a source fails or file is corrupt, client must return ⚪ NOT_CHECKED with last_good_date."""
+    """If a source fails or file is corrupt, client must return ⚪ NOT_CHECKED with Not stated by publisher."""
     non_existent = Path("data/india/does_not_exist.pdf")
     res_fs = parse_first_schedule(non_existent)
     assert res_fs["status"] == "FAILED"
     assert "File not found" in res_fs["error"]
-    assert res_fs["last_good_date"] == "2026-10-01"
+    assert res_fs["last_good_date"] == "Not stated by publisher"
 
     client = IndiaClient(first_schedule_path=non_existent)
     res_screen = client.screen("Hafiz Saeed")
     assert res_screen["tier_icon"] == "⚪"
     assert res_screen["tier"] == "NOT_CHECKED"
     assert res_screen["finding"] == "SOURCE_UNAVAILABLE"
-    assert res_screen["last_good_date"] == "2026-10-01"
+    assert res_screen["last_good_date"] == "Not stated by publisher"
 
 
 def test_reconciliation_entity_counts():
-    """Verify entity counts against OpenSanctions baseline (80 individuals, 46 base first schedule)."""
+    """Verify entity counts (80 individuals, 46 base first schedule)."""
     fs = parse_first_schedule()
     assert fs["status"] == "OK"
     assert len(fs["entities"]) >= 46
@@ -254,7 +254,8 @@ def test_egazette_each_fallback_route_in_turn():
             return body
 
         res = run_egazette_tracker(last_copy_date="2026-10-18", routes_cfg=routes, fetcher=_fetch)
-        assert res["status"] == "UPDATE_DUE", f"Fallback route {target_route['id']} failed"
+        assert res["status"] == "OK", f"Fallback route {target_route['id']} failed"
+        assert res["findings"][0]["coverage_label"] == "covered (entity present)"
         assert res["route_used"] == target_route["id"]
 
 
@@ -346,10 +347,11 @@ def test_egazette_parse_success_from_saved_pib_and_rbi_pages():
         routes_cfg=[{"order": 3, "id": "pib", "url": "https://www.pib.gov.in/AllRelease.aspx?reg=3&lang=1", "parse_method": "parse_pib_route"}],
         fetcher=lambda u: saved_pib,
     )
-    assert res["status"] == "UPDATE_DUE"
+    assert res["status"] == "OK"
     assert res["last_notification_date_seen"] == "2026-11-13"
     assert "Islamic Research Foundation" in res["last_notification_title_seen"]
-    assert res["covered_by_mha_copy"] is False
+    assert res["covered_by_mha_copy"] is True
+    assert any(f.get("coverage_label") == "covered (extension of existing entry)" for f in res["findings"])
 
 
 def test_egazette_blocked_page_never_ok():
@@ -431,6 +433,133 @@ def test_mha_get_record_local_lookup():
         assert rec is not None, f"Expected local record for {sid}/{rid}"
         sections = build_structured_record_sections(rec, source_id=sid)
         assert "Identity" in sections
+
+
+def test_a2_irf_extension_shows_covered_extension():
+    """A2: IRF extension notice is covered as 'covered (extension of existing entry)' and does not raise UPDATE_DUE."""
+    from modules.india.mha_discovery import run_egazette_tracker
+
+    html = (
+        "<table><tr><td>Ministry of Home Affairs</td>"
+        "<td>Extension of ban on Islamic Research Foundation (IRF) under UAPA (S.O. 5123(E))</td>"
+        "<td>2026-11-13</td></tr></table>"
+    )
+    res = run_egazette_tracker(last_copy_date="2026-10-27", routes_cfg=_sample_routes(), fetcher=lambda u: html)
+    assert res["status"] == "OK"
+    assert res["update_due"] is False
+    assert res["findings"][0]["coverage_label"] == "covered (extension of existing entry)"
+
+
+def test_a2_invented_organisation_shows_update_due_with_name():
+    """A2: New invented organisation not in MHA lists raises UPDATE_DUE and names the missing entity."""
+    from modules.india.mha_discovery import run_egazette_tracker
+
+    html = (
+        "<table><tr><td>Ministry of Home Affairs</td>"
+        "<td>Addition of Zorgon Vanguard Front to First Schedule of UAPA (S.O. 5999(E))</td>"
+        "<td>2026-12-12</td></tr></table>"
+    )
+    res = run_egazette_tracker(last_copy_date="2026-10-27", routes_cfg=_sample_routes(), fetcher=lambda u: html)
+    assert res["status"] == "UPDATE_DUE"
+    assert res["update_due"] is True
+    assert "Zorgon Vanguard Front" in res["message"]
+    assert "UPDATE_DUE" in res["findings"][0]["coverage_label"]
+
+
+def test_a3_confirmed_notification_stays_covered_on_next_run(tmp_path, monkeypatch):
+    """A3: confirm_egazette_checked stores the notification so subsequent runs treat it as covered."""
+    from modules.common.source_manager import SourceManager
+
+    state_file = tmp_path / "sources_state.json"
+    monkeypatch.setattr("modules.common.source_manager.get_sources_state_file", lambda: state_file)
+    monkeypatch.setattr("modules.common.source_manager.log_source_event", lambda **kwargs: None)
+
+    html = (
+        "<table><tr><td>Ministry of Home Affairs</td>"
+        "<td>Addition of Zorgon Vanguard Front to First Schedule of UAPA (S.O. 5999(E))</td>"
+        "<td>2026-12-12</td></tr></table>"
+    )
+    sm = SourceManager()
+    res1 = sm.run_egazette_check(routes_cfg=_sample_routes(), fetcher=lambda u: html)
+    assert res1["status"] == "UPDATE_DUE"
+
+    sm.confirm_egazette_checked("analyst_alice", "Verified manually")
+
+    sm2 = SourceManager()
+    res2 = sm2.run_egazette_check(routes_cfg=_sample_routes(), fetcher=lambda u: html)
+    assert res2["status"] == "OK"
+    assert res2["update_due"] is False
+    assert res2["findings"][0]["coverage_label"] == "confirmed by analyst_alice; entity not found in list"
+
+
+def test_a1_refreshed_mha_file_shows_new_date(tmp_path):
+    """A1: Refreshed MHA HTML file shows its new Updated On date; file without date shows Not stated by publisher."""
+    html_dated = (
+        '<html><body><span>Updated On: <time datetime="2026-12-01T10:00:00+05:30">01.12.2026</time></span>'
+        '<div class="documentRecordTitle">1. Test Individual @ Test Alias</div></body></html>'
+    )
+    f_dated = tmp_path / "fourth_dated.html"
+    f_dated.write_text(html_dated, encoding="utf-8")
+    res_dated = parse_fourth_schedule(f_dated, allow_fallback=False)
+    assert res_dated["status"] == "OK"
+    assert res_dated["publication_date"] == "2026-12-01"
+    assert res_dated["last_good_date"] == "2026-12-01"
+
+    html_nodate = '<html><body><div class="documentRecordTitle">1. Test Individual</div></body></html>'
+    f_nodate = tmp_path / "fourth_nodate.html"
+    f_nodate.write_text(html_nodate, encoding="utf-8")
+    res_nodate = parse_fourth_schedule(f_nodate, allow_fallback=False)
+    assert res_nodate["status"] == "OK"
+    assert res_nodate["publication_date"] == "Not stated by publisher"
+
+
+def test_a1_no_hardcoded_dates_in_india_parser():
+    """A1 static check: no hardcoded YYYY-MM-DD dates remain in modules/india/parser.py."""
+    import re
+    parser_src = Path("modules/india/parser.py").read_text(encoding="utf-8")
+    hardcoded = re.findall(r"\b202\d-\d{2}-\d{2}\b", parser_src)
+    assert hardcoded == [], f"Found hardcoded dates in modules/india/parser.py: {hardcoded}"
+
+
+def test_b2_pib_newer_notice_shows_link_and_date_without_changing_status():
+    """B2: PIB notice newer than Gazette shows link and date only, and list status stays OK."""
+    from modules.india.mha_discovery import run_egazette_tracker
+
+    egazette_html = (
+        "<table><tr><td>Ministry of Home Affairs</td>"
+        "<td>First Schedule of UAPA (CG-DL-E-01102026-258000)</td>"
+        "<td>2026-10-01</td></tr></table>"
+    )
+    pib_html = (
+        "<ul><li><a title='MHA issues UAPA notification on New Threat Group' "
+        "href='/PressReleseDetail.aspx?PRID=2400001'>MHA issues UAPA notification...</a>"
+        "<span class='publishdatesmall'>Posted on: 15 Dec 2026</span></li></ul>"
+    )
+
+    def _fetch(url: str) -> str:
+        if "pib.gov.in" in url:
+            return pib_html
+        return egazette_html
+
+    routes = [
+        {"order": 1, "id": "egazette", "url": "https://egazette.gov.in/", "parse_method": "parse_egazette_route", "notice_role": "authoritative_change_notice"},
+        {"order": 3, "id": "pib", "url": "https://www.pib.gov.in/AllRelease.aspx?reg=3&lang=1", "parse_method": "parse_pib_route", "notice_role": "secondary_change_notice"},
+    ]
+    res = run_egazette_tracker(
+        last_copy_date="2026-10-18",
+        routes_cfg=routes,
+        fetcher=_fetch,
+        include_secondary=True,
+    )
+    assert res["status"] == "OK"
+    assert res["update_due"] is False
+    assert len(res["secondary_notices"]) == 1
+    notice = res["secondary_notices"][0]
+    assert notice["date"] == "2026-12-15"
+    assert "PRID=2400001" in notice["url"]
+    assert "Newer notice found: 2026-12-15," in notice["message"]
+    assert "open link to check" in notice["message"]
+
 
 
 

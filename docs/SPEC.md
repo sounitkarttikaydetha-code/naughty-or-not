@@ -12,7 +12,7 @@
 
 Clearance Check is a unified desktop sanctions screening and beneficial ownership analysis engine (Status: Pilot — test version). It provides compliance officers with a single interface to evaluate individuals, corporate entities, aircraft, vessels, countries, and complex multi-tier ownership structures against official global sanctions lists, export controls, and regulatory registers.
 
-All entity matching, phonetic expansion, corporate hierarchy traversal, and report generation execute locally on the analyst's machine with zero outbound network calls during screening. Network interactions are strictly restricted to user-initiated list updates, background source freshness checking (with identifying User-Agent `ClearanceCheck/1.1.1 (+compliance contact)` and conditional HTTP requests), user-assisted manual imports, and optional user-opt-in OpenSanctions API enrichment.
+All entity matching, phonetic expansion, corporate hierarchy traversal, and report generation execute locally on the analyst's machine with zero outbound network calls during screening. Network interactions are strictly restricted to user-initiated list updates, background source freshness checking (with identifying User-Agent `ClearanceCheck/1.1.1 (+compliance contact)` and conditional HTTP requests), and user-assisted manual imports.
 
 The application operates as a computational compliance screening aid. It flags potential matches and computes statutory ownership thresholds; statutory determinations and regulatory escalations remain the responsibility of the compliance analyst.
 
@@ -138,7 +138,6 @@ The application operates as a computational compliance screening aid. It flags p
 - **Local Datastore:** Stored in `%LOCALAPPDATA%\ClearanceCheck\`:
   - `logs/screening.db`: SQLite database with WAL journaling (append-only audit trails).
   - `reports/`: PDF and Excel compliance exports.
-- **Optional OpenSanctions API:** Disabled by default; activated only by explicit user opt-in with local API key storage.
 
 
 ### 2.7 Full Record Exposure & Appendix F
@@ -164,4 +163,3 @@ The application operates as a computational compliance screening aid. It flags p
   - Configurable data root via `BASE_DATA_DIR` and network binding via `PORT`.
   - Non-root UID 10001 execution in read-only filesystem containers.
   - Standard JSON formatted event logging on stdout with strict zero PII exposure.
-  - OpenSanctions external API strictly disabled by default (`ENABLE_OPENSANCTIONS=false`).

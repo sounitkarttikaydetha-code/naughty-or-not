@@ -22,7 +22,7 @@ from modules.engine.loader import SourceLoadError, extract_identifiers, load_uk_
 from modules.engine.scoring import score_query_against_entity_names
 from modules.screening.identifiers import assess_corroboration, normalize_iso3166_nationality
 from modules.screening.tiering import TIER_POTENTIAL_MATCH, screen_query_all_lists
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 
 
 class TestT15Remediation(unittest.TestCase):
@@ -124,7 +124,7 @@ class TestT15Remediation(unittest.TestCase):
             )
             eng = PythonEngine(data_dir=raw_dir)
 
-            class _Adapter(WatchmanClient):
+            class _Adapter(ScreeningClient):
                 def __init__(self, e):
                     self._e = e
                     self.base_url = "in-process"
@@ -262,7 +262,7 @@ class TestT15Remediation(unittest.TestCase):
         from tests import test_golden
         bad_client = MagicMock()
         bad_client.health.return_value = {"healthy": False, "status": "unavailable"}
-        with patch.object(test_golden, "WatchmanClient", return_value=bad_client):
+        with patch.object(test_golden, "ScreeningClient", return_value=bad_client):
             raised = None
             try:
                 test_golden.TestGoldenRegression.setUpClass()
@@ -346,7 +346,7 @@ class TestT15Remediation(unittest.TestCase):
         from modules.reporting.generator import generate_reports
         from modules.engine.engine import PythonEngine
         import modules.raw_search.indexer as indexer_mod
-        import modules.watchman.client as wc_mod
+        import modules.engine_client.client as wc_mod
 
         with tempfile.TemporaryDirectory() as td:
             td_path = Path(td)

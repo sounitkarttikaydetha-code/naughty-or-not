@@ -22,7 +22,6 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
 from modules.common.paths import get_reports_dir, get_app_data_dir
-from modules.common.install_options import is_opensanctions_enabled
 from modules.common.records_store import get_record, build_13_sections, build_structured_record_sections, _FRIENDLY_SOURCES
 import shutil
 import tempfile
@@ -272,7 +271,6 @@ def generate_reports(
     sanctions_hits: Optional[List[Dict[str, Any]]] = None,
     aviation_hits: Optional[List[Dict[str, Any]]] = None,
     country_risk_hits: Optional[List[Dict[str, Any]]] = None,
-    opensanctions_used: bool = False,
     threshold: str = "Potential Match >= 0.80 | Possible Match >= 0.70 | Sub-threshold core >= 0.60",
     manual_checks: Optional[List[Dict[str, Any]]] = None,
     all_candidates: Optional[List[Dict[str, Any]]] = None,
@@ -331,7 +329,6 @@ def generate_reports(
         sanctions_hits=sanctions_hits,
         aviation_hits=aviation_hits,
         country_risk_hits=country_risk_hits,
-        opensanctions_used=opensanctions_used,
         threshold=threshold,
         user=user,
         machine=machine,
@@ -353,7 +350,6 @@ def generate_reports(
             sanctions_hits=sanctions_hits,
             aviation_hits=aviation_hits,
             country_risk_hits=country_risk_hits,
-            opensanctions_used=opensanctions_used,
             threshold=threshold,
             user=user,
             machine=machine,
@@ -384,7 +380,6 @@ def _build_pdf(
     sanctions_hits: List[Dict[str, Any]],
     aviation_hits: List[Dict[str, Any]],
     country_risk_hits: List[Dict[str, Any]],
-    opensanctions_used: bool,
     threshold: str,
     user: str,
     machine: str,
@@ -495,12 +490,7 @@ def _build_pdf(
 
     # Meta Table
     ph_note = "ON" if phonetic_enabled else "OFF (Sound-alike matching OFF)"
-    os_enabled = is_opensanctions_enabled()
-    user_right_cell = (
-        Paragraph(sanitize_for_pdf(f"<b>OpenSanctions Used:</b> {'Yes' if opensanctions_used else 'No'}"), meta_style)
-        if os_enabled
-        else Paragraph(sanitize_for_pdf("<b>Screening Scope:</b> Official regulatory lists"), meta_style)
-    )
+    user_right_cell = Paragraph(sanitize_for_pdf("<b>Screening Scope:</b> Official regulatory lists"), meta_style)
     meta_data = [
         [Paragraph(sanitize_for_pdf(f"<b>Search Type:</b> {search_type}"), meta_style), Paragraph(sanitize_for_pdf(f"<b>Timestamp:</b> {timestamp_str}"), meta_style)],
         [Paragraph(sanitize_for_pdf(f"<b>User:</b> {user} ({machine})"), meta_style), user_right_cell],
@@ -816,7 +806,6 @@ def _build_excel(
     sanctions_hits: List[Dict[str, Any]],
     aviation_hits: List[Dict[str, Any]],
     country_risk_hits: List[Dict[str, Any]],
-    opensanctions_used: bool,
     threshold: str,
     user: str,
     machine: str,
@@ -845,7 +834,6 @@ def _build_excel(
         ("Timestamp", timestamp_str),
         ("Windows User", user),
         ("Machine", machine),
-        *( [("OpenSanctions Used", "Yes" if opensanctions_used else "No")] if is_opensanctions_enabled() else [] ),
         ("Thresholds", threshold),
         ("Sound-alike Matching", "ON" if phonetic_enabled else "OFF (Sound-alike matching OFF)"),
         ("Total Candidates", len(hits_to_show)),

@@ -17,7 +17,7 @@ if hasattr(sys.stdout, "reconfigure"):
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 from modules.screening.tiering import screen_query_all_lists
 
 indian_names = [
@@ -52,7 +52,7 @@ def main():
     print("RUNNING 100-NAME FALSE-POSITIVE SCREENING TEST (WITH INVENTED DOB & NAT)")
     print("=" * 80)
 
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
     names = indian_names + arabic_names + russian_names
     assert len(names) == 100, f"Expected 100 names, got {len(names)}"
 

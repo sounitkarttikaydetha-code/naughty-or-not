@@ -1,5 +1,23 @@
 # Clearance Check — Release Notes
 
+## v1.2.12-rc1 (13 Dec 2026)
+Improves regulatory list tracking, matching accuracy, identifier validation, and removes OpenSanctions.
+
+New & Improved
+- **MHA list dates:** Publication dates for India MHA lists are now read directly from the published files (or shown as "Not stated by publisher" when absent), with download dates tracked separately.
+- **MHA notification tracker:** Coverage is now judged by whether the named organisation or person is present in the MHA list (for example, extensions of existing entries such as Islamic Research Foundation are marked covered), and user confirmations are remembered across runs so warnings do not repeat for already-checked notices.
+- **FATF cross-checks:** Compares HM Treasury's primary notice against full official lists from IFSCA, RBI, and Singapore Ministry of Law using ISO country codes, reporting Verified, Pending, Not completed, or Differ: review without altering the list automatically.
+- **UN, OFAC & UK update alerts and integrity checks:** Added early-signal trackers for UN Security Council press releases, OFAC Recent Actions, and the UK Sanctions List (GOV.UK Content API), plus SHA-256 integrity verification for downloaded OFAC SDN files.
+- **Matching improvements:** Better handling of one-letter spelling mistakes on distinctive words (5+ letters), expanded generic/weak word filtering so generic-only overlaps do not trigger Possible matches, and exact identifier matches (such as CIN/registration numbers) now confirm a Likely match.
+- **IMO number validation:** Mistyped IMO numbers in Vessel search and ID-only text search are now caught with a clear message and never treated as "no match" (recorded as "IMO not valid: not used").
+
+Removed
+- **OpenSanctions removed:** Removed the optional OpenSanctions integration, API key prompt, installer option, and related configuration. Existing local usage logs remain read-only.
+
+Checksums: see SHA256.txt in the assets.
+
+---
+
 ## v1.2.11 (07 Dec 2026)
 Fixes local full-record display for India MHA sanctions hits in "Show full record".
 

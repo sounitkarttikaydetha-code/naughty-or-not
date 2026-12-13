@@ -251,34 +251,55 @@ def test_fatf_daily_check_notice_and_statement_dates():
 
 
 def test_fatf_cross_check_three_sources_agree():
-    """Item 3: All three sources (HM Treasury, IFSCA, FinCEN) agree -> Verified."""
-    from modules.fatf.republication import parse_fincen_fatf_html, parse_ifsca_fatf_html, reconcile_fatf_cross_checks
+    """B1: All three full-list cross-checks (IFSCA, RBI, Singapore MinLaw) agree with HM Treasury -> Verified."""
+    from modules.fatf.republication import (
+        parse_ifsca_fatf_html,
+        parse_rbi_fatf_html,
+        parse_sg_minlaw_fatf_html,
+        reconcile_fatf_cross_checks,
+    )
 
     primary = {
         "statement_date": "2026-10-30",
         "black_list": ["Iran", "Democratic People's Republic of Korea", "Myanmar"],
-        "grey_list": ["Algeria", "Angola", "Yemen"],
+        "grey_list": ["Virgin Islands (UK)", "Lao PDR", "Côte d'Ivoire", "Türkiye"],
     }
     ifsca_html = (
         "<p>On 30 October 2026, FATF published High-Risk Jurisdictions Subject to a Call for Action: "
-        "Iran, DPRK, Myanmar. Jurisdictions under Increased Monitoring: Algeria, Angola, Yemen.</p>"
+        "Iran, DPRK, Myanmar. Jurisdictions under Increased Monitoring: British Virgin Islands, Lao PDR, "
+        "Côte d'Ivoire, Türkiye.</p>"
     )
-    fincen_html = (
-        "<p>Immediate Release October 30, 2026. On October 30, 2026, the FATF removed Bulgaria from its list of "
-        "Jurisdictions Under Increased Monitoring. High-Risk Jurisdictions Subject to a Call for Action remains "
-        "the same, with Iran, the Democratic People's Republic of Korea (DPRK), and Burma subject to calls for action.</p>"
+    rbi_html = (
+        "<p>On October 30, 2026, FATF issued statements. High-Risk Jurisdictions subject to a Call for Action: "
+        "Iran, DPRK, Myanmar. Jurisdictions under Increased Monitoring: British Virgin Islands, Lao PDR, "
+        "Cote d'Ivoire, Turkiye.</p>"
+    )
+    sg_html = (
+        "<p>Registrar notice: call for action in accordance with 30 October 2026 FATF statement. "
+        "Call for Action: Iran, DPRK, Myanmar. "
+        "Jurisdictions under Increased Monitoring: Virgin Islands (UK), Lao PDR, Côte d'Ivoire, Türkiye.</p>"
     )
     ifsca_res = parse_ifsca_fatf_html(ifsca_html, "https://ifsca.gov.in/test")
-    fincen_res = parse_fincen_fatf_html(fincen_html, "https://www.fincen.gov/test")
-    chk = reconcile_fatf_cross_checks(primary, ifsca_result=ifsca_res, fincen_result=fincen_res)
+    rbi_res = parse_rbi_fatf_html(rbi_html, "https://www.rbi.org.in/test")
+    sg_res = parse_sg_minlaw_fatf_html(sg_html, "https://www.mlaw.gov.sg/test")
+    chk = reconcile_fatf_cross_checks(
+        primary,
+        ifsca_result=ifsca_res,
+        rbi_result=rbi_res,
+        sg_minlaw_result=sg_res,
+    )
     assert chk["status"] == "VERIFIED"
-    assert "Verified against HM Treasury and both" in chk["label"]
+    assert "Verified against HM Treasury and IFSCA, RBI, Singapore MinLaw" in chk["label"]
     assert chk["source_state_override"] is None
 
 
-def test_fatf_cross_check_ifsca_agrees_fincen_pending():
-    """Item 3: IFSCA agrees, FinCEN not yet published same plenary -> Verified (IFSCA) + FinCEN pending."""
-    from modules.fatf.republication import parse_ifsca_fatf_html, reconcile_fatf_cross_checks
+def test_fatf_cross_check_rbi_pending():
+    """B1: IFSCA and Singapore MinLaw agree, RBI not yet published same plenary -> pending (not disagreement)."""
+    from modules.fatf.republication import (
+        parse_ifsca_fatf_html,
+        parse_sg_minlaw_fatf_html,
+        reconcile_fatf_cross_checks,
+    )
 
     primary = {
         "statement_date": "2026-10-30",
@@ -289,16 +310,26 @@ def test_fatf_cross_check_ifsca_agrees_fincen_pending():
         "<p>30 October 2026 Call for Action: Iran, DPRK, Myanmar. "
         "Increased Monitoring: Algeria, Yemen.</p>"
     )
+    sg_html = (
+        "<p>30 October 2026 Call for Action: Iran, DPRK, Myanmar. "
+        "Increased Monitoring: Algeria, Yemen.</p>"
+    )
     ifsca_res = parse_ifsca_fatf_html(ifsca_html, "https://ifsca.gov.in/test")
-    fincen_older = {"source": "FinCEN", "statement_date": "2026-06-22", "black_list_iso": ["IR", "KP", "MM"]}
-    chk = reconcile_fatf_cross_checks(primary, ifsca_result=ifsca_res, fincen_result=fincen_older)
+    sg_res = parse_sg_minlaw_fatf_html(sg_html, "https://www.mlaw.gov.sg/test")
+    rbi_older = {"source": "RBI", "statement_date": "2026-06-22", "black_list_iso": ["IR", "KP", "MM"]}
+    chk = reconcile_fatf_cross_checks(
+        primary,
+        ifsca_result=ifsca_res,
+        rbi_result=rbi_older,
+        sg_minlaw_result=sg_res,
+    )
     assert chk["status"] == "PARTIAL_VERIFIED"
-    assert "Verified against HM Treasury and IFSCA" in chk["label"]
-    assert "Cross-check pending (FinCEN not yet published)" in chk["label"]
+    assert "Verified against HM Treasury and IFSCA, Singapore MinLaw" in chk["label"]
+    assert "pending (RBI not yet published)" in chk["label"]
 
 
 def test_fatf_cross_check_country_missing_flags_review():
-    """Item 3: Missing country in one source -> 'FATF lists differ between sources: review' + amber state."""
+    """B1: Missing country in one source -> 'differ: review' + amber state."""
     from modules.fatf.republication import parse_ifsca_fatf_html, reconcile_fatf_cross_checks
 
     primary = {
@@ -311,26 +342,39 @@ def test_fatf_cross_check_country_missing_flags_review():
         "Increased Monitoring: Algeria, Yemen.</p>"
     )
     ifsca_res = parse_ifsca_fatf_html(ifsca_html, "https://ifsca.gov.in/test")
-    chk = reconcile_fatf_cross_checks(primary, ifsca_result=ifsca_res, fincen_result=None)
+    chk = reconcile_fatf_cross_checks(primary, ifsca_result=ifsca_res)
     assert chk["status"] == "DISAGREEMENT"
     assert chk["source_state_override"] == "UPDATE_DUE_REVIEW"
-    assert "FATF lists differ between sources: review" in chk["label"]
+    assert "differ: review" in chk["label"]
     assert "MM" in chk["label"]
 
 
+def test_fatf_cross_check_unparseable_date_not_completed():
+    """B1: Unparseable statement date -> 'not completed (date not found)', never verified or pending."""
+    from modules.fatf.republication import parse_rbi_fatf_html, reconcile_fatf_cross_checks
+
+    primary = {"statement_date": "2026-10-30", "black_list": ["Iran"], "grey_list": ["Algeria"]}
+    rbi_no_date = parse_rbi_fatf_html("<p>Call for Action: Iran. Increased Monitoring: Algeria.</p>")
+    assert rbi_no_date["statement_date"] == ""
+    chk = reconcile_fatf_cross_checks(primary, rbi_result=rbi_no_date)
+    assert chk["status"] == "NOT_COMPLETED"
+    assert "not completed (date not found)" in chk["label"]
+    assert "verified" not in chk["label"].lower()
+
+
 def test_fatf_cross_check_fetch_failure_never_verified():
-    """Item 3: Fetch/parse failure -> 'Cross-check not completed', never verified."""
+    """B1: Fetch/parse failure -> 'Cross-check not completed', never verified."""
     from modules.fatf.republication import reconcile_fatf_cross_checks
 
     primary = {"statement_date": "2026-10-30", "black_list": ["Iran"], "grey_list": ["Algeria"]}
-    chk = reconcile_fatf_cross_checks(primary, ifsca_error="HTTP 503", fincen_error="Timeout")
+    chk = reconcile_fatf_cross_checks(primary, ifsca_error="HTTP 503", rbi_error="Timeout")
     assert chk["status"] == "NOT_COMPLETED"
     assert "Cross-check not completed" in chk["label"]
     assert "verified" not in chk["label"].lower()
 
 
 def test_fatf_cross_check_mutation_disabling_comparison_fails():
-    """Item 3 mutation: Comparing mismatched sets must never report VERIFIED."""
+    """B1 mutation: Comparing mismatched sets must never report VERIFIED."""
     from modules.fatf.republication import reconcile_fatf_cross_checks
 
     primary = {"statement_date": "2026-10-30", "black_list": ["Iran", "Myanmar"], "grey_list": ["Algeria"]}
@@ -338,6 +382,26 @@ def test_fatf_cross_check_mutation_disabling_comparison_fails():
     chk = reconcile_fatf_cross_checks(primary, ifsca_result=mismatched)
     assert chk["status"] != "VERIFIED"
     assert chk["agreed"] is False
+
+
+def test_fatf_cloudflare_detection():
+    """B1: Cloudflare on FATF site is detected and reports browser check required."""
+    from modules.fatf.republication import check_fatf_early_signal, detect_cloudflare_block
+
+    assert detect_cloudflare_block(status_code=403, headers={"cf-ray": "12345"}, body="Just a moment...") is True
+    assert detect_cloudflare_block(status_code=403, headers={"server": "cloudflare"}, body="") is True
+    assert detect_cloudflare_block(status_code=200, headers={}, body="<html>Just a moment...</html>") is True
+
+    class _MockResp:
+        status_code = 403
+        headers = {"cf-ray": "abc", "server": "cloudflare"}
+        text = "Just a moment"
+
+    res = check_fatf_early_signal(fetcher=lambda u: _MockResp())
+    assert res["status"] == "BROWSER_CHECK_REQUIRED"
+    assert "FATF's site requires a browser check" in res["message"]
+    assert "Open official page" in res["actions"]
+    assert "Import saved page" in res["actions"]
 
 
 
