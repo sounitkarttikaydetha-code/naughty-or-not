@@ -1,6 +1,6 @@
 # Clearance Check — Release Notes
 
-## v1.2.12-rc1 (13 Dec 2026)
+## v1.2.12 (13 Dec 2026)
 Improves regulatory list tracking, matching accuracy, identifier validation, and removes OpenSanctions.
 
 New & Improved
