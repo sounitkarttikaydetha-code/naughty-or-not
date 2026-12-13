@@ -29,7 +29,7 @@ by the core software.
 4. INTELLECTUAL PROPERTY & ATTRIBUTIONS
 The Software structure, user interface, matching tiering logic, and proprietary
 components are copyright (c) 2026 Sounit Karttikay / Compliance Engineering.
-Third-party open-source components (including Moov Watchman logic, Inter font,
+Third-party open-source components (including Moov Screening Engine logic, Inter font,
 and bundled Python libraries) are governed by their respective licenses as detailed
 in the accompanying THIRD_PARTY_NOTICES.md document.
 

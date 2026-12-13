@@ -2,7 +2,7 @@
 ; Installs per-user to %LOCALAPPDATA%\Programs\ClearanceCheck with NO ADMIN RIGHTS required.
 
 #define MyAppName "Clearance Check"
-#define MyAppVersion "1.1.3"
+#define MyAppVersion "1.2.12"
 #define MyAppPublisher "Compliance Engineering"
 #define MyAppURL "https://github.com/organization/clearance-check"
 #define MyAppExeName "Clearance Check.exe"
@@ -29,6 +29,10 @@ WizardStyle=modern
 PrivilegesRequired=lowest
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
+#ifdef ENABLE_SIGNING
+SignTool=signtool
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -45,7 +49,7 @@ Source: "..\data\raw\*"; DestDir: "{app}\data\raw"; Flags: ignoreversion recurse
 Source: "..\data\aviation\*"; DestDir: "{app}\data\aviation"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\data\india\*"; DestDir: "{app}\data\india"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; User Guide and Documentation
-Source: "..\USER_GUIDE.pdf"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\docs\USER_GUIDE.pdf"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "TERMS_OF_USE.txt"; DestDir: "{app}"; Flags: ignoreversion
@@ -64,12 +68,14 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   DataDir: String;
+  LegacyDir: String;
   KeepData: Integer;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
     DataDir := ExpandConstant('{localappdata}\ClearanceCheck');
-    if DirExists(DataDir) then
+    LegacyDir := ExpandConstant('{localappdata}\NaughtyOrNot');
+    if DirExists(DataDir) or DirExists(LegacyDir) then
     begin
       KeepData := MsgBox('Would you like to keep your screening logs and compliance reports for audit retention?' + #13#10 +
                          'Locations: ' + DataDir + '\logs and \reports' + #13#10#13#10 +
@@ -77,7 +83,10 @@ begin
                          mbConfirmation, MB_YESNO or MB_DEFBUTTON1);
       if KeepData = IDNO then
       begin
-        DelTree(DataDir, True, True, True);
+        if DirExists(DataDir) then
+          DelTree(DataDir, True, True, True);
+        if DirExists(LegacyDir) then
+          DelTree(LegacyDir, True, True, True);
       end;
     end;
   end;

@@ -56,6 +56,7 @@ class Holding:
     blocked_source: str = ""
     user_override: Optional[str] = None  # "BLOCKED", "CLEAR", "Confirmed match", "False positive", "Unresolved"
     screening_hit: Optional[Dict[str, Any]] = None
+    disposition_history: List[Dict[str, Any]] = field(default_factory=list)
 
     def __post_init__(self):
         if self.voting_pct is None:
@@ -67,6 +68,32 @@ class Holding:
         elif self.user_override in ["CLEAR", "False positive"]:
             self.is_blocked = False
             self.blocked_source = ""
+
+    def set_disposition(self, new_disposition: str, actor: str = "", reason: str = "") -> None:
+        """Update match disposition while keeping screening_hit immutable and recording append-only history."""
+        prev = self.user_override or DispositionType.UNRESOLVED
+        self.user_override = new_disposition
+        if new_disposition in ["BLOCKED", DispositionType.CONFIRMED_MATCH]:
+            self.is_blocked = True
+            if not self.blocked_source:
+                self.blocked_source = (
+                    (self.screening_hit or {}).get("source")
+                    or (self.screening_hit or {}).get("source_list")
+                    or "user_override"
+                )
+        elif new_disposition in ["CLEAR", DispositionType.FALSE_POSITIVE]:
+            self.is_blocked = False
+            self.blocked_source = ""
+        elif new_disposition == DispositionType.UNRESOLVED:
+            self.is_blocked = False
+        self.disposition_history.append({
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "actor": actor or "system",
+            "from_disposition": prev,
+            "to_disposition": new_disposition,
+            "reason": reason,
+            "original_hit_source_id": (self.screening_hit or {}).get("source_id") or (self.screening_hit or {}).get("sourceID") or "",
+        })
 
 
 # Alias for backwards compatibility and requirement naming
@@ -163,30 +190,9 @@ class OwnershipNode:
             self.is_blocked = True
             if not self.blocked_source:
                 self.blocked_source = "user_override"
-        elif self.user_override in ["CLEAR", "False positive"]:
+        elif self.user_override == "False positive":
             self.is_blocked = False
             self.blocked_source = ""
-
-
-@dataclass
-class FourEyesReview:
-    """Compliance four-eyes review with user separation and audit lifecycle."""
-    preparer: str = ""
-    reviewer: str = ""
-    status: str = "Draft"  # "Draft", "Submitted", "Reviewed", "Closed", "Escalated"
-    timestamp: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
-    review_due_date: str = ""
-    version: int = 1
-    notes: str = ""
-    is_read_only: bool = False
-
-    def validate_user_separation(self) -> Tuple[bool, str]:
-        """Ensure reviewer is a different individual than the preparer."""
-        if not self.reviewer:
-            return True, "Reviewer pending"
-        if self.preparer.strip().lower() == self.reviewer.strip().lower():
-            return False, "Four-Eyes Violation: Reviewer must be a different user than Preparer"
-        return True, "User separation verified"
 
 
 @dataclass
@@ -203,7 +209,7 @@ class UBOResult:
     effective_holdings: Dict[str, float] = field(default_factory=dict)
     natural_person_ubos: List[Dict[str, Any]] = field(default_factory=list)
 
-    # Adani SOP 20% Diligence Triggers & Indian 10% BO Markers
+    # Company SOP 20% Diligence Triggers & Indian 10% BO Markers
     diligence_triggers: List[Dict[str, Any]] = field(default_factory=list)
     india_bo_markers: List[Dict[str, Any]] = field(default_factory=list)
 
@@ -224,6 +230,7 @@ class UBOResult:
     eu_blocked: bool = False
     eu_ownership_blocked: bool = False
     eu_control_blocked: bool = False
+    eu_control_indicator: bool = False
     eu_reasons: List[str] = field(default_factory=list)
     eu_verdict: Dict[str, Any] = field(default_factory=dict)
 
@@ -257,6 +264,7 @@ class UBOResult:
     mapping_hash: str = ""
     mapping_metadata: Dict[str, str] = field(default_factory=dict)
 
-    # Four-Eyes review disposition
-    disposition: FourEyesReview = field(default_factory=FourEyesReview)
+    # Automatic append-only audit metadata
+    prepared_by: str = ""
+    prepared_at: str = ""
     execution_time_ms: float = 0.0

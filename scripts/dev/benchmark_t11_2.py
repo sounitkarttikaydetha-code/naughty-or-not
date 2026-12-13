@@ -6,7 +6,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 from modules.screening.tiering import screen_query_all_lists
 from modules.screening.country import CountryEngine
 from modules.ownership.engine import UBOEngine
@@ -20,7 +20,7 @@ def run_benchmarks():
     print("=" * 70)
 
     # Warm up client and engines
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
     country_engine = CountryEngine()
     ubo_engine = UBOEngine()
 

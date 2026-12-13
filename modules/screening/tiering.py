@@ -1,6 +1,6 @@
 """
 Match Tiering Layer (v2)
-Performs candidate retrieval from Watchman (minMatch=0.60), alias splitting,
+Performs candidate retrieval from Screening Engine (minMatch=0.60), alias splitting,
 weak word filtering, two-way core-name equivalence, person-specific validation,
 secondary identifier conflict checks, and multi-tier categorization.
 """
@@ -38,7 +38,7 @@ from modules.screening.config import (
     KNOWN_CITIES as CONFIG_KNOWN_CITIES,
 )
 import metaphone
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 from modules.engine.name_prep import get_transliteration
 
 # Tier Constants
@@ -121,12 +121,28 @@ def extract_all_aliases(entity: Dict[str, Any]) -> List[str]:
 @lru_cache(maxsize=32768)
 def is_fuzzy_word_pair(w1: str, w2: str) -> bool:
     """Check if two words are a fuzzy match: >= 5 chars each and >= 90% similarity."""
-    if len(w1) < FUZZY_WORD_MIN_LEN or len(w2) < FUZZY_WORD_MIN_LEN:
+    l1, l2 = len(w1), len(w2)
+    if l1 < FUZZY_WORD_MIN_LEN or l2 < FUZZY_WORD_MIN_LEN:
+        return False
+    # Exact mathematical upper bound on SequenceMatcher.ratio(): 2*min/(l1+l2) < threshold
+    if 2 * min(l1, l2) < FUZZY_WORD_MIN_SIMILARITY * (l1 + l2):
         return False
     # Stem differences (e.g. siberia vs siberian) are not fuzzy misspellings
     if w1 + "n" == w2 or w2 + "n" == w1:
         return False
-    return difflib.SequenceMatcher(None, w1, w2).ratio() >= FUZZY_WORD_MIN_SIMILARITY
+    sm = difflib.SequenceMatcher(None, w1, w2)
+    if sm.real_quick_ratio() < FUZZY_WORD_MIN_SIMILARITY or sm.quick_ratio() < FUZZY_WORD_MIN_SIMILARITY:
+        return False
+    return sm.ratio() >= FUZZY_WORD_MIN_SIMILARITY
+
+
+_WEAK_SET: Set[str] = {w.lower() for w in WEAK_WORDS}
+_COUNTRY_SET: Set[str] = {w.lower() for w in COUNTRY_WORDS}
+_EFFECTIVE_WEAK: Set[str] = _WEAK_SET | _COUNTRY_SET
+_COMPANY_WORDS_NORM: Set[str] = {w.lower() for phrase in COMPANY_TYPE_WORDS for w in re.findall(r"\w+", phrase)}
+_EFFECTIVE_WEAK_ALL: Set[str] = _EFFECTIVE_WEAK | _COMPANY_WORDS_NORM
+_WORD_RE = re.compile(r"\w+")
+_ALNUM_RE = re.compile(r"\b[A-Za-z0-9]+\b")
 
 
 def check_core_name_match(
@@ -147,9 +163,7 @@ def check_core_name_match(
 
     q_set = set(q_words)
     c_set = set(c_words)
-    weak_set = {w.lower() for w in WEAK_WORDS}
-    country_set = {w.lower() for w in COUNTRY_WORDS}
-    effective_weak = weak_set | country_set
+    effective_weak = _EFFECTIVE_WEAK
 
     # Rule 2 / T1.6.1: A core-name pass is blocked if EVERY shared word is weak or a country word
     shared = q_set & c_set
@@ -467,28 +481,35 @@ def tier_single_entity(
         "core_name_reverse",
     ]
 
-    q_words_norm = normalize_name(query)
+    q_words_norm = q_words
     c_words_matched = normalize_name(best_matched_name)
-    weak_set = {w.lower() for w in WEAK_WORDS} | {w.lower() for w in COUNTRY_WORDS}
-    q_distinctive = [w for w in q_words_norm if len(w) >= MIN_DISTINCTIVE_WORD_LEN and w not in weak_set]
-    c_distinctive = [w for w in c_words_matched if len(w) >= MIN_DISTINCTIVE_WORD_LEN and w not in weak_set]
+    q_distinctive = [w for w in q_words_norm if len(w) >= MIN_DISTINCTIVE_WORD_LEN and w not in _EFFECTIVE_WEAK]
+    c_distinctive = [w for w in c_words_matched if len(w) >= MIN_DISTINCTIVE_WORD_LEN and w not in _EFFECTIVE_WEAK]
 
-    # T1.7.1: A reverse core-name match against a listed name of one word must be 🟠, never 🔴
-    # When query has other distinctive words outside the 1-word matched core
+    # T1.7.1 / B2: A reverse core-name match against a listed name of one word must be 🟠, never 🔴
+    # Cap when query has extra distinctive words OR weak/generic words (e.g. "Lotus Logistics Limited" vs "LOTUS"),
+    # while preserving country-qualified matches like "Sberbank of Russia" vs "Sberbank".
     is_single_word_reverse_partial = (
         best_match_type == "core_name_reverse"
         and len(c_distinctive) <= 1
-        and set(q_distinctive) != set(c_distinctive)
+        and (
+            set(q_distinctive) != set(c_distinctive)
+            or bool(set(q_words_norm) & _WEAK_SET)
+        )
     )
 
     # Determine Tier and Reason
     tier = TIER_NO_MATCH
     reason = "none"
 
-    if best_match_type == "core_name_fuzzy":
+    if is_person and score < 0.60:
+        # T1.7.4: Person searches: candidates below 0.60 are shown as ℹ️ and can never become 🟠 or 🔴
+        tier = TIER_BELOW_THRESHOLD
+        reason = "below_threshold"
+    elif best_match_type == "core_name_fuzzy":
         # T1.6.5: A pass that relies on a fuzzy word gives 🟠 with reason core_name_fuzzy, NEVER 🔴
         tier = TIER_POSSIBLE_MATCH
-        reason = "core_name_fuzzy"
+        reason = "core_name_fuzzy_person" if is_person else "core_name_fuzzy"
     elif is_person:
         # Rule 5: Person Rule
         # T1.7.4: Person searches: candidates below 0.60 are shown as ℹ️ and can never become 🟠 or 🔴
@@ -596,6 +617,81 @@ def tier_single_entity(
             tier = TIER_POSSIBLE_MATCH
             reason = "type_mismatch"
 
+    # B2 & B3 caps on LIKELY (POTENTIAL_MATCH)
+    if tier == TIER_POTENTIAL_MATCH:
+        # B3: Single generic word (e.g. "Bank", "Ltd", "Air", "International", "Airlines") never LIKELY
+        if len(q_words_norm) == 0 or (len(q_words_norm) == 1 and q_words_norm[0] in _EFFECTIVE_WEAK_ALL):
+            tier = TIER_POSSIBLE_MATCH
+            reason = "generic_single_word"
+        # B2: Short-name review cap (<= 3 chars single distinctive word after stripping legal suffix, e.g. "ITC Limited" -> "itc";
+        # preserves bare 3-char designations like "VTB")
+        elif (
+            not is_person
+            and len(q_words_norm) == 1
+            and len(q_words_norm[0]) <= 3
+            and len(_WORD_RE.findall(query)) > 1
+            and not entity.get("airline_alias_expansion")
+            and not entity.get("expanded_from")
+            and not identifiers
+            and not (is_airline_or_org and get_airline_alias_row(query) is not None)
+        ):
+            tier = TIER_POSSIBLE_MATCH
+            reason = "short_name_review"
+        # B2: Score-only org match where only shared word is generic (e.g. "Jio Platforms" vs "T-PLATFORMS")
+        elif (
+            not is_person
+            and not core_pass
+            and (entity.get("score_source") == "token_pass" or score < 0.85)
+            and not (set(q_distinctive) & set(c_distinctive))
+        ):
+            tier = TIER_POSSIBLE_MATCH
+            reason = "generic_word_overlap_only"
+        # B2: Person alias-only match where listed primary name has different word set (Abdul Rahman -> TANTOUSH, Wei Zhang -> WEI, Zhao)
+        elif is_person and best_matched_name != primary_name:
+            p_words_set = set(normalize_name(primary_name))
+            q_set = set(q_words_norm)
+            if not (q_set & p_words_set) or (len(p_words_set) == len(q_set) and q_set != p_words_set):
+                tier = TIER_POSSIBLE_MATCH
+                reason = "alias_only_match"
+        # B2: 1-word org query (>= 4 chars) matching multi-word alias where primary name lacks the query word (Safran -> SAFIRAN AIRPORT SERVICES)
+        elif not is_person and len(q_words_norm) == 1 and len(q_words_norm[0]) >= 4 and len(c_words_matched) > 1:
+            p_words_set = set(normalize_name(primary_name))
+            if q_words_norm[0] not in p_words_set:
+                tier = TIER_POSSIBLE_MATCH
+                reason = "alias_only_match"
+
+    # D1: Generic-only overlap on non-person queries is never POSSIBLE (must share at least one rare/distinctive word or near spelling)
+    if (
+        not is_person
+        and not core_pass
+        and tier in (TIER_POTENTIAL_MATCH, TIER_POSSIBLE_MATCH)
+        and q_distinctive
+        and not entity.get("airline_alias_expansion")
+        and not entity.get("expanded_from")
+        and not entity.get("id_match")
+        and entity.get("score_source") != "id_exact"
+    ):
+        has_distinctive_overlap = bool(set(q_distinctive) & set(c_distinctive))
+        if not has_distinctive_overlap and entity.get("altNames"):
+            alt_tokens_all = {
+                w
+                for an in (entity.get("altNames") or [])
+                for w in normalize_name(str(an))
+                if len(w) >= MIN_DISTINCTIVE_WORD_LEN and w not in _EFFECTIVE_WEAK
+            }
+            has_distinctive_overlap = bool(set(q_distinctive) & alt_tokens_all)
+        if not has_distinctive_overlap:
+            # Allow 5+ letter near-spelling (e.g. Nayra vs Nayara)
+            from modules.engine.scoring import _token_similarity_cached
+            has_near_distinctive = any(
+                len(qw) >= 5 and len(cw) >= 5 and _token_similarity_cached(qw, cw) >= 0.85
+                for qw in q_distinctive
+                for cw in c_distinctive
+            )
+            if not has_near_distinctive:
+                tier = TIER_BELOW_THRESHOLD
+                reason = "generic_word_overlap_only"
+
     # T8-6A: Phonetic matching layer (capped at 🟠 with reason phonetic_match / phonetic_name_person)
     if PHONETIC_ENABLED and tier in [TIER_BELOW_THRESHOLD, TIER_NO_MATCH] and not (is_airline_or_org and (is_truly_person or is_truly_vessel or is_truly_aircraft)):
         ph_strong = False
@@ -678,6 +774,9 @@ def tier_single_entity(
         label = "Shown for information — below match threshold"
 
     score_source = "token_pass" if score < 0.60 else entity.get("score_source", "query")
+    common_name_prompt = None
+    if is_person and tier == TIER_POTENTIAL_MATCH and not dob and not yob and not nationality and len(q_words_norm) <= 2:
+        common_name_prompt = "Common name: add date of birth or nationality"
 
     return {
         "tier": tier,
@@ -685,9 +784,10 @@ def tier_single_entity(
         "label": label,
         "reason": reason,
         "score": score,
-        "watchman_raw_score": score,
+        "raw_score": score,
         "tier_reason": reason,
         "score_source": score_source,
+        "common_name_prompt": common_name_prompt,
         "primary_name": primary_name,
         "matched_name": best_matched_name,
         "entity_type": "person" if is_person else (entity.get("entityType") or "organisation"),
@@ -701,56 +801,64 @@ def tier_single_entity(
 
 
 AIRLINE_ALIASES_CSV = Path(__file__).resolve().parent.parent.parent / "data" / "aviation" / "airline_aliases.csv"
+_AIRLINE_ALIASES_CACHE: Optional[List[Tuple[set[str], set[str], Dict[str, Any]]]] = None
 
 
-def get_airline_alias_row(query: str) -> Optional[Dict[str, Any]]:
-    """Check if query matches any row in airline_aliases.csv by alias, canonical name, ICAO, or IATA."""
+def _load_airline_aliases_cache() -> List[Tuple[set[str], set[str], Dict[str, Any]]]:
+    global _AIRLINE_ALIASES_CACHE
+    if _AIRLINE_ALIASES_CACHE is not None:
+        return _AIRLINE_ALIASES_CACHE
+    entries: List[Tuple[set[str], set[str], Dict[str, Any]]] = []
     if not AIRLINE_ALIASES_CSV.is_file():
-        return None
-    q_norm = " ".join(normalize_name(query))
-    q_upper = query.strip().upper()
+        _AIRLINE_ALIASES_CACHE = entries
+        return entries
     try:
         with open(AIRLINE_ALIASES_CSV, mode="r", encoding="utf-8") as f:
-            reader = csv.DictReader(f)
-            for row in reader:
+            for row in csv.DictReader(f):
                 canonical = row.get("canonical airline", "").strip()
                 aliases = [a.strip() for a in row.get("aliases", "").split(";") if a.strip()]
                 icao = row.get("ICAO", "").strip().upper()
                 iata = row.get("IATA", "").strip().upper()
-
-                matched = False
-                if q_upper == icao or q_upper == iata:
-                    matched = True
-                elif " ".join(normalize_name(canonical)) == q_norm:
-                    matched = True
-                else:
-                    for a in aliases:
-                        if " ".join(normalize_name(a)) == q_norm:
-                            matched = True
-                            break
-                if matched:
-                    all_aliases = []
-                    for name in [canonical] + aliases:
-                        if name and name not in all_aliases:
-                            all_aliases.append(name)
-                    amb_raw = row.get("ambiguous", "")
-                    amb_list = [a.strip() for a in amb_raw.split(";") if a.strip()]
-                    return {
-                        "canonical": canonical,
-                        "aliases": all_aliases,
-                        "icao": icao,
-                        "iata": iata,
-                        "ambiguous_aliases": set(amb_list) | {a for a in all_aliases if len(a.strip()) <= 4},
-                    }
+                all_aliases: List[str] = []
+                for name in [canonical] + aliases:
+                    if name and name not in all_aliases:
+                        all_aliases.append(name)
+                amb_raw = row.get("ambiguous", "")
+                amb_list = [a.strip() for a in amb_raw.split(";") if a.strip()]
+                norm_names = {" ".join(normalize_name(n)) for n in all_aliases if n}
+                norm_names.discard("")
+                codes = {c for c in (icao, iata) if c}
+                payload = {
+                    "canonical": canonical,
+                    "aliases": all_aliases,
+                    "icao": icao,
+                    "iata": iata,
+                    "ambiguous_aliases": set(amb_list) | {a for a in all_aliases if len(a.strip()) <= 4},
+                }
+                entries.append((codes, norm_names, payload))
     except (OSError, csv.Error) as e:
         logger.warning(f"Error reading airline aliases file: {e}")
+    _AIRLINE_ALIASES_CACHE = entries
+    return entries
+
+
+def get_airline_alias_row(query: str) -> Optional[Dict[str, Any]]:
+    """Check if query matches any row in airline_aliases.csv by alias, canonical name, ICAO, or IATA."""
+    entries = _load_airline_aliases_cache()
+    if not entries:
+        return None
+    q_norm = " ".join(normalize_name(query))
+    q_upper = query.strip().upper()
+    for codes, norm_names, payload in entries:
+        if (q_upper and q_upper in codes) or (q_norm and q_norm in norm_names):
+            return payload
     return None
 
 
 
 def _screen_direct_all_lists(
     query: str,
-    client: WatchmanClient,
+    client: ScreeningClient,
     query_type: Optional[str] = None,
     dob: Optional[str] = None,
     yob: Optional[str] = None,
@@ -779,6 +887,20 @@ def _screen_direct_all_lists(
 
         raw_entities = resp.get("results", {}).get("entities") or []
         entity_map = {e.get("sourceID"): e for e in raw_entities if e.get("sourceID")}
+
+        # Identifier retrieval pass: ensure exact identifier matches are retrieved even if name differs
+        if identifiers:
+            for ident in identifiers:
+                ident_str = str(ident or "").strip()
+                if not ident_str:
+                    continue
+                id_resp = client.search(name=ident_str, min_match=0.0, source=src, limit=25)
+                for ie in id_resp.get("results", {}).get("entities") or []:
+                    sid = ie.get("sourceID")
+                    if sid and sid not in entity_map:
+                        ie_copy = dict(ie)
+                        ie_copy.setdefault("score_source", "id_exact")
+                        entity_map[sid] = ie_copy
 
         # Extra retrieval pass: Query distinctive words (>= 4 chars, non-weak)
         # T1.6.3: Run token pass ONLY for Organisation and Airline searches, NEVER for Person searches
@@ -809,7 +931,7 @@ def _screen_direct_all_lists(
             unavail_hit = {
                 "tier": TIER_NOT_CHECKED,
                 "tier_icon": "⚪",
-                "reason": "watchman_unavailable",
+                "reason": "engine_unavailable",
                 "score": 0.0,
                 "score_source": "query",
                 "primary_name": "—",
@@ -847,11 +969,10 @@ def _screen_direct_all_lists(
                 dob=dob,
                 yob=yob,
                 nationality=nationality,
+                identifiers=identifiers,
             )
             if tiered is not None:
-                # Any hit below 0.60 must carry score_source: token_pass (T1.6.3 / T1.7.2)
-                if tiered["score"] < 0.60:
-                    tiered["score_source"] = "token_pass"
+                tiered["score_source"] = ent.get("score_source") or tiered.get("score_source") or "query"
                 tiered["expanded_from"] = None
 
                 if tiered["tier"] == TIER_POTENTIAL_MATCH:
@@ -882,7 +1003,7 @@ def _screen_direct_all_lists(
                 "tier_icon": "✅",
                 "reason": "none",
                 "score": 0.0,
-                "watchman_raw_score": 0.0,
+                "raw_score": 0.0,
                 "tier_reason": "none",
                 "score_source": "query",
                 "primary_name": "—",
@@ -915,7 +1036,7 @@ def _screen_direct_all_lists(
 
 def screen_query_all_lists(
     query: str,
-    client: Optional[WatchmanClient] = None,
+    client: Optional[ScreeningClient] = None,
     query_type: Optional[str] = None,
     dob: Optional[str] = None,
     yob: Optional[str] = None,
@@ -935,7 +1056,7 @@ def screen_query_all_lists(
       - 'limit_reached': bool indicating if DISPLAY_LIMIT was reached
     """
     if client is None:
-        client = WatchmanClient()
+        client = ScreeningClient()
 
     if not query or not query.strip():
         results_by_source: Dict[str, Dict[str, Any]] = {}
@@ -975,6 +1096,55 @@ def screen_query_all_lists(
         logger.debug("Query truncated from %d to %d chars", len(query), MAX_QUERY_LEN)
         query = query[:MAX_QUERY_LEN]
 
+    q_stripped = query.strip()
+    is_airline_or_org = (
+        query_type is None
+        or query_type.lower() in ["airline", "organisation", "organization"]
+    )
+    expansion_row = get_airline_alias_row(q_stripped) if is_airline_or_org else None
+
+    # B3: Reject input with no letters ("*", "%", "..") and 1-2 char queries unless identifier/alias route
+    has_letters = any(ch.isalpha() for ch in q_stripped)
+    reject_reason: Optional[str] = None
+    if not has_letters and not identifiers:
+        reject_reason = "no_letters"
+    elif len(q_stripped) <= 2 and not identifiers and expansion_row is None:
+        reject_reason = "query_too_short"
+
+    if reject_reason is not None:
+        results_by_source = {}
+        for src in SOURCE_LISTS:
+            rej_hit = {
+                "tier": TIER_NO_MATCH,
+                "tier_icon": "✅",
+                "reason": reject_reason,
+                "rejected": True,
+                "score": 0.0,
+                "score_source": "query",
+                "primary_name": "—",
+                "matched_name": "—",
+                "entity_type": query_type or "organisation",
+                "program": "—",
+                "source_list": src,
+                "source_id": "—",
+                "expanded_from": None,
+                "below_threshold_count": 0,
+                "red_count": 0,
+                "orange_count": 0,
+                "limit_reached": False,
+            }
+            results_by_source[src] = {
+                "best_hit": rej_hit,
+                "red_hits": [],
+                "orange_hits": [],
+                "info_hits": [],
+                "all_candidates": [],
+                "limit_reached": False,
+                "rejected": True,
+                "reject_reason": reject_reason,
+            }
+        return results_by_source
+
     direct_results = _screen_direct_all_lists(
         query=query,
         client=client,
@@ -982,14 +1152,10 @@ def screen_query_all_lists(
         dob=dob,
         yob=yob,
         nationality=nationality,
+        identifiers=identifiers,
     )
 
     # T1.6.2: Query expansion through the airline alias table
-    is_airline_or_org = (
-        query_type is None
-        or query_type.lower() in ["airline", "organisation", "organization"]
-    )
-    expansion_row = get_airline_alias_row(query) if is_airline_or_org else None
 
     if expansion_row:
         all_expanded_aliases = expansion_row.get("aliases", [])
@@ -1016,6 +1182,7 @@ def screen_query_all_lists(
                 dob=dob,
                 yob=yob,
                 nationality=nationality,
+                identifiers=identifiers,
             )
             for src in SOURCE_LISTS:
                 cur_best = direct_results[src]["best_hit"]
@@ -1078,7 +1245,7 @@ def screen_query_all_lists(
                         existing = existing_cands[sid]
                         if cand.get("score", 0.0) > existing.get("score", 0.0):
                             existing["score"] = cand.get("score")
-                            existing["watchman_raw_score"] = cand.get("watchman_raw_score", cand.get("score"))
+                            existing["raw_score"] = cand.get("raw_score", cand.get("score"))
                             existing["tier"] = cand.get("tier")
                             existing["tier_icon"] = cand.get("tier_icon")
                             existing["matched_name"] = cand.get("matched_name")
@@ -1114,18 +1281,20 @@ def screen_query_all_lists(
         for src in SOURCE_LISTS:
             cur_best = direct_results[src]["best_hit"]
             tl_best = tl_res[src]["best_hit"]
-            if tl_best["tier"] == TIER_POTENTIAL_MATCH:
-                if cur_best["tier"] != TIER_POTENTIAL_MATCH or tl_best["score"] > cur_best["score"]:
-                    tl_copy = dict(tl_best)
-                    tl_copy["transliterated_from"] = query
-                    direct_results[src]["best_hit"] = tl_copy
-                    if tl_copy not in direct_results[src]["red_hits"]:
-                        direct_results[src]["red_hits"].insert(0, tl_copy)
-            elif tl_best["tier"] == TIER_POSSIBLE_MATCH and cur_best["tier"] == TIER_NO_MATCH:
+            # B2: Transliteration-only matches are capped at POSSIBLE (🟠), never LIKELY (🔴)
+            if tl_best["tier"] in (TIER_POTENTIAL_MATCH, TIER_POSSIBLE_MATCH):
                 tl_copy = dict(tl_best)
                 tl_copy["transliterated_from"] = query
-                direct_results[src]["best_hit"] = tl_copy
-                direct_results[src]["orange_hits"].append(tl_copy)
+                if tl_copy["tier"] == TIER_POTENTIAL_MATCH:
+                    tl_copy["tier"] = TIER_POSSIBLE_MATCH
+                    tl_copy["tier_icon"] = "🟠"
+                    tl_copy["reason"] = "transliteration_match"
+                    tl_copy["tier_reason"] = "transliteration_match"
+                if cur_best["tier"] == TIER_NO_MATCH or cur_best["tier"] == TIER_BELOW_THRESHOLD:
+                    direct_results[src]["best_hit"] = tl_copy
+                if tl_copy not in direct_results[src]["orange_hits"]:
+                    direct_results[src]["orange_hits"].append(tl_copy)
+                direct_results[src]["best_hit"]["orange_count"] = len(direct_results[src]["orange_hits"])
 
     return direct_results
 
@@ -1134,7 +1303,7 @@ def screen_query_all_lists(
 # Backward-compatible wrapper for previous smoke runner
 def screen_query_per_list(
     query: str,
-    client: Optional[WatchmanClient] = None,
+    client: Optional[ScreeningClient] = None,
     query_type: Optional[str] = None,
     dob: Optional[str] = None,
     yob: Optional[str] = None,
@@ -1150,3 +1319,120 @@ def screen_query_per_list(
         nationality=nationality,
     )
     return {src: data["best_hit"] for src, data in full_results.items()}
+
+
+def mha_source_name(match_rec: Dict[str, Any]) -> str:
+    """Map an IndiaClient match record to its canonical MHA source_list ID."""
+    rec_id = str(match_rec.get("id") or "")
+    sched = str(match_rec.get("schedule") or "").lower()
+    if rec_id.startswith("IN-UAPA-IND") or "fourth schedule" in sched:
+        return "in_mha_fourth_schedule"
+    if rec_id.startswith("IN-UAPA-ASSOC") or "unlawful" in sched:
+        return "in_mha_unlawful_assoc"
+    return "in_mha_first_schedule"
+
+
+def tier_india_results(
+    query: str,
+    india_res: Dict[str, Any],
+    query_type: Optional[str] = None,
+    dob: Optional[str] = None,
+    yob: Optional[str] = None,
+    nationality: Optional[str] = None,
+    identifiers: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """Route IndiaClient matches through tier_single_entity() so all tiering rules and caps apply."""
+    in_tier = str(india_res.get("tier") or TIER_NO_MATCH)
+    if in_tier == TIER_NOT_CHECKED or india_res.get("finding") == "SOURCE_UNAVAILABLE":
+        return {
+            "tier": TIER_NOT_CHECKED,
+            "tier_icon": "⚪",
+            "hits": [],
+            "red_hits": [],
+            "orange_hits": [],
+            "info_hits": [],
+        }
+
+    # Respect B3 input rejection rules
+    q_stripped = (query or "").strip()
+    is_airline_or_org = (
+        query_type is None
+        or query_type.lower() in ["airline", "organisation", "organization"]
+    )
+    expansion_row = get_airline_alias_row(q_stripped) if is_airline_or_org else None
+    if not any(ch.isalpha() for ch in q_stripped) and not identifiers:
+        return {"tier": TIER_NO_MATCH, "tier_icon": "✅", "hits": [], "red_hits": [], "orange_hits": [], "info_hits": []}
+    if len(q_stripped) <= 2 and not identifiers and expansion_row is None:
+        return {"tier": TIER_NO_MATCH, "tier_icon": "✅", "hits": [], "red_hits": [], "orange_hits": [], "info_hits": []}
+
+    tiered_hits: List[Dict[str, Any]] = []
+    red_hits: List[Dict[str, Any]] = []
+    orange_hits: List[Dict[str, Any]] = []
+    info_hits: List[Dict[str, Any]] = []
+
+    matches = list(india_res.get("matches") or [])[:50]
+    for m in matches:
+        src = mha_source_name(m)
+        is_ind = str(m.get("schema") or "").lower() == "person" or src == "in_mha_fourth_schedule"
+        ent_type = "person" if is_ind else "organization"
+        listed_name = str(m.get("listed_name") or "")
+        matched_name = str(m.get("matched_name") or listed_name)
+        alt_names = [matched_name] if matched_name and matched_name != listed_name else []
+        entity = {
+            "name": listed_name,
+            "match": float(m.get("score") or 0.0),
+            "entityType": ent_type,
+            "sourceList": src,
+            "sourceID": str(m.get("id") or ""),
+            "score_source": "mha_register",
+            "person": {"name": listed_name, "altNames": alt_names} if is_ind else None,
+            "business": {"name": listed_name, "altNames": alt_names} if not is_ind else None,
+            "sourceData": {
+                "Programs": m.get("schedule") or "",
+                "parent_organization": m.get("parent_organization"),
+                "source_url": m.get("source_url"),
+            },
+        }
+        tiered = tier_single_entity(
+            query=query[:200],
+            entity=entity,
+            query_type=query_type,
+            dob=dob,
+            yob=yob,
+            nationality=nationality,
+            identifiers=identifiers,
+        )
+        if tiered is None:
+            continue
+        tiered["parent_organization"] = m.get("parent_organization")
+        tiered["schedule"] = m.get("schedule")
+        tiered["source_url"] = m.get("source_url")
+        tiered_hits.append(tiered)
+        if tiered["tier"] == TIER_POTENTIAL_MATCH:
+            red_hits.append(tiered)
+        elif tiered["tier"] == TIER_POSSIBLE_MATCH:
+            orange_hits.append(tiered)
+        elif tiered["tier"] == TIER_BELOW_THRESHOLD:
+            info_hits.append(tiered)
+
+    if red_hits:
+        overall = TIER_POTENTIAL_MATCH
+        icon = "🔴"
+    elif orange_hits:
+        overall = TIER_POSSIBLE_MATCH
+        icon = "🟠"
+    elif info_hits:
+        overall = TIER_BELOW_THRESHOLD
+        icon = "ℹ️"
+    else:
+        overall = TIER_NO_MATCH
+        icon = "✅"
+
+    return {
+        "tier": overall,
+        "tier_icon": icon,
+        "hits": tiered_hits,
+        "red_hits": red_hits,
+        "orange_hits": orange_hits,
+        "info_hits": info_hits,
+    }

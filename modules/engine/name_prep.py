@@ -1,12 +1,6 @@
 """
 Name Preparation Pipeline
-Ported from moov-io/watchman (v1.2.2):
-- internal/prepare/pipeline_normalize.go
-- internal/prepare/pipeline_company_name_cleanup.go
-- internal/prepare/pipeline_legal_forms.go
-- internal/prepare/pipeline_reorder.go
-- internal/prepare/pipeline_ex_names.go
-- pkg/search/models.go
+Contains portions derived from Moov Watchman (Apache-2.0); modified.
 """
 
 import json
@@ -41,7 +35,7 @@ FORMER_MARKERS = [
     "formerly",
 ]
 
-# Number regex from Watchman internal/prepare/pipeline_stopwords.go:
+# Number regex for stopword filtering:
 # numberRegex = regexp.MustCompile(`([\d\.\,\-]{1,}[\d]{1,})`)
 NUMBER_REGEX = re.compile(r"[\d.,-]{1,}\d")
 
@@ -69,7 +63,7 @@ ENGLISH_STOPWORDS = {
 
 def remove_stopwords(text: str) -> List[str]:
     """
-    Port of Watchman prepare.RemoveStopwords.
+    Remove numeric and standard stopwords from normalized tokens.
     Short acronyms/codes (<= 3 chars, e.g. 's7', 'vtb', 'ast') have unknown language
     in whatlanggo and are returned as single unsegmented tokens.
     Leaves numbers matching NUMBER_REGEX untouched; segments other words into
@@ -89,7 +83,7 @@ def remove_stopwords(text: str) -> List[str]:
             continue
         segments = re.findall(r"[^\W_]+", w)
         for seg in segments:
-            # Keep single-character initials (like A., M., etc.) matching Watchman's unknown-lang behavior
+            # Keep single-character initials (like A., M., etc.) matching unknown-lang behavior
             if len(seg) == 1:
                 tokens.append(seg)
                 continue
@@ -216,7 +210,7 @@ def canonicalize_legal_forms(s: str) -> str:
 
 def prepare_name(name: str, entity_type: str = "") -> Tuple[str, List[str]]:
     """
-    Full Watchman name preparation pipeline (models.go prepareEntityName).
+    Full name preparation pipeline.
     Returns (normalized_name, former_names).
     """
     cleaned, former = split_ex_names(name)

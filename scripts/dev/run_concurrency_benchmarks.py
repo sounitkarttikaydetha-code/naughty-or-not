@@ -18,7 +18,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from modules.screening.tiering import screen_query_all_lists
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 
 SAMPLE_QUERIES = [
     ("Vladimir Putin", "Individual"),
@@ -121,7 +121,7 @@ def main():
     print("======================================================================")
     
     # Warm up client and engine
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
     # Warm up single search
     _ = screen_query_all_lists("Vladimir Putin", client=client, query_type="Individual")
 

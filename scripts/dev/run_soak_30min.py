@@ -19,7 +19,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from modules.screening.tiering import screen_query_all_lists
-from modules.watchman.client import get_python_engine
+from modules.engine_client.client import get_python_engine
 
 
 class PROCESS_MEMORY_COUNTERS_EX(ctypes.Structure):

@@ -165,7 +165,7 @@ def main():
     print(f"  - in_mha_unlawful_assoc: {len(mha_u.get('entities', []))} associations")
 
     # FATF
-    with open(PROJECT_ROOT / "config" / "fatf_lists.json", "r", encoding="utf-8") as f:
+    with open(PROJECT_ROOT / "config" / "fatf.json", "r", encoding="utf-8") as f:
         fatf_json = json.load(f)
     print(f"  - fatf_jurisdictions: {len(fatf_json.get('black_list', []))} high-risk (black), {len(fatf_json.get('grey_list', []))} monitored (grey)")
 
@@ -194,9 +194,9 @@ def main():
     # 5. Search & Screening Performance Benchmarks
     print("\n--- 5. PERFORMANCE BENCHMARKS (TIMINGS) ---")
     from modules.screening.tiering import screen_query_all_lists
-    from modules.watchman.client import WatchmanClient
+    from modules.engine_client.client import ScreeningClient
 
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
 
     # Warm search 1: Aeroflot (Airline)
     t0 = time.perf_counter()

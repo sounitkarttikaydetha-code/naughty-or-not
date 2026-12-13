@@ -14,9 +14,9 @@ from canary.adapters.identity.oidc_client import MockOIDCProvider, resolve_windo
 from canary.adapters.screening.v1_engine_adapter import V1EngineAdapter
 from canary.adapters.storage.sqlite_repo import SQLiteRepository
 from canary.application.services import OwnershipService, ScreeningService
-from canary.domain.models import Actor, FourEyesViolationError, PermissionDeniedError
+from canary.domain.models import Actor, PermissionDeniedError
 
-ENGINE_VERSION = "2.0.1-canary.1"
+ENGINE_VERSION = "2.0.1-canary.2"
 CANARY_NOTICE = "Canary build — for evaluation only. Not for screening decisions."
 CANARY_NOTICE_HEADER = "Canary build - for evaluation only. Not for screening decisions."
 
@@ -72,23 +72,6 @@ async def permission_denied_handler(request: Request, exc: PermissionDeniedError
     )
 
 
-@app.exception_handler(FourEyesViolationError)
-async def four_eyes_handler(request: Request, exc: FourEyesViolationError):
-    return JSONResponse(
-        status_code=403,
-        media_type="application/problem+json",
-        content={
-            "type": "about:blank",
-            "title": "Four-Eyes Violation",
-            "status": 403,
-            "detail": str(exc),
-            "instance": str(request.url.path),
-            "code": "FOUR_EYES_VIOLATION",
-        },
-        headers={"x-engine-version": ENGINE_VERSION, "x-canary-notice": CANARY_NOTICE_HEADER},
-    )
-
-
 def get_current_actor(request: Request) -> Actor:
     auth = request.headers.get("Authorization", "")
     if auth.lower().startswith("bearer "):
@@ -102,6 +85,7 @@ def get_current_actor(request: Request) -> Actor:
 class ScreenRequest(BaseModel):
     query: str
     query_type: str = "organisation"
+    identifiers: Optional[List[str]] = None
 
     @field_validator("query")
     @classmethod
@@ -118,11 +102,7 @@ class BatchRequest(BaseModel):
 class OwnershipCreateRequest(BaseModel):
     target_name: str
     holdings: List[Dict[str, Any]] = []
-
-
-class OwnershipReviewRequest(BaseModel):
-    decision: str
-    comment: str = ""
+    ofac_verdict: Optional[str] = None
 
 
 class CountryRequest(BaseModel):
@@ -137,7 +117,7 @@ def health() -> Dict[str, Any]:
 
 @app.get("/ready")
 def ready() -> Dict[str, Any]:
-    return {"ready": True}
+    return {"ready": True, "engine_version": ENGINE_VERSION}
 
 
 @app.get("/metrics")
@@ -147,8 +127,9 @@ def metrics(actor: Actor = Depends(get_current_actor)) -> Response:
 
 @app.post("/api/v1/screen")
 def screen_entity(req: ScreenRequest, actor: Actor = Depends(get_current_actor)) -> Dict[str, Any]:
-    res = _SCREENING_SVC.screen(actor, req.query, req.query_type)
+    res = _SCREENING_SVC.screen(actor, req.query, req.query_type, identifiers=req.identifiers)
     res["engine_version"] = ENGINE_VERSION
+    res["list_dates"] = _ENGINE.get_list_dates()
     res["canary_notice"] = CANARY_NOTICE
     return res
 
@@ -156,9 +137,15 @@ def screen_entity(req: ScreenRequest, actor: Actor = Depends(get_current_actor))
 @app.post("/api/v1/batch")
 def batch_screen(req: BatchRequest, actor: Actor = Depends(get_current_actor)) -> Dict[str, Any]:
     batch_id = str(uuid.uuid4())
-    results = [_SCREENING_SVC.screen(actor, q.query, q.query_type) for q in req.queries]
+    results = [_SCREENING_SVC.screen(actor, q.query, q.query_type, identifiers=q.identifiers) for q in req.queries]
     _REPO.save_batch(batch_id, actor.user_id, results)
-    return {"batch_id": batch_id, "status": "COMPLETED", "results": results}
+    return {
+        "batch_id": batch_id,
+        "status": "COMPLETED",
+        "results": results,
+        "engine_version": ENGINE_VERSION,
+        "list_dates": _ENGINE.get_list_dates(),
+    }
 
 
 @app.get("/api/v1/batch/{batch_id}")
@@ -166,12 +153,16 @@ def get_batch(batch_id: str, actor: Actor = Depends(get_current_actor)) -> Dict[
     batch = _REPO.get_batch(batch_id)
     if not batch:
         return JSONResponse(status_code=404, content={"detail": "Batch not found"})  # type: ignore[return-value]
+    batch["engine_version"] = ENGINE_VERSION
     return batch
 
 
 @app.post("/api/v1/ownership")
 def create_ownership(req: OwnershipCreateRequest, actor: Actor = Depends(get_current_actor)) -> Dict[str, Any]:
-    return _OWNERSHIP_SVC.create_check(actor, req.target_name, req.holdings)
+    chk = _OWNERSHIP_SVC.create_check(actor, req.target_name, req.holdings, ofac_verdict=req.ofac_verdict)
+    chk["engine_version"] = ENGINE_VERSION
+    chk["list_dates"] = _ENGINE.get_list_dates()
+    return chk
 
 
 @app.get("/api/v1/ownership/{check_id}")
@@ -179,28 +170,17 @@ def get_ownership(check_id: int, actor: Actor = Depends(get_current_actor)) -> D
     chk = _OWNERSHIP_SVC.get_check(actor, check_id)
     if not chk:
         return JSONResponse(status_code=404, content={"detail": "Not found"})  # type: ignore[return-value]
-    return chk
-
-
-@app.post("/api/v1/ownership/{check_id}/submit")
-def submit_ownership(check_id: int, actor: Actor = Depends(get_current_actor)) -> Dict[str, Any]:
-    chk = _OWNERSHIP_SVC.submit_check(actor, check_id)
-    if not chk:
-        return JSONResponse(status_code=404, content={"detail": "Not found"})  # type: ignore[return-value]
-    return chk
-
-
-@app.post("/api/v1/ownership/{check_id}/review")
-def review_ownership(check_id: int, req: OwnershipReviewRequest, actor: Actor = Depends(get_current_actor)) -> Dict[str, Any]:
-    chk = _OWNERSHIP_SVC.review_check(actor, check_id, req.decision, req.comment)
-    if not chk:
-        return JSONResponse(status_code=404, content={"detail": "Not found"})  # type: ignore[return-value]
+    chk["engine_version"] = ENGINE_VERSION
+    chk["list_dates"] = _ENGINE.get_list_dates()
     return chk
 
 
 @app.post("/api/v1/country")
 def check_country(req: CountryRequest, actor: Actor = Depends(get_current_actor)) -> Dict[str, Any]:
-    return _SCREENING_SVC.check_country(actor, req.country, req.iso_code)
+    res = _SCREENING_SVC.check_country(actor, req.country, req.iso_code)
+    res["engine_version"] = ENGINE_VERSION
+    res["list_dates"] = _ENGINE.get_list_dates()
+    return res
 
 
 @app.get("/api/v1/records/{source}/{record_id}")
@@ -208,12 +188,16 @@ def get_record(source: str, record_id: str, actor: Actor = Depends(get_current_a
     rec = _SCREENING_SVC.get_record(actor, source, record_id)
     if not rec:
         return JSONResponse(status_code=404, content={"detail": "Record not found"})  # type: ignore[return-value]
-    return rec
+    return {"record": rec, "engine_version": ENGINE_VERSION, "list_dates": _ENGINE.get_list_dates()}
 
 
 @app.get("/api/v1/sources")
 def list_sources(actor: Actor = Depends(get_current_actor)) -> Dict[str, Any]:
-    return {"sources": _SCREENING_SVC.list_sources(actor)}
+    return {
+        "sources": _SCREENING_SVC.list_sources(actor),
+        "engine_version": ENGINE_VERSION,
+        "list_dates": _ENGINE.get_list_dates(),
+    }
 
 
 @app.post("/api/v1/reports/pdf")

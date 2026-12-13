@@ -3,12 +3,11 @@ Database Migration and Append-Only Storage Tests for Clearance Check Canary.
 Validates:
 1. Migration UP applies cleanly.
 2. Migration DOWN rolls back cleanly.
-3. Append-only triggers strictly forbid UPDATE and DELETE operations.
-4. Import of v1.2.1 database fixture into v2 Canary schema without loss or mutation of v1 data.
+3. Append-only triggers strictly forbid UPDATE and DELETE operations across all audit tables.
+4. Import of v1.2.x database fixture into v2 Canary schema without loss or mutation of v1 data.
 """
 import gc
 import hashlib
-import json
 import sqlite3
 import tempfile
 from pathlib import Path
@@ -29,21 +28,25 @@ def test_01_migration_up_and_down():
     try:
         conn = sqlite3.connect(str(db_path))
 
-        # UP
         applied = migrate_up(conn)
         assert 1 in applied
 
-        # Verify tables created
         cur = conn.cursor()
         cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
         tables = [r[0] for r in cur.fetchall()]
-        assert "screening_log" in tables
-        assert "ownership_checks" in tables
-        assert "ownership_audit_log" in tables
-        assert "batch_screening_log" in tables
-        assert "records" in tables
+        for expected in (
+            "screening_log",
+            "screening_hits",
+            "ownership_checks",
+            "ownership_parties",
+            "ownership_audit_log",
+            "source_events",
+            "manual_checks",
+            "batch_screening_log",
+            "records",
+        ):
+            assert expected in tables
 
-        # DOWN
         rolled_back = migrate_down(conn, target_version=0)
         assert 1 in rolled_back
 
@@ -70,50 +73,62 @@ def test_02_append_only_triggers_enforcement():
     try:
         repo = SQLiteRepository(db_path)
 
-        # 1. Insert valid screening log entry
         log_id = repo.append_screening_log({
             "user_id": "auditor_test",
             "inputs": "Test Query Corp",
             "result": "CLEAR",
             "score": 0.0,
             "duration_ms": 15,
+            "hits": [{"source": "us_ofac", "source_id": "1", "tier": "NO_MATCH", "score": 0.0}],
         })
         assert log_id > 0
 
-        # Attempt UPDATE on screening_log -> MUST FAIL
         with pytest.raises((sqlite3.OperationalError, sqlite3.IntegrityError)) as exc_upd:
             with repo.connection() as conn:
                 conn.execute("UPDATE screening_log SET result = 'ALTERED' WHERE id = ?", (log_id,))
         assert "append-only" in str(exc_upd.value).lower()
 
-        # Attempt DELETE on screening_log -> MUST FAIL
         with pytest.raises((sqlite3.OperationalError, sqlite3.IntegrityError)) as exc_del:
             with repo.connection() as conn:
                 conn.execute("DELETE FROM screening_log WHERE id = ?", (log_id,))
         assert "append-only" in str(exc_del.value).lower()
 
-        # 2. Append ownership audit log entry
+        chk = repo.create_ownership_check(
+            target_name="Append Check Ltd",
+            prepared_by="analyst1",
+            holdings=[{"shareholder_name": "Owner", "share_pct": 50.0}],
+        )
+        with pytest.raises((sqlite3.OperationalError, sqlite3.IntegrityError)) as exc_oc_upd:
+            with repo.connection() as conn:
+                conn.execute("UPDATE ownership_checks SET status = 'Tampered' WHERE id = ?", (chk["id"],))
+        assert "append-only" in str(exc_oc_upd.value).lower()
+
         audit_id = repo.append_ownership_audit(
-            check_id=1,
+            check_id=chk["id"],
             actor_id="compliance1",
-            action="APPROVE",
-            from_status="PENDING",
-            to_status="APPROVED",
-            comment="Verified beneficial ownership.",
+            action="CREATE",
+            from_status="",
+            to_status="Prepared",
+            comment="Prepared by compliance1",
         )
         assert audit_id > 0
 
-        # Attempt UPDATE on ownership_audit_log -> MUST FAIL
         with pytest.raises((sqlite3.OperationalError, sqlite3.IntegrityError)) as exc_aud_upd:
             with repo.connection() as conn:
                 conn.execute("UPDATE ownership_audit_log SET comment = 'Tampered' WHERE id = ?", (audit_id,))
         assert "append-only" in str(exc_aud_upd.value).lower()
 
-        # Attempt DELETE on ownership_audit_log -> MUST FAIL
-        with pytest.raises((sqlite3.OperationalError, sqlite3.IntegrityError)) as exc_aud_del:
+        ev_id = repo.append_source_event("us_ofac", "refresh", "OK", "Refreshed", 100, "abc")
+        assert ev_id > 0
+        with pytest.raises((sqlite3.OperationalError, sqlite3.IntegrityError)):
             with repo.connection() as conn:
-                conn.execute("DELETE FROM ownership_audit_log WHERE id = ?", (audit_id,))
-        assert "append-only" in str(exc_aud_del.value).lower()
+                conn.execute("UPDATE source_events SET status = 'ERR' WHERE id = ?", (ev_id,))
+
+        mc = repo.save_manual_check("analyst1", "Test Corp", "manual", "Clear", "Verified")
+        assert mc["id"] > 0
+        with pytest.raises((sqlite3.OperationalError, sqlite3.IntegrityError)):
+            with repo.connection() as conn:
+                conn.execute("DELETE FROM manual_checks WHERE id = ?", (mc["id"],))
 
     finally:
         del repo
@@ -126,7 +141,7 @@ def test_02_append_only_triggers_enforcement():
 
 
 def test_03_v1_database_import_without_loss():
-    """Verify importing a v1.2.1 database fixture into v2 Canary schema without loss or source alteration."""
+    """Verify importing a v1.2.x database fixture into v2 Canary schema without loss or source alteration."""
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tf_v1:
         v1_path = Path(tf_v1.name)
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tf_v2:
@@ -134,7 +149,6 @@ def test_03_v1_database_import_without_loss():
 
     repo_v2 = None
     try:
-        # Create mock v1.2.1 schema & records
         conn_v1 = sqlite3.connect(str(v1_path))
         conn_v1.execute("""
             CREATE TABLE screening_logs (
@@ -142,14 +156,17 @@ def test_03_v1_database_import_without_loss():
                 timestamp TEXT,
                 windows_user TEXT,
                 machine_name TEXT,
+                mode TEXT,
                 search_type TEXT,
                 query_type TEXT,
+                source TEXT,
                 inputs TEXT,
                 result TEXT,
                 top_match TEXT,
                 score REAL,
                 duration_ms INTEGER,
-                comment TEXT
+                comment TEXT,
+                report_file_name TEXT
             );
         """)
         conn_v1.execute("""
@@ -180,14 +197,17 @@ def test_03_v1_database_import_without_loss():
             );
         """)
 
-        # Insert sample v1 data
         conn_v1.execute("""
-            INSERT INTO screening_logs (timestamp, windows_user, machine_name, inputs, result, score, duration_ms)
-            VALUES ('2026-10-25T10:00:00Z', 'DOM\\screener1', 'WORKSTATION-01', 'Aeroflot', 'POTENTIAL_MATCH', 0.85, 42);
+            INSERT INTO screening_logs (timestamp, windows_user, machine_name, mode, inputs, result, score, duration_ms)
+            VALUES ('2026-10-25T10:00:00Z', 'DOM\\screener1', 'WORKSTATION-01', 'screened', 'Aeroflot', 'POTENTIAL_MATCH', 0.85, 42);
+        """)
+        conn_v1.execute("""
+            INSERT INTO screening_logs (timestamp, windows_user, machine_name, mode, source, inputs, result, top_match, score, duration_ms, comment)
+            VALUES ('2026-10-25T10:05:00Z', 'DOM\\screener1', 'WORKSTATION-01', 'manual', 'manual', '{"name": "Acme"}', 'Clear', 'Acme', 0.0, 0, 'Checked');
         """)
         conn_v1.execute("""
             INSERT INTO ownership_checks (target_name, timestamp, status, preparer, reviewer, ofac_verdict)
-            VALUES ('Global Energy Ltd', '2026-10-25T11:00:00Z', 'Closed', 'DOM\\analyst1', 'DOM\\compliance1', 'BLOCKED');
+            VALUES ('Global Energy Ltd', '2026-10-25T11:00:00Z', 'Prepared', 'DOM\\analyst1', '', 'BLOCKED');
         """)
         conn_v1.execute("""
             INSERT INTO records (source_id, record_id, primary_name, entity_type, payload_json, updated_at)
@@ -196,40 +216,35 @@ def test_03_v1_database_import_without_loss():
         conn_v1.commit()
         conn_v1.close()
 
-        # Compute initial hash of v1 database
         hash_before = hashlib.sha256(v1_path.read_bytes()).hexdigest()
 
-        # Initialize v2 repo and import v1 database
         repo_v2 = SQLiteRepository(v2_path)
         with repo_v2.connection() as conn_v2:
             counts = import_v1_database(v1_path, conn_v2)
 
-        # Assert counts imported
-        assert counts["screening_logs"] == 1
+        assert counts["screening_logs"] == 2
+        assert counts["manual_checks"] == 1
         assert counts["ownership_checks"] == 1
         assert counts["records"] == 1
 
-        # Verify imported content in v2
         with repo_v2.connection() as conn_v2:
             cur = conn_v2.cursor()
-            cur.execute("SELECT * FROM screening_log WHERE inputs = 'Aeroflot'")
-            row = cur.fetchone()
+            row = cur.execute("SELECT * FROM screening_log WHERE inputs = 'Aeroflot'").fetchone()
             assert row is not None
             assert row["user_id"] == "DOM\\screener1"
             assert row["auth_provider"] == "windows_fallback"
             assert row["result"] == "POTENTIAL_MATCH"
 
-            cur.execute("SELECT * FROM ownership_checks WHERE target_name = 'Global Energy Ltd'")
-            oc_row = cur.fetchone()
+            oc_row = cur.execute("SELECT * FROM ownership_checks WHERE target_name = 'Global Energy Ltd'").fetchone()
             assert oc_row is not None
             assert oc_row["ofac_verdict"] == "BLOCKED"
+            assert oc_row["prepared_by"] == "DOM\\analyst1"
+            assert "Prepared by DOM\\analyst1 at" in oc_row["prepared_record"]
 
-            cur.execute("SELECT * FROM records WHERE source_id = 'us_ofac' AND record_id = '18715'")
-            rec_row = cur.fetchone()
+            rec_row = cur.execute("SELECT * FROM records WHERE source_id = 'us_ofac' AND record_id = '18715'").fetchone()
             assert rec_row is not None
             assert "SBERBANK" in rec_row["primary_name"]
 
-        # Assert v1 source file was NOT mutated (100% read-only integrity)
         hash_after = hashlib.sha256(v1_path.read_bytes()).hexdigest()
         assert hash_before == hash_after, "v1 database was modified during import! Violation of read-only contract."
 

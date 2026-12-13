@@ -30,7 +30,7 @@ def smoke_test_bundle(bundle_dir: Path) -> bool:
         return False
 
     # Check app and modules
-    app_py = internal_dir / "app.py"
+    app_py = internal_dir / "app" / "app.py"
     if not app_py.is_file():
         print(f"[FAIL] app.py missing from _internal: {app_py}")
         return False

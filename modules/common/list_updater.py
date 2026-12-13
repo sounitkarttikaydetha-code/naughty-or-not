@@ -38,7 +38,7 @@ def copy_tree_files(src: Path, dst: Path) -> None:
 
 def init_lists_from_seed() -> bool:
     """
-    Ensure the user data directory (%LOCALAPPDATA%\\NaughtyOrNot\\lists) is populated
+    Ensure the user data directory (%LOCALAPPDATA%\\ClearanceCheck\\lists) is populated
     with the bundled seed sanction lists on first run.
     """
     lists_dir = get_lists_dir()
@@ -58,16 +58,20 @@ def init_lists_from_seed() -> bool:
 
 
 def get_lists_date() -> str:
-    """Return the date of the current list copies for the offline banner."""
-    # Look at us_ofac_sdn.csv or sources_meta.json
-    lists_dir = get_lists_dir()
-    ofac = lists_dir / "raw" / "us_ofac_sdn.csv"
-    if not ofac.exists():
-        ofac = get_seed_data_dir() / "raw" / "us_ofac_sdn.csv"
-    if ofac.exists():
-        mtime = datetime.fromtimestamp(ofac.stat().st_mtime, tz=timezone.utc)
-        return mtime.strftime("%Y-%m-%d")
-    return "2026-10-18"
+    """Return the latest real publisher date across active regulatory lists (never hardcoded 2026-10-18)."""
+    try:
+        from modules.common.source_manager import SourceManager
+        sm = SourceManager()
+        dates = []
+        for sid in ("uk_csl", "eu_csl", "un_csl", "us_ofac", "us_csl"):
+            d = str(sm.get_source_state(sid).get("publication_date") or "")
+            if len(d) == 10 and d[4] == "-":
+                dates.append(d)
+        if dates:
+            return max(dates)
+    except (ImportError, OSError, ValueError) as exc:
+        logging.getLogger(__name__).debug("Could not read lists date: %s", exc)
+    return "Not stated by publisher"
 
 
 def ensure_text_search_index(progress_callback: Optional[Callable[[int, int, str], None]] = None) -> bool:

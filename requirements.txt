@@ -59,3 +59,4 @@ watchdog==6.0.0
 websockets==17.3
 anyascii==0.3.3
 Metaphone==0.6
+defusedxml==0.7.1

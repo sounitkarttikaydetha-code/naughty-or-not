@@ -1,4 +1,5 @@
 """Read-only import of v1.2.x SQLite database into Canary v2 schema."""
+import json
 import sqlite3
 from pathlib import Path
 from typing import Dict
@@ -14,7 +15,15 @@ def _table_exists(conn: sqlite3.Connection, table_name: str) -> bool:
 
 def import_v1_database(v1_path: Path, conn_v2: sqlite3.Connection) -> Dict[str, int]:
     """Import v1 tables into v2 connection without modifying v1_path."""
-    counts = {"screening_logs": 0, "ownership_checks": 0, "records": 0}
+    counts = {
+        "screening_logs": 0,
+        "screening_hits": 0,
+        "ownership_checks": 0,
+        "ownership_parties": 0,
+        "source_events": 0,
+        "manual_checks": 0,
+        "records": 0,
+    }
     uri = f"file:{Path(v1_path).resolve().as_posix()}?mode=ro"
     conn_v1 = sqlite3.connect(uri, uri=True)
     conn_v1.row_factory = sqlite3.Row
@@ -23,53 +32,144 @@ def import_v1_database(v1_path: Path, conn_v2: sqlite3.Connection) -> Dict[str, 
             rows = conn_v1.execute("SELECT * FROM screening_logs").fetchall()
             for r in rows:
                 keys = r.keys()
+                mode_val = r["mode"] if "mode" in keys and r["mode"] else "screened"
                 user_val = r["windows_user"] if "windows_user" in keys and r["windows_user"] else "windows_user"
                 ts_val = r["timestamp"] if "timestamp" in keys and r["timestamp"] else ""
                 inputs_val = r["inputs"] if "inputs" in keys and r["inputs"] is not None else ""
                 res_val = r["result"] if "result" in keys and r["result"] else "NO_MATCH"
                 score_val = float(r["score"]) if "score" in keys and r["score"] is not None else 0.0
                 dur_val = int(r["duration_ms"]) if "duration_ms" in keys and r["duration_ms"] is not None else 0
+                st_val = r["search_type"] if "search_type" in keys and r["search_type"] else "organisation"
+
+                if mode_val == "manual":
+                    entity_name = r["top_match"] if "top_match" in keys and r["top_match"] else str(inputs_val)
+                    src_val = r["source"] if "source" in keys and r["source"] else "manual"
+                    comment_val = r["comment"] if "comment" in keys and r["comment"] else ""
+                    rep_val = r["report_file_name"] if "report_file_name" in keys and r["report_file_name"] else ""
+                    conn_v2.execute(
+                        """
+                        INSERT INTO manual_checks
+                        (timestamp, user_id, entity_name, source, result, comment, report_file_name)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (ts_val, user_val, entity_name, src_val, res_val, comment_val, rep_val),
+                    )
+                    counts["manual_checks"] += 1
+
                 if "id" in keys and r["id"] is not None:
                     conn_v2.execute(
                         """
                         INSERT OR IGNORE INTO screening_log
-                        (id, timestamp, user_id, auth_provider, inputs, result, score, duration_ms)
-                        VALUES (?, ?, ?, 'windows_fallback', ?, ?, ?, ?)
+                        (id, timestamp, user_id, auth_provider, mode, search_type, inputs, result, score, duration_ms)
+                        VALUES (?, ?, ?, 'windows_fallback', ?, ?, ?, ?, ?, ?)
                         """,
-                        (r["id"], ts_val, user_val, inputs_val, res_val, score_val, dur_val),
+                        (r["id"], ts_val, user_val, mode_val, st_val, inputs_val, res_val, score_val, dur_val),
                     )
                 else:
                     conn_v2.execute(
                         """
                         INSERT INTO screening_log
-                        (timestamp, user_id, auth_provider, inputs, result, score, duration_ms)
-                        VALUES (?, ?, 'windows_fallback', ?, ?, ?, ?)
+                        (timestamp, user_id, auth_provider, mode, search_type, inputs, result, score, duration_ms)
+                        VALUES (?, ?, 'windows_fallback', ?, ?, ?, ?, ?, ?)
                         """,
-                        (ts_val, user_val, inputs_val, res_val, score_val, dur_val),
+                        (ts_val, user_val, mode_val, st_val, inputs_val, res_val, score_val, dur_val),
                     )
                 counts["screening_logs"] += 1
+
+        if _table_exists(conn_v1, "screening_hits"):
+            rows = conn_v1.execute("SELECT * FROM screening_hits").fetchall()
+            for r in rows:
+                keys = r.keys()
+                conn_v2.execute(
+                    """
+                    INSERT INTO screening_hits
+                    (log_id, source, source_id, tier, score, matched_name, primary_name, reason_code, is_top_hit)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        int(r["log_id"] or 0) if "log_id" in keys else 0,
+                        (r["source"] if "source" in keys else "") or "",
+                        (r["source_id"] if "source_id" in keys else "") or "",
+                        (r["tier"] if "tier" in keys else "NO_MATCH") or "NO_MATCH",
+                        float(r["score"] or 0.0) if "score" in keys else 0.0,
+                        (r["matched_name"] if "matched_name" in keys else "") or "",
+                        (r["primary_name"] if "primary_name" in keys else "") or "",
+                        (r["reason_code"] if "reason_code" in keys else "") or "",
+                        int(r["is_top_hit"] or 0) if "is_top_hit" in keys else 0,
+                    ),
+                )
+                counts["screening_hits"] += 1
 
         if _table_exists(conn_v1, "ownership_checks"):
             rows = conn_v1.execute("SELECT * FROM ownership_checks").fetchall()
             for r in rows:
                 keys = r.keys()
+                preparer = (r["preparer"] if "preparer" in keys and r["preparer"] else "unknown")
+                ts_val = (r["timestamp"] if "timestamp" in keys and r["timestamp"] else "")
+                prepared_record = f"Prepared by {preparer} at {ts_val}" if ts_val else f"Prepared by {preparer}"
                 conn_v2.execute(
                     """
                     INSERT INTO ownership_checks
-                    (target_name, timestamp, status, preparer_id, reviewer_id, ofac_verdict, holdings_json)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    (target_name, timestamp, status, prepared_by, prepared_at, prepared_record, ofac_verdict, holdings_json)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         r["target_name"] if "target_name" in keys else "",
-                        r["timestamp"] if "timestamp" in keys and r["timestamp"] else "",
-                        r["status"] if "status" in keys and r["status"] else "DRAFT",
-                        r["preparer"] if "preparer" in keys and r["preparer"] else "unknown",
-                        r["reviewer"] if "reviewer" in keys else None,
+                        ts_val,
+                        r["status"] if "status" in keys and r["status"] else "Prepared",
+                        preparer,
+                        ts_val,
+                        prepared_record,
                         r["ofac_verdict"] if "ofac_verdict" in keys else None,
                         r["data_json"] if "data_json" in keys and r["data_json"] else "[]",
                     ),
                 )
                 counts["ownership_checks"] += 1
+
+        if _table_exists(conn_v1, "ownership_parties"):
+            rows = conn_v1.execute("SELECT * FROM ownership_parties").fetchall()
+            for r in rows:
+                keys = r.keys()
+                conn_v2.execute(
+                    """
+                    INSERT INTO ownership_parties
+                    (check_id, party_name, entity_type, direct_pct, effective_pct, is_blocked, blocked_source, disposition)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        int(r["check_id"] or 0) if "check_id" in keys else 0,
+                        (r["party_name"] if "party_name" in keys else "") or "",
+                        (r["entity_type"] if "entity_type" in keys else "company") or "company",
+                        float(r["direct_pct"] or 0.0) if "direct_pct" in keys else 0.0,
+                        float(r["effective_pct"] or 0.0) if "effective_pct" in keys else 0.0,
+                        int(r["is_blocked"] or 0) if "is_blocked" in keys else 0,
+                        (r["blocked_source"] if "blocked_source" in keys else "") or "",
+                        (r["disposition"] if "disposition" in keys else "Unresolved") or "Unresolved",
+                    ),
+                )
+                counts["ownership_parties"] += 1
+
+        if _table_exists(conn_v1, "source_events"):
+            rows = conn_v1.execute("SELECT * FROM source_events").fetchall()
+            for r in rows:
+                keys = r.keys()
+                conn_v2.execute(
+                    """
+                    INSERT INTO source_events
+                    (timestamp, source_id, event_type, status, details, record_count, content_hash)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        (r["timestamp"] if "timestamp" in keys else "") or "",
+                        (r["source_id"] if "source_id" in keys else "") or "",
+                        (r["event_type"] if "event_type" in keys else "refresh") or "refresh",
+                        (r["status"] if "status" in keys else "OK") or "OK",
+                        (r["details"] if "details" in keys else "") or "",
+                        int(r["record_count"] or 0) if "record_count" in keys else 0,
+                        (r["content_hash"] if "content_hash" in keys else "") or "",
+                    ),
+                )
+                counts["source_events"] += 1
 
         if _table_exists(conn_v1, "records"):
             rows = conn_v1.execute("SELECT * FROM records").fetchall()

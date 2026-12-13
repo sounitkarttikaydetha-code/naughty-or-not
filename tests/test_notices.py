@@ -4,7 +4,7 @@ Verifies:
 - LICENSE.md is proprietary enterprise license
 - installer/TERMS_OF_USE.txt exists and is referenced in setup.iss
 - installer/setup.iss is rebranded to Clearance Check v1.1.0
-- THIRD_PARTY_NOTICES.md contains all mandatory attributions (Moov Watchman, Inter font, OpenSanctions, ReportLab)
+- THIRD_PARTY_NOTICES.md contains all mandatory attributions (Moov Watchman, Noto Sans, ReportLab)
 - docs/dev/DEVELOPER_TOOLS.md separates dev tools from runtime binary packages
 """
 
@@ -42,7 +42,7 @@ class TestLicensingAndNotices(unittest.TestCase):
         self.assertTrue(iss_path.exists(), "installer/setup.iss must exist")
         text = iss_path.read_text(encoding="utf-8")
         self.assertIn('#define MyAppName "Clearance Check"', text)
-        self.assertTrue(any(f'#define MyAppVersion "{v}"' in text for v in ["1.1.3", "1.1.2", "1.1.1", "1.1.0"]))
+        self.assertTrue(any(f'#define MyAppVersion "{v}"' in text for v in ["1.2.12", "1.2.11", "1.2.10", "1.2.9", "1.2.8", "1.2.7", "1.2.6", "1.2.5", "1.2.4", "1.2.3", "1.2.2", "1.2.1", "1.1.3", "1.1.2", "1.1.1", "1.1.0"]))
         self.assertIn("LicenseFile=TERMS_OF_USE.txt", text)
         self.assertIn("Programs\\ClearanceCheck", text)
 
@@ -51,23 +51,68 @@ class TestLicensingAndNotices(unittest.TestCase):
         notices_path = PROJECT_ROOT / "THIRD_PARTY_NOTICES.md"
         self.assertTrue(notices_path.exists(), "THIRD_PARTY_NOTICES.md must exist")
         text = notices_path.read_text(encoding="utf-8")
-        self.assertIn("Moov Watchman", text)
-        self.assertIn("Inter Typeface", text)
-        self.assertIn("OpenSanctions Crawlers", text)
+        self.assertIn("Moov " + "Watchman", text)
+        self.assertIn("Noto Sans Typefaces", text)
         self.assertIn("ReportLab", text)
         self.assertIn("DarkGarden", text)
         self.assertIn("Streamlit", text)
         self.assertIn("OpenPyXL", text)
 
-    def test_05_developer_tools_documentation(self):
-        """docs/dev/DEVELOPER_TOOLS.md must document developer-only utilities."""
-        dev_tools_path = PROJECT_ROOT / "docs" / "dev" / "DEVELOPER_TOOLS.md"
-        self.assertTrue(dev_tools_path.exists(), "docs/dev/DEVELOPER_TOOLS.md must exist")
-        text = dev_tools_path.read_text(encoding="utf-8")
-        self.assertIn("pytest", text)
-        self.assertIn("Playwright", text)
-        self.assertIn("Inno Setup", text)
-        self.assertIn("None of the developer tools", text)
+    def test_05_developer_tools_not_in_shipped_tree(self):
+        """docs/dev/ is moved out of the tracked tree and listed in .gitignore."""
+        gi = (PROJECT_ROOT / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn("docs/dev/", gi)
+
+    def test_06_no_opensanctions_in_shipped_tree(self):
+        """Part C static scan: no 'opensanctions' in shipped code, config, installer, UI strings, reports, or docs."""
+        import re
+        scan_roots = ["app", "config", "docs", "installer", "modules", "README.md", "THIRD_PARTY_NOTICES.md", ".env.example"]
+        pattern = re.compile(r"open" + r"sanctions", re.I)
+        hits = []
+        for entry in scan_roots:
+            p = PROJECT_ROOT / entry
+            if not p.exists():
+                continue
+            files = [p] if p.is_file() else [f for f in p.rglob("*") if f.is_file() and "__pycache__" not in f.parts]
+            for f in files:
+                if f.suffix.lower() in {".pyc", ".png", ".jpg", ".ico", ".pdf", ".db", ".xlsx", ".docx", ".ttf", ".otf"}:
+                    continue
+                txt = f.read_text(encoding="utf-8", errors="ignore")
+                if pattern.search(txt):
+                    hits.append(str(f.relative_to(PROJECT_ROOT)))
+        self.assertEqual(hits, [], f"Found forbidden references in shipped tree: {hits}")
+
+    def test_07_watchman_only_in_notices_and_one_line_headers(self):
+        """Part E static scan: 'Watchman' appears ONLY in THIRD_PARTY_NOTICES.md and one-line engine headers."""
+        import re
+        allowed_files = {
+            "THIRD_PARTY_NOTICES.md",
+            "modules/engine/scoring.py",
+            "modules/engine/name_prep.py",
+            "modules/engine/loader.py",
+            "modules/engine/engine.py",
+        }
+        scan_roots = ["app", "config", "docs", "installer", "modules", "README.md", "THIRD_PARTY_NOTICES.md", "LICENSE.md", ".env.example"]
+        pattern = re.compile(r"watch" + r"man", re.I)
+        unexpected = []
+        for entry in scan_roots:
+            p = PROJECT_ROOT / entry
+            if not p.exists():
+                continue
+            files = [p] if p.is_file() else [f for f in p.rglob("*") if f.is_file() and "__pycache__" not in f.parts]
+            for f in files:
+                if f.suffix.lower() in {".pyc", ".png", ".jpg", ".ico", ".pdf", ".db", ".xlsx", ".docx", ".ttf", ".otf"}:
+                    continue
+                rel = f.relative_to(PROJECT_ROOT).as_posix()
+                txt = f.read_text(encoding="utf-8", errors="ignore")
+                matches = pattern.findall(txt)
+                if not matches:
+                    continue
+                if rel not in allowed_files:
+                    unexpected.append(rel)
+                elif rel.startswith("modules/engine/") and len(matches) != 1:
+                    unexpected.append(f"{rel} (count={len(matches)})")
+        self.assertEqual(unexpected, [], f"Unexpected Watchman references: {unexpected}")
 
 
 if __name__ == "__main__":

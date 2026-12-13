@@ -2,11 +2,9 @@
 1. First Schedule: Terrorist Organisations (Section 35) - PDF
 2. Fourth Schedule: Terrorist Individuals (Section 35) - HTML/paginated
 3. Unlawful Associations: Section 3 UAPA - HTML/paginated
-
-Incorporates OpenSanctions MIT crawler mapping logic for splitting sub-groups,
-fronts, wings, and alias extraction.
 """
 
+from datetime import datetime
 import json
 import logging
 import re
@@ -15,6 +13,103 @@ from typing import Any, Dict, List, Optional
 from pypdf import PdfReader
 
 logger = logging.getLogger(__name__)
+
+NOT_STATED = "Not stated by publisher"
+
+
+def _normalize_date_str(raw: str) -> Optional[str]:
+    """Normalize a date string to YYYY-MM-DD, or return None."""
+    s = re.sub(r"\s+", " ", (raw or "").strip()).rstrip(".,;")
+    if not s:
+        return None
+    if re.match(r"^\d{4}-\d{2}-\d{2}$", s):
+        try:
+            datetime.strptime(s, "%Y-%m-%d")
+            return s
+        except ValueError:
+            return None
+    s_clean = s.replace(",", "")
+    for fmt in ("%d.%m.%Y", "%d/%m/%Y", "%d-%m-%Y", "%d %B %Y", "%d %b %Y", "%B %d %Y", "%b %d %Y"):
+        try:
+            return datetime.strptime(s_clean, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return None
+
+
+def _extract_date_from_text(text: str) -> Optional[str]:
+    """Extract the most relevant 'as on' / 'updated on' / notification date from text."""
+    if not text:
+        return None
+    for cue in (
+        r"(?:updated\s+on|last\s+updated|as\s+on)\s*[:\-]?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},\s+\d{4})",
+    ):
+        matches = re.findall(cue, text, re.I)
+        parsed = [d for m in matches if (d := _normalize_date_str(m))]
+        if parsed:
+            return max(parsed)
+
+    notif_matches = re.findall(
+        r"\bdated\s*[:\-]?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},\s+\d{4})",
+        text,
+        re.I,
+    )
+    parsed_notif = [d for m in notif_matches if (d := _normalize_date_str(m))]
+    if parsed_notif:
+        return max(parsed_notif)
+    return None
+
+
+def _extract_date_from_pdf(reader: PdfReader, full_text: str) -> str:
+    """Extract publication date from PDF text or PDF metadata."""
+    text_date = _extract_date_from_text(full_text)
+    if text_date:
+        return text_date
+    meta = getattr(reader, "metadata", None) or {}
+    for key in ("/ModDate", "/CreationDate"):
+        val = str(meta.get(key) or "")
+        m = re.search(r"D:(\d{4})(\d{2})(\d{2})", val)
+        if m:
+            cand = f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
+            if _normalize_date_str(cand):
+                return cand
+    return NOT_STATED
+
+
+def _extract_date_from_html(content: str) -> str:
+    """Extract publication / updated date from MHA HTML or JSON content."""
+    if not content:
+        return NOT_STATED
+    m_time = re.search(
+        r"(?:Updated\s+On\s*:?\s*|(?:class|id)=[\"'][^\"']*last-updated[^\"']*[\"'][^>]*>)\s*(?:<[^>]+>\s*){0,3}?<time[^>]*datetime=[\"'](\d{4}-\d{2}-\d{2})",
+        content,
+        re.I | re.S,
+    )
+    if m_time:
+        d = _normalize_date_str(m_time.group(1))
+        if d:
+            return d
+    stripped = re.sub(r"<[^>]+>", " ", content)
+    stripped = re.sub(r"\s+", " ", stripped)
+    text_date = _extract_date_from_text(stripped)
+    if text_date:
+        return text_date
+    return NOT_STATED
+
+def _resolve_india_file(filename: str) -> Path:
+    """Resolve an India MHA file dynamically: active downloaded lists dir first, then seed."""
+    try:
+        from modules.common.paths import get_lists_dir, get_seed_data_dir
+        active = get_lists_dir() / "india" / filename
+        if active.is_file() and active.stat().st_size > 0:
+            return active
+        seed = get_seed_data_dir() / "india" / filename
+        if seed.is_file():
+            return seed
+    except (ImportError, OSError) as exc:
+        logger.debug("India file path fallback for %s: %s", filename, exc)
+    return Path(__file__).resolve().parent.parent.parent / "data" / "india" / filename
+
 
 def _resolve_india_data_dir() -> Path:
     try:
@@ -25,8 +120,8 @@ def _resolve_india_data_dir() -> Path:
         seed = get_seed_data_dir() / "india"
         if seed.is_dir():
             return seed
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logger.debug("India data dir fallback: %s", exc)
     return Path(__file__).resolve().parent.parent.parent / "data" / "india"
 
 DATA_DIR = _resolve_india_data_dir()
@@ -34,19 +129,16 @@ DATA_DIR = _resolve_india_data_dir()
 SOURCES = {
     "first_schedule": {
         "local_file": DATA_DIR / "first_schedule.pdf",
-        "publication_date": "2026-10-01",
         "url": "https://www.mha.gov.in/files/documents/List46TerroristOrganisationsWebsite.pdf",
     },
     "fourth_schedule": {
         "local_file": DATA_DIR / "fourth_schedule_all_pages.html",
         "fallback_json": DATA_DIR / "individuals_all.json",
-        "publication_date": "2026-07-04",
         "url": "https://www.mha.gov.in/individuals-terrorists-fourth-schedule-unlawful-activities-prevention-act",
     },
     "unlawful_associations": {
         "local_file": DATA_DIR / "unlawful_associations_all_pages.html",
         "fallback_json": DATA_DIR / "unlawful_associations_all.json",
-        "publication_date": "2025-03-17",
         "url": "https://www.mha.gov.in/unlawful-associations-section3-unlawful-activities-prevention-act-1967",
     },
 }
@@ -78,18 +170,20 @@ def parse_first_schedule(pdf_path: Optional[Path] = None) -> Dict[str, Any]:
       {
         "status": "OK" | "FAILED",
         "error": Optional[str],
-        "last_good_date": "2026-10-01",
+        "publication_date": str,
+        "last_good_date": str,
         "entities": [ ... ]
       }
     """
-    path = pdf_path or SOURCES["first_schedule"]["local_file"]
-    last_good_date = SOURCES["first_schedule"]["publication_date"]
+    path = pdf_path or _resolve_india_file("first_schedule.pdf")
+    last_good_date = NOT_STATED
 
     if not path.is_file():
         logger.warning(f"First Schedule PDF not found at {path}")
         return {
             "status": "FAILED",
             "error": f"File not found: {path}",
+            "publication_date": last_good_date,
             "last_good_date": last_good_date,
             "entities": [],
         }
@@ -98,7 +192,8 @@ def parse_first_schedule(pdf_path: Optional[Path] = None) -> Dict[str, Any]:
 
     try:
         reader = PdfReader(str(path))
-        full_text = "\n".join(page.extract_text() for page in reader.pages)
+        full_text = "\n".join(page.extract_text() or "" for page in reader.pages)
+        last_good_date = _extract_date_from_pdf(reader, full_text)
 
         # Parse numbered rows: 1. Babbar Khalsa ...
         lines = full_text.splitlines()
@@ -136,10 +231,10 @@ def parse_first_schedule(pdf_path: Optional[Path] = None) -> Dict[str, Any]:
             # Strip trailing boilerplate
             clean_row = CLEAN_BOILERPLATE_RE.sub("", raw_name).strip().rstrip(".")
 
-            # Special split handling per OpenSanctions MIT crawler
+            # Special split handling for sub-groups and fronts
             if num == 5:
                 # Lashkar-E-Taiba/Pasban-E-Ahle Hadis/ The Resistance Front
-                # OpenSanctions: Lashkar-E-Taiba with aliases Pasban-E-Ahle Hadis, The Resistance Front
+                # Lashkar-E-Taiba with aliases Pasban-E-Ahle Hadis, The Resistance Front
                 # Also treat The Resistance Front as front entity with parent Lashkar-E-Taiba
                 entities.append({
                     "id": f"IN-UAPA-ORG-{num}",
@@ -253,6 +348,7 @@ def parse_first_schedule(pdf_path: Optional[Path] = None) -> Dict[str, Any]:
         return {
             "status": "FAILED",
             "error": str(e),
+            "publication_date": last_good_date,
             "last_good_date": last_good_date,
             "entities": [],
         }
@@ -260,6 +356,7 @@ def parse_first_schedule(pdf_path: Optional[Path] = None) -> Dict[str, Any]:
     return {
         "status": "OK",
         "error": None,
+        "publication_date": last_good_date,
         "last_good_date": last_good_date,
         "entities": entities,
     }
@@ -272,27 +369,29 @@ def parse_fourth_schedule(html_path: Optional[Path] = None, allow_fallback: bool
       {
         "status": "OK" | "FAILED",
         "error": Optional[str],
-        "last_good_date": "2026-07-04",
+        "publication_date": str,
+        "last_good_date": str,
         "entities": [ ... ]
       }
     """
-    path = html_path or SOURCES["fourth_schedule"]["local_file"]
-    fallback = SOURCES["fourth_schedule"]["fallback_json"]
-    last_good_date = SOURCES["fourth_schedule"]["publication_date"]
+    path = html_path or _resolve_india_file("fourth_schedule_all_pages.html")
+    fallback = _resolve_india_file("individuals_all.json")
+    last_good_date = NOT_STATED
 
     raw_records: List[str] = []
 
     if path.is_file():
         try:
             content = path.read_text(encoding="utf-8", errors="ignore")
+            last_good_date = _extract_date_from_html(content)
             # If the file happens to be JSON (e.g. individuals_all.json)
             if content.strip().startswith("[") or content.strip().startswith("{"):
                 try:
                     jdata = json.loads(content)
                     if isinstance(jdata, list):
                         raw_records = [str(x) for x in jdata if x]
-                except Exception:
-                    pass
+                except (ValueError, TypeError) as exc:
+                    logger.debug("India JSON parse fallback to HTML for %s: %s", path, exc)
             if not raw_records:
                 matches = re.findall(
                     r'<div[^>]*class="[^"]*documentRecordTitle[^"]*"[^>]*>(.*?)</div>',
@@ -322,16 +421,16 @@ def parse_fourth_schedule(html_path: Optional[Path] = None, allow_fallback: bool
                     clean_t = " ".join(re.sub(r"<[^>]+>", " ", m).split())
                     if clean_t and clean_t not in full_found:
                         full_found.append(clean_t)
-            except Exception:
-                pass
+            except OSError as exc:
+                logger.warning("Failed reading %s: %s", all_pages, exc)
         if len(full_found) < 50 and fallback.is_file():
             try:
                 fb_data = json.load(fallback.open(encoding="utf-8"))
                 for fb in fb_data:
                     if fb not in full_found:
                         full_found.append(fb)
-            except Exception:
-                pass
+            except (OSError, ValueError) as exc:
+                logger.warning("Failed reading fallback %s: %s", fallback, exc)
         if full_found:
             for r in raw_records:
                 if r not in full_found:
@@ -342,6 +441,7 @@ def parse_fourth_schedule(html_path: Optional[Path] = None, allow_fallback: bool
         return {
             "status": "FAILED",
             "error": f"No records found in {path} or fallback",
+            "publication_date": last_good_date,
             "last_good_date": last_good_date,
             "entities": [],
         }
@@ -391,6 +491,7 @@ def parse_fourth_schedule(html_path: Optional[Path] = None, allow_fallback: bool
     return {
         "status": "OK",
         "error": None,
+        "publication_date": last_good_date,
         "last_good_date": last_good_date,
         "entities": entities,
     }
@@ -398,7 +499,7 @@ def parse_fourth_schedule(html_path: Optional[Path] = None, allow_fallback: bool
 
 def parse_unlawful_associations(html_path: Optional[Path] = None, allow_fallback: bool = True) -> Dict[str, Any]:
     """Parse Unlawful Associations under Section 3 of UAPA.
-    Applies OpenSanctions MIT splitting for sub-groups, fronts, and wings:
+    Applies splitting for sub-groups, fronts, and wings:
       - Meitei Extremist Organizations of Manipur (PLA, RPF, UNLF, MPA, PREPAK, Red Army, KCP, KYKL, CorCom, ASUK)
       - Popular Front of India (PFI) and its associates/affiliates/fronts (CFI, RIF, etc.)
       - JKPL factions
@@ -406,19 +507,21 @@ def parse_unlawful_associations(html_path: Optional[Path] = None, allow_fallback
       {
         "status": "OK" | "FAILED",
         "error": Optional[str],
-        "last_good_date": "2025-03-17",
+        "publication_date": str,
+        "last_good_date": str,
         "entities": [ ... ]
       }
     """
-    path = html_path or SOURCES["unlawful_associations"]["local_file"]
-    fallback = SOURCES["unlawful_associations"]["fallback_json"]
-    last_good_date = SOURCES["unlawful_associations"]["publication_date"]
+    path = html_path or _resolve_india_file("unlawful_associations_all_pages.html")
+    fallback = _resolve_india_file("unlawful_associations_all.json")
+    last_good_date = NOT_STATED
 
     raw_records: List[str] = []
 
     if path.is_file():
         try:
             content = path.read_text(encoding="utf-8", errors="ignore")
+            last_good_date = _extract_date_from_html(content)
             matches = re.findall(
                 r'<div[^>]*class="[^"]*documentRecordTitle[^"]*"[^>]*>(.*?)</div>',
                 content,
@@ -446,16 +549,16 @@ def parse_unlawful_associations(html_path: Optional[Path] = None, allow_fallback
                     clean_t = " ".join(re.sub(r"<[^>]+>", " ", m).split())
                     if clean_t and clean_t not in full_found:
                         full_found.append(clean_t)
-            except Exception:
-                pass
+            except OSError as exc:
+                logger.warning("Failed reading %s: %s", all_pages, exc)
         if len(full_found) < 20 and fallback.is_file():
             try:
                 fb_data = json.load(fallback.open(encoding="utf-8"))
                 for fb in fb_data:
                     if fb not in full_found:
                         full_found.append(fb)
-            except Exception:
-                pass
+            except (OSError, ValueError) as exc:
+                logger.warning("Failed reading fallback %s: %s", fallback, exc)
         if full_found:
             for r in raw_records:
                 if r not in full_found:
@@ -466,6 +569,7 @@ def parse_unlawful_associations(html_path: Optional[Path] = None, allow_fallback
         return {
             "status": "FAILED",
             "error": f"No records found in {path} or fallback",
+            "publication_date": last_good_date,
             "last_good_date": last_good_date,
             "entities": [],
         }
@@ -489,7 +593,7 @@ def parse_unlawful_associations(html_path: Optional[Path] = None, allow_fallback
                 "source_url": SOURCES["unlawful_associations"]["url"],
             })
 
-            # Sub-groups and wings from OpenSanctions mapping & S.O. 4899(E)
+            # Sub-groups and wings per S.O. 4899(E)
             meitei_groups = [
                 ("Peoples' Liberation Army", ["PLA"], "Peoples' Liberation Army (PLA)"),
                 ("Revolutionary Peoples' Front", ["RPF"], "Revolutionary Peoples' Front (RPF)"),
@@ -597,6 +701,7 @@ def parse_unlawful_associations(html_path: Optional[Path] = None, allow_fallback
     return {
         "status": "OK",
         "error": None,
+        "publication_date": last_good_date,
         "last_good_date": last_good_date,
         "entities": entities,
     }

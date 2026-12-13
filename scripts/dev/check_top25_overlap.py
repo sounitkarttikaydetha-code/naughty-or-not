@@ -12,15 +12,15 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 from modules.screening.tiering import screen_query_all_lists, SOURCE_LISTS
 from scripts.dev.run_parity_check import TEST_QUERIES
 
 
 def run_overlap_check():
     sys.stdout.reconfigure(encoding="utf-8")
-    py_client = WatchmanClient(engine="python")
-    wm_client = WatchmanClient(engine="watchman")
+    py_client = ScreeningClient(engine="python")
+    wm_client = ScreeningClient(engine="watchman")
 
     jaccard_scores = []
     set_overlaps = []

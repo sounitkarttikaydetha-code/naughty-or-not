@@ -43,8 +43,8 @@ def _resolve_canary_file() -> Path:
         b = get_base_dir()
         candidates.append(b / "config" / "canary_records.yaml")
         candidates.append(b / "_internal" / "config" / "canary_records.yaml")
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logger.debug("Canary path fallback: %s", exc)
     candidates.extend([
         Path(__file__).resolve().parent.parent.parent / "config" / "canary_records.yaml",
         Path(__file__).resolve().parent.parent.parent / "tests" / "fixtures" / "canary" / "canary_records.yaml",
@@ -68,8 +68,8 @@ def _resolve_probes_file() -> Path:
         b = get_base_dir()
         candidates.append(b / "config" / "self_test_probes.yaml")
         candidates.append(b / "_internal" / "config" / "self_test_probes.yaml")
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logger.debug("Self-test probes path fallback: %s", exc)
     candidates.append(Path(__file__).resolve().parent.parent.parent / "config" / "self_test_probes.yaml")
     for cand in candidates:
         if cand.is_file():
@@ -219,7 +219,7 @@ def run_layer2_sampled_probes(
         # Fallback to engine if records table not yet populated
         if not rows:
             try:
-                from modules.watchman.client import get_python_engine
+                from modules.engine_client.client import get_python_engine
                 eng = get_python_engine()
                 for src_id, entities in eng.records_by_source.items():
                     for rec in entities:
@@ -229,8 +229,8 @@ def run_layer2_sampled_probes(
                                 break
                     if len(rows) >= sample_size:
                         break
-            except Exception:
-                pass
+            except (ImportError, OSError, RuntimeError) as exc:
+                logger.debug("Self-test in-memory sample fallback skipped: %s", exc)
 
         for name, sid, et in rows:
             # Self-match verification
@@ -324,22 +324,22 @@ def run_layer3_named_probes(
                     cursor.execute("SELECT primary_name FROM records WHERE primary_name LIKE ? LIMIT 1", (f"%{name}%",))
                     if cursor.fetchone():
                         found = True
-                except Exception:
-                    pass
+                except (OSError, RuntimeError) as exc:
+                    logger.debug("Self-test SQLite probe lookup skipped for %s: %s", name, exc)
 
             if not found:
                 # Check active Python screening engine
                 try:
                     if eng is None:
-                        from modules.watchman.client import get_python_engine
+                        from modules.engine_client.client import get_python_engine
                         eng = get_python_engine()
                     s_res = eng.search(name)
                     res_obj = s_res.get("results")
                     ents = res_obj.get("entities", []) if isinstance(res_obj, dict) else (res_obj or [])
                     if ents:
                         found = True
-                except Exception:
-                    pass
+                except (ImportError, OSError, RuntimeError) as exc:
+                    logger.debug("Self-test engine probe lookup failed for %s: %s", name, exc)
 
             if found:
                 matched_count += 1

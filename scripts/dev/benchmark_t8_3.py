@@ -6,8 +6,8 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from modules.watchman.client import WatchmanClient, get_python_engine
-import modules.watchman.client as wc
+from modules.engine_client.client import ScreeningClient, get_python_engine
+import modules.engine_client.client as wc
 from modules.screening.tiering import screen_query_all_lists
 
 print("=" * 60)
@@ -27,14 +27,14 @@ print(f"1. Engine Load from Disk Cache (Target: <= 10.0 s):")
 print(f"   Min: {min(load_times):.3f} s, Median: {statistics.median(load_times):.3f} s, Max: {max(load_times):.3f} s")
 assert statistics.median(load_times) <= 10.0, "Cold start exceeded 10.0s target"
 
-client = WatchmanClient(engine="python")
+client = ScreeningClient(engine="python")
 
 # 2. First search after cold launch (load + search)
 first_search_times = []
 for i in range(5):
     wc._singleton_python_engine = None
     t0 = time.perf_counter()
-    c = WatchmanClient(engine="python")
+    c = ScreeningClient(engine="python")
     res = screen_query_all_lists("Jaipur International Airport Limited", client=c, query_type="organisation")
     dt = time.perf_counter() - t0
     first_search_times.append(dt)

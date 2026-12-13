@@ -8,7 +8,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 import rapidfuzz.distance.JaroWinkler as rjw
 import unicodedata
 
@@ -188,7 +188,7 @@ def score_entity(query: str, entity: dict) -> float:
     return best_match * 0.81225
 
 if __name__ == "__main__":
-    client = WatchmanClient()
+    client = ScreeningClient()
     for test_q in ["Sberbank", "VTB Bank", "Aeroflot"]:
         print(f"\n=== Query: {test_q} ===")
         res = client.search(test_q, min_match=0.70, limit=5)

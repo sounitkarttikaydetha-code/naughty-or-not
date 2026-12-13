@@ -25,7 +25,6 @@ import unittest
 from modules.ownership.models import (
     Counterparty,
     ControlRelation,
-    FourEyesReview,
     Holding,
     KeyPerson,
     OwnershipNode,
@@ -273,21 +272,31 @@ class TestUBOAdvanced(unittest.TestCase):
         self.assertEqual(res.natural_person_ubos[0]["name"], "Vikram Malhotra")
         self.assertEqual(res.natural_person_ubos[0]["role"], "Senior Managing Official")
 
-    def test_we10_four_eyes_user_separation_and_due_date(self):
-        """Test four-eyes review user separation validation and review-due date calculation."""
-        review = FourEyesReview(preparer="Analyst A", reviewer="Analyst A")
-        sep_ok, sep_msg = review.validate_user_separation()
-        self.assertFalse(sep_ok)
-        self.assertIn("Four-Eyes Violation", sep_msg)
+    def test_we10_eu_control_indicator_and_uk_multilevel_lookthrough(self):
+        """EU board/control relation gives Control indicator: assess; UK look-through follows >2 levels."""
+        # EU control indicator without >=50% ownership
+        cr = ControlRelation(controller_name="Listed Director", target_name="Target", control_type="board_seat", is_blocked=True, blocked_source="eu_csl")
+        res_eu = self.engine.evaluate_structure(Counterparty(name="Target"), [], control_relations=[cr], auto_screen=False)
+        self.assertFalse(res_eu.eu_blocked)
+        self.assertTrue(res_eu.eu_control_indicator)
+        self.assertEqual(res_eu.eu_verdict.get("verdict_text"), "Control indicator: assess (EU)")
 
-        review_diff = FourEyesReview(preparer="Analyst A", reviewer="Officer B")
-        sep_ok_diff, _ = review_diff.validate_user_separation()
-        self.assertTrue(sep_ok_diff)
+        # UK 3-level look-through (>50% at each hop)
+        holdings = [
+            Holding(shareholder_name="MidCo", entity_name="Target", share_pct=60.0),
+            Holding(shareholder_name="TopCo", entity_name="MidCo", share_pct=60.0),
+            Holding(shareholder_name="UK Listed Owner", entity_name="TopCo", share_pct=60.0, is_blocked=True, blocked_source="uk_csl"),
+        ]
+        res_uk = self.engine.evaluate_structure(Counterparty(name="Target"), holdings, auto_screen=False)
+        self.assertTrue(res_uk.uk_blocked)
+        self.assertTrue(res_uk.uk_condition_1_shares)
+        self.assertTrue(bool(res_uk.prepared_by))
+        self.assertTrue(bool(res_uk.prepared_at))
 
-        # Due date: 6 months if sanctions criteria met, 12 months if clear
-        h_blocked = [Holding(shareholder_name="Sanctioned Co", entity_name="Target", share_pct=50.0, is_blocked=True, blocked_source="us_ofac")]
-        res_b = self.engine.evaluate_structure(Counterparty(name="Target"), h_blocked, auto_screen=False)
-        self.assertTrue(res_b.disposition.review_due_date != "")
+        # UK strictly >50% boundary: exact 50.0% must NOT trigger uk_blocked
+        h_50 = [Holding(shareholder_name="UK 50 Owner", entity_name="Target", share_pct=50.0, is_blocked=True, blocked_source="uk_csl")]
+        res_uk_50 = self.engine.evaluate_structure(Counterparty(name="Target"), h_50, auto_screen=False)
+        self.assertFalse(res_uk_50.uk_blocked)
 
     def test_we11_evidence_pack_generation(self):
         """Test combined evidence pack generation (PDF and Excel)."""

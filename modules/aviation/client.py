@@ -32,8 +32,8 @@ def _resolve_aviation_data_dir() -> Path:
         seed = get_seed_data_dir() / "aviation"
         if seed.is_dir():
             return seed
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logger.debug("Aviation data dir fallback to repo data/aviation: %s", exc)
     return Path(__file__).resolve().parent.parent.parent / "data" / "aviation"
 
 DATA_DIR = _resolve_aviation_data_dir()
@@ -122,6 +122,21 @@ class AviationClient:
         self.bis_data = parse_bis_aircraft()
         self.eu_data = parse_eu_air_safety_list()
         self.faa_data = parse_faa_iasa()
+
+    def get_faa_category(self, country: str) -> str:
+        """Return 'Category 2', 'Category 1', or 'Unknown' for a country under FAA IASA."""
+        target = normalize_token(country)
+        if not target:
+            return "Unknown"
+        for item in self.faa_data.get("countries", []):
+            c_norm = normalize_token(item.get("country", ""))
+            if c_norm and (target == c_norm or c_norm in target or target in c_norm):
+                return "Category 2"
+        for item in self.faa_data.get("cat1_countries", []):
+            c_norm = normalize_token(item.get("country", ""))
+            if c_norm and (target == c_norm or c_norm in target or target in c_norm):
+                return "Category 1"
+        return "Unknown"
 
     def resolve_airline(
         self,

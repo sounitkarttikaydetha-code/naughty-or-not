@@ -267,7 +267,7 @@ def build_pdf():
         "No search data ever leaves your computer, except when you explicitly choose to check the optional "
         "hosted OpenSanctions API.<br/>"
         "<b>Storage Locations:</b> Application data, local sanction lists, logs, and generated reports reside in "
-        "<code>%LOCALAPPDATA%\\NaughtyOrNot\\</code>. Use the <i>Open reports folder</i> or <i>Open logs folder</i> "
+        "<code>%LOCALAPPDATA%\\ClearanceCheck\\</code>. Use the <i>Open reports folder</i> or <i>Open logs folder</i> "
         "buttons in Settings to view your files.<br/>"
         "<b>Technical Assistance:</b> If an error occurs, click <b>Copy details for IT</b> and email the incident reference "
         "to your IT support team.",

@@ -27,8 +27,8 @@ def _resolve_aviation_data_dir() -> Path:
         seed = get_seed_data_dir() / "aviation"
         if seed.is_dir():
             return seed
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logger.debug("Aviation parser data dir fallback to repo data/aviation: %s", exc)
     return Path(__file__).resolve().parent.parent.parent / "data" / "aviation"
 
 DATA_DIR = _resolve_aviation_data_dir()
@@ -113,32 +113,31 @@ def check_and_refresh_sources(force: bool = False) -> None:
 
         logger.info(f"Checking update for {info['name']} from {info['url']}")
         try:
-            req = urllib.request.Request(
-                info["url"],
-                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-            )
-            # Add conditional headers if available
+            import requests
+            from modules.common.http_client import safe_http_get, is_allowed_https_url
+            req_headers: Dict[str, str] = {}
             if entry.get("etag"):
-                req.add_header("If-None-Match", entry["etag"])
+                req_headers["If-None-Match"] = entry["etag"]
             if entry.get("last_modified"):
-                req.add_header("If-Modified-Since", entry["last_modified"])
+                req_headers["If-Modified-Since"] = entry["last_modified"]
 
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                new_etag = resp.headers.get("ETag")
-                new_last_mod = resp.headers.get("Last-Modified")
-                content = resp.read()
-
+            resp = safe_http_get(info["url"], headers=req_headers, timeout=15)
+            new_etag = resp.headers.get("ETag")
+            new_last_mod = resp.headers.get("Last-Modified")
+            content = resp.content
+            if resp.status_code == 304:
+                entry["last_checked"] = now_iso
+                meta[key] = entry
+            else:
                 new_hash = hashlib.sha256(content).hexdigest()
                 current_hash = compute_file_hash(info["local_file"])
 
                 if current_hash and new_hash != current_hash:
-                    # Archive existing copy
                     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
                     archive_path = ARCHIVE_DIR / f"{key}_{ts}.pdf"
                     shutil.copy2(info["local_file"], archive_path)
                     logger.info(f"Archived previous {key} to {archive_path}")
 
-                # Save new file
                 with open(info["local_file"], "wb") as f:
                     f.write(content)
 
@@ -151,35 +150,33 @@ def check_and_refresh_sources(force: bool = False) -> None:
                     "url": info["url"],
                 })
                 meta[key] = entry
-        except urllib.error.HTTPError as e:
-            if e.code == 304:
-                # Not modified
+        except requests.HTTPError as e:
+            code = e.response.status_code if e.response is not None else 0
+            if code == 304:
                 entry["last_checked"] = now_iso
                 meta[key] = entry
-            elif e.code == 404 and key == "eu_air_safety_list":
+            elif code == 404 and key == "eu_air_safety_list":
                 logger.info("EU Air Safety List URL returned 404; resolving latest download link from landing page...")
                 resolved_ok = False
                 try:
                     landing_url = "https://transport.ec.europa.eu/transport-themes/eu-air-safety-list_en"
-                    l_req = urllib.request.Request(landing_url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
-                    with urllib.request.urlopen(l_req, timeout=15) as l_resp:
-                        l_html = l_resp.read().decode("utf-8", errors="ignore")
-                        match = re.search(r'/document/download/[a-f0-9\-]+_en\?filename=air-safety-list\.pdf', l_html)
-                        if match:
-                            resolved_url = "https://transport.ec.europa.eu" + match.group(0)
-                            logger.info(f"Resolved new EU Air Safety List URL: {resolved_url}")
-                            dl_req = urllib.request.Request(resolved_url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
-                            with urllib.request.urlopen(dl_req, timeout=20) as dl_resp:
-                                content = dl_resp.read()
-                                with open(info["local_file"], "wb") as f:
-                                    f.write(content)
-                                entry.update({
-                                    "last_checked": now_iso,
-                                    "sha256": hashlib.sha256(content).hexdigest(),
-                                    "url": resolved_url,
-                                })
-                                meta[key] = entry
-                                resolved_ok = True
+                    l_resp = safe_http_get(landing_url, allowed_domains=["transport.ec.europa.eu"], timeout=15)
+                    l_html = l_resp.text
+                    match = re.search(r'/document/download/[a-f0-9\-]+_en\?filename=air-safety-list\.pdf', l_html)
+                    if match:
+                        resolved_url = "https://transport.ec.europa.eu" + match.group(0)
+                        logger.info(f"Resolved new EU Air Safety List URL: {resolved_url}")
+                        dl_resp = safe_http_get(resolved_url, allowed_domains=["transport.ec.europa.eu"], timeout=20)
+                        content = dl_resp.content
+                        with open(info["local_file"], "wb") as f:
+                            f.write(content)
+                        entry.update({
+                            "last_checked": now_iso,
+                            "sha256": hashlib.sha256(content).hexdigest(),
+                            "url": resolved_url,
+                        })
+                        meta[key] = entry
+                        resolved_ok = True
                 except Exception as res_err:
                     logger.warning(f"Failed to auto-resolve EU Air Safety List URL: {res_err}")
                 if not resolved_ok:
@@ -498,6 +495,7 @@ def parse_faa_iasa(pdf_path: Optional[Path] = None) -> Dict[str, Any]:
     path = pdf_path or SOURCES["faa_iasa"]["local_file"]
     last_good_date = SOURCES["faa_iasa"]["publication_date"]
     cat2_countries = []
+    cat1_countries = []
 
     if not path.is_file():
         logger.warning(f"FAA IASA PDF not found at {path}")
@@ -505,7 +503,8 @@ def parse_faa_iasa(pdf_path: Optional[Path] = None) -> Dict[str, Any]:
             "status": "FAILED",
             "error": f"File not found: {path}",
             "last_good_date": last_good_date,
-            "countries": []
+            "countries": [],
+            "cat1_countries": [],
         }
 
     try:
@@ -514,10 +513,14 @@ def parse_faa_iasa(pdf_path: Optional[Path] = None) -> Dict[str, Any]:
 
         lines = full_text.splitlines()
         for line in lines:
-            matches = re.findall(r'([A-Za-z\s,\-\.]+?)\s+([12])', line)
+            matches = re.findall(r'([A-Za-z\s,\-\.&]+?)\s+([12])', line)
             for country_str, cat in matches:
-                country_clean = country_str.strip().replace("incl.", "").strip()
-                if cat == "2" and country_clean:
+                country_clean = re.sub(r'\bincl\..*$', '', country_str).strip()
+                if not country_clean or country_clean.upper() in ("COUNTRY", "CATEGORY", "R119"):
+                    continue
+                if cat == "1":
+                    cat1_countries.append({"country": country_clean, "category": "1"})
+                elif cat == "2":
                     if " 1 " in country_clean:
                         country_clean = country_clean.split(" 1 ")[-1].strip()
                     elif country_clean.endswith(" 1"):
@@ -546,6 +549,7 @@ def parse_faa_iasa(pdf_path: Optional[Path] = None) -> Dict[str, Any]:
         "status": "OK",
         "error": None,
         "last_good_date": last_good_date,
-        "countries": cat2_countries
+        "countries": cat2_countries,
+        "cat1_countries": cat1_countries,
     }
 

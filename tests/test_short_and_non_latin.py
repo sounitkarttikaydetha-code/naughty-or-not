@@ -12,13 +12,13 @@ Tests:
 import pytest
 from modules.engine.name_prep import is_non_latin, get_transliteration
 from modules.screening.tiering import screen_query_all_lists
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 from modules.raw_search.engine import RawSearchEngine
 
 
 @pytest.fixture(scope="module")
-def watchman_client():
-    return WatchmanClient(engine="python")
+def screening_engine_client():
+    return ScreeningClient(engine="python")
 
 
 @pytest.fixture(scope="module")
@@ -57,10 +57,10 @@ def test_latin_detection():
         assert tl is None
 
 
-def test_non_latin_never_returns_clean_green_without_warning(watchman_client):
+def test_non_latin_never_returns_clean_green_without_warning(screening_engine_client):
     """Non-Latin input must never return ✅ without a warning."""
     # Screen Arabic 'طيران ماهان' (clean across sanctions lists)
-    res = screen_query_all_lists("طيران ماهان", client=watchman_client, query_type="airline")
+    res = screen_query_all_lists("طيران ماهان", client=screening_engine_client, query_type="airline")
     for src in ["us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl"]:
         hit = res[src]["best_hit"]
         # The list result or hit must carry the warning
@@ -79,21 +79,21 @@ def test_sberbank_finds_eu_record_in_text_search(raw_search_engine):
     assert any(r["record_id"] == "142064" or "Сбербанк" in r["text_extract"] or "Sberbank" in r["primary_name"] for r in eu_matches)
 
 
-def test_short_name_screening(watchman_client):
+def test_short_name_screening(screening_engine_client):
     """Short names (VTB, S7, IRGC) are retrieved and scored without blocking."""
     # VTB (Organisation)
-    res_vtb = screen_query_all_lists("VTB", client=watchman_client, query_type="organisation")
+    res_vtb = screen_query_all_lists("VTB", client=screening_engine_client, query_type="organisation")
     assert res_vtb["us_ofac"]["best_hit"]["tier"] == "POTENTIAL_MATCH"
     assert res_vtb["uk_csl"]["best_hit"]["tier"] == "POTENTIAL_MATCH"
     assert res_vtb["eu_csl"]["best_hit"]["tier"] == "POTENTIAL_MATCH"
 
     # S7 (Airline)
-    res_s7 = screen_query_all_lists("S7", client=watchman_client, query_type="airline")
+    res_s7 = screen_query_all_lists("S7", client=screening_engine_client, query_type="airline")
     assert res_s7["us_csl"]["best_hit"]["tier"] == "POTENTIAL_MATCH"
     assert res_s7["uk_csl"]["best_hit"]["tier"] == "POTENTIAL_MATCH"
 
     # IRGC (Organisation)
-    res_irgc = screen_query_all_lists("IRGC", client=watchman_client, query_type="organisation")
+    res_irgc = screen_query_all_lists("IRGC", client=screening_engine_client, query_type="organisation")
     assert res_irgc["us_ofac"]["best_hit"]["tier"] == "POTENTIAL_MATCH"
     assert res_irgc["uk_csl"]["best_hit"]["tier"] == "POTENTIAL_MATCH"
     assert res_irgc["eu_csl"]["best_hit"]["tier"] == "POTENTIAL_MATCH"

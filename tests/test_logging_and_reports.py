@@ -15,7 +15,7 @@ from modules.reporting.logger import (
 )
 from modules.reporting.generator import generate_reports
 from modules.screening.tiering import screen_query_all_lists
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 
 
 def test_schema_migration_backward_compatibility(tmp_path):
@@ -40,7 +40,6 @@ def test_schema_migration_backward_compatibility(tmp_path):
             top_match TEXT,
             score REAL,
             list_version TEXT,
-            opensanctions_used TEXT,
             report_file_name TEXT,
             app_version TEXT,
             acknowledged INTEGER
@@ -90,7 +89,7 @@ def test_round_trip_5_searches_and_candidate_counts(tmp_path):
     """
     test_db = tmp_path / "test_audit.db"
     conn = get_db_connection(test_db)
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
 
     test_queries = [
         ("S7 Airlines", "airline"),

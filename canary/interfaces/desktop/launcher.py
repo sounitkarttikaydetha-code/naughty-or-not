@@ -10,6 +10,7 @@ def main() -> None:
     data_dir = get_canary_data_dir()
     data_dir.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("CANARY_DATA_DIR", str(data_dir))
+    os.environ.setdefault("CLEARANCE_CHECK_DATA_DIR", str(data_dir))
     uvicorn.run("canary.interfaces.api.app:app", host="127.0.0.1", port=8000)
 
 

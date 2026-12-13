@@ -35,7 +35,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from modules.reporting.generator import generate_reports
 from modules.reporting.logger import get_db_connection, log_search
 from modules.screening.tiering import screen_query_all_lists
-from modules.watchman.client import WatchmanClient, get_python_engine
+from modules.engine_client.client import ScreeningClient, get_python_engine
 
 
 # --- Win32 Memory and Handle Utilities ---

@@ -24,12 +24,12 @@ def _get_base_data_dir() -> Path:
     try:
         from modules.common.paths import get_app_data_dir
         return get_app_data_dir()
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logging.getLogger(__name__).debug("Logger data dir fallback: %s", exc)
     if getattr(sys, "frozen", False):
         local_app = os.environ.get("LOCALAPPDATA")
         if local_app:
-            return Path(local_app) / "NaughtyOrNot"
+            return Path(local_app) / "ClearanceCheck"
     base = Path(__file__).resolve().parent.parent.parent
     try:
         test_dir = base / "logs"
@@ -41,7 +41,7 @@ def _get_base_data_dir() -> Path:
     except (OSError, PermissionError):
         local_app = os.environ.get("LOCALAPPDATA")
         if local_app:
-            return Path(local_app) / "NaughtyOrNot"
+            return Path(local_app) / "ClearanceCheck"
         return base
 
 
@@ -82,10 +82,10 @@ def emit_structured_stdout_log(
     try:
         sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
         sys.stdout.flush()
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logging.getLogger(__name__).debug("Logger data dir fallback: %s", exc)
 
-APP_VERSION = "1.1.3"
+APP_VERSION = "1.2.12"
 
 
 def get_db_connection(db_path: Optional[Path] = None) -> sqlite3.Connection:
@@ -97,8 +97,8 @@ def get_db_connection(db_path: Optional[Path] = None) -> sqlite3.Connection:
         conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute("PRAGMA synchronous=NORMAL;")
         conn.execute("PRAGMA busy_timeout = 10000;")
-    except Exception:
-        pass
+    except sqlite3.Error as exc:
+        logging.getLogger(__name__).debug("Audit DB SQLite pragma skipped: %s", exc)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS screening_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -122,7 +122,6 @@ def get_db_connection(db_path: Optional[Path] = None) -> sqlite3.Connection:
             orange_count INTEGER DEFAULT 0,
             info_count INTEGER DEFAULT 0,
             list_version TEXT,
-            opensanctions_used TEXT,
             report_file_name TEXT,
             app_version TEXT,
             acknowledged INTEGER,
@@ -257,7 +256,7 @@ def log_bulk_acknowledgement(
     user: Optional[str] = None,
     app_version: str = APP_VERSION,
 ) -> None:
-    """Log in-app acknowledgement of holding OpenSanctions written permission."""
+    """Log in-app acknowledgement of compliance terms."""
     user = user or getpass.getuser()
     machine = platform.node()
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -271,6 +270,7 @@ def log_bulk_acknowledgement(
             (now_iso, user, machine, app_version, permission_ref),
         )
         conn.commit()
+        return log_id
     finally:
         conn.close()
 
@@ -302,7 +302,6 @@ def log_search(
     inputs: Dict[str, Any],
     source_results: List[Dict[str, Any]],
     report_file_name: Optional[str] = None,
-    opensanctions_used: bool = False,
     threshold: str = "0.80 / 0.70 / 0.60",
     app_version: str = APP_VERSION,
     acknowledged: bool = True,
@@ -327,7 +326,6 @@ def log_search(
     machine = platform.node()
     now_iso = datetime.now(timezone.utc).isoformat()
     inputs_json = json.dumps(inputs)
-    os_used_str = "Y" if opensanctions_used else "N"
     ack_int = 1 if acknowledged else 0
 
     candidates = all_candidates or []
@@ -393,16 +391,16 @@ def log_search(
                 timestamp, windows_user, machine_name, mode, search_type, query_type, inputs,
                 threshold, source, sources_checked, result, top_match, score, duration_ms,
                 result_hash, candidate_count, red_count, orange_count, info_count,
-                list_version, opensanctions_used, report_file_name, app_version, acknowledged,
+                list_version, report_file_name, app_version, acknowledged,
                 phonetic_enabled, publication_date, last_verified_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 now_iso, user, machine, "screened", search_type, q_type, inputs_json,
                 threshold, "all_sources", sources_checked_json, overall_tier, top_match, float(top_score),
                 duration_ms, result_hash, candidate_count, red_count, orange_count, info_count,
-                "current", os_used_str, report_file_name or "—", app_version, ack_int,
+                "current", report_file_name or "—", app_version, ack_int,
                 ph_int, publication_date or "current", last_verified_at or "current",
             ),
         )
@@ -440,21 +438,6 @@ def log_search(
             conn.close()
 
 
-def get_total_opensanctions_credits() -> int:
-    """Read total OpenSanctions credits consumed from logs/opensanctions_usage.csv."""
-    usage_csv = LOGS_DIR / "opensanctions_usage.csv"
-    if not usage_csv.is_file():
-        return 0
-    try:
-        with open(usage_csv, "r", encoding="utf-8") as f:
-            lines = [l.strip() for l in f if l.strip()]
-        if lines and "credits" in lines[0].lower():
-            return max(0, len(lines) - 1)
-        return len(lines)
-    except Exception:
-        return 0
-
-
 def log_raw_search(
     query: str,
     options: Dict[str, Any],
@@ -477,15 +460,15 @@ def log_raw_search(
                 timestamp, windows_user, machine_name, mode, search_type, query_type, inputs,
                 threshold, source, sources_checked, result, top_match, score, duration_ms,
                 result_hash, candidate_count, red_count, orange_count, info_count,
-                list_version, opensanctions_used, report_file_name, app_version, acknowledged
+                list_version, report_file_name, app_version, acknowledged
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 now_iso, user, machine, "raw", "raw_search", "text", inputs_json,
                 "none", "raw_index", json.dumps(["raw_index"]), f"{result_count} hits", query, float(result_count),
                 0, "raw", result_count, 0, 0, result_count,
-                "current", "N", report_file_name or "—", app_version, 1,
+                "current", report_file_name or "—", app_version, 1,
             ),
         )
         conn.commit()
@@ -516,15 +499,15 @@ def log_manual_check(
                 timestamp, windows_user, machine_name, mode, search_type, query_type, inputs,
                 threshold, source, sources_checked, result, top_match, score, duration_ms,
                 result_hash, candidate_count, red_count, orange_count, info_count,
-                list_version, opensanctions_used, report_file_name, app_version, acknowledged, comment
+                list_version, report_file_name, app_version, acknowledged, comment
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 now_iso, user, machine, "manual", "manual_check", "manual", inputs_json,
                 "none", source, json.dumps([source]), result, name, 0.0, 0,
                 "manual", 1, 0, 0, 0,
-                "current", "N", report_file_name or "—", app_version, 1, comment,
+                "current", report_file_name or "—", app_version, 1, comment,
             ),
         )
         conn.commit()

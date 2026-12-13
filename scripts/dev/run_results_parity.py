@@ -1,20 +1,15 @@
 """
-Comprehensive Results Parity Verification Script for Canary.1.
-Runs:
-1. Golden regression set (21 queries)
-2. 19 agreed queries
-3. 29 independent check queries
-4. All 60 baseline queries from v1.2.1 (reviews/baseline_v1.1.3.json)
-through the FastAPI Service API (/api/v1/screen) and asserts 100% parity:
-- Identical tiers
-- Identical record IDs
-- Identical raw scores (4 decimal places)
-- Identical reason codes
+Fast-Check Results Parity Verification for Canary v2 vs stable v1.2.12.
+Runs the fast-check set (golden set, 19 agreed queries, 29 independent queries,
+and 50 stratified sampled queries with seed=20261202) through the Canary Service API
+(/api/v1/screen and /api/v1/country) and verifies exact parity on tiers, record IDs,
+raw scores (4 decimal places), reason codes, and all hit IDs.
 """
 import json
 import sys
 import time
 from pathlib import Path
+from typing import Any, Dict
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -22,135 +17,138 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from starlette.testclient import TestClient
 
-from canary.interfaces.api.app import app
 from canary.adapters.identity.oidc_client import MockOIDCProvider
+from canary.interfaces.api.app import app
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
-BASELINE_PATH = PROJECT_ROOT / "reviews" / "baseline_v1.1.3.json"
+BASELINE_PATH = PROJECT_ROOT / "reviews" / "fast_check_v1212.json"
 
 client = TestClient(app)
 mock_idp = MockOIDCProvider()
 token = mock_idp.issue_token("screener_parity", ["Screener"])
 headers = {"Authorization": f"Bearer {token}"}
 
-LIST_NAMES = ["us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl"]
+
+def _load_or_compute_baseline() -> Dict[str, Any]:
+    if BASELINE_PATH.is_file():
+        return json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
+    from scripts.dev.fast_check import run_fast_check
+    return run_fast_check()
 
 
-def run_parity():
-    print("=" * 70)
-    print("CLEARANCE CHECK CANARY.1 — RESULTS PARITY VERIFICATION")
-    print("=" * 70)
+def _parse_fast_check_key(section: str, key: str):
+    parts = key.split("::")
+    if section == "golden_29_19":
+        # format: grp::qt::query
+        grp, qt = parts[0], parts[1]
+        query = "::".join(parts[2:])
+        return query, qt, grp
+    # sample_50 format: sample50::id::category::query
+    qid, cat = parts[1], parts[2]
+    query = "::".join(parts[3:])
+    return query, cat, f"sample50:{qid}"
 
-    with open(BASELINE_PATH, "r", encoding="utf-8") as f:
-        baseline = json.load(f)
 
-    total_queries = len(baseline)
-    total_evaluations = total_queries * len(LIST_NAMES)
-    print(f"Total queries to evaluate: {total_queries}")
-    print(f"Total list evaluations:   {total_evaluations}")
-    print("-" * 70)
+def _lookup_sample_search_types() -> Dict[str, str]:
+    import csv
+    csv_path = PROJECT_ROOT / "tests" / "query_set" / "RANDOM_QUERY_SET_v1.csv"
+    out: Dict[str, str] = {}
+    if csv_path.is_file():
+        with csv_path.open("r", encoding="utf-8", newline="") as f:
+            for r in csv.DictReader(f):
+                out[r["id"]] = r["search_type"]
+    return out
 
+
+def run_parity() -> Dict[str, Any]:
+    baseline = _load_or_compute_baseline()
+    sample_types = _lookup_sample_search_types()
+
+    total_queries = 0
     tier_diffs = 0
     score_diffs = 0
     record_id_diffs = 0
     reason_diffs = 0
     mismatches = []
 
-    t0 = time.time()
+    t0 = time.perf_counter()
 
-    for idx, (key, base_entry) in enumerate(baseline.items(), start=1):
-        query = base_entry["query"]
-        q_type = base_entry.get("query_type", "organisation")
-        group = base_entry.get("group", "baseline")
+    for section in ("golden_29_19", "sample_50"):
+        entries = baseline.get(section, {})
+        for key, exp in entries.items():
+            total_queries += 1
+            query, qt_or_cat, label = _parse_fast_check_key(section, key)
+            if section == "sample_50":
+                qid = key.split("::")[1]
+                search_type = sample_types.get(qid, "All")
+            else:
+                search_type = qt_or_cat
 
-        resp = client.post(
-            "/api/v1/screen",
-            json={"query": query, "query_type": q_type},
-            headers=headers,
-        )
-        assert resp.status_code == 200, f"API returned {resp.status_code} for query '{query}'"
-        api_data = resp.json()
-        api_lists = api_data.get("lists", {})
+            if search_type.strip().lower() == "country":
+                resp = client.post("/api/v1/country", json={"country": query}, headers=headers)
+                assert resp.status_code == 200, f"Country API returned {resp.status_code} for {query!r}"
+                got_data = resp.json()
+                got_tier = str(got_data.get("overall_tier") or "CLEAR").upper()
+                got_id = ""
+                got_score = 0.0
+                got_reason = str((got_data.get("details") or {}).get("fatf_finding") or "")
+                got_all_ids = []
+            else:
+                resp = client.post(
+                    "/api/v1/screen",
+                    json={"query": query, "query_type": search_type},
+                    headers=headers,
+                )
+                assert resp.status_code == 200, f"Screen API returned {resp.status_code} for {query!r}"
+                got_data = resp.json()
+                got_tier = got_data.get("overall_label", "CLEAR")
+                got_id = str(got_data.get("top_source_id") or "")
+                got_score = round(float(got_data.get("top_score") or 0.0), 4)
+                got_reason = str(got_data.get("reason") or "")
+                got_all_ids = got_data.get("all_hit_ids") or []
 
-        for l_name in LIST_NAMES:
-            base_hit = base_entry.get("lists", {}).get(l_name, {})
-            api_hit = api_lists.get(l_name, {})
+            exp_tier = exp.get("overall_tier", "CLEAR")
+            exp_id = str(exp.get("top_source_id") or "")
+            exp_score = round(float(exp.get("top_score") or 0.0), 4)
+            exp_reason = str(exp.get("reason") or "")
+            exp_all_ids = exp.get("all_hit_ids") or []
 
-            base_tier = base_hit.get("tier", "NO_MATCH")
-            api_tier = api_hit.get("tier", "NO_MATCH")
-
-            base_score = round(float(base_hit.get("score", 0.0)), 4)
-            api_score = round(float(api_hit.get("score", 0.0)), 4)
-
-            base_id = str(base_hit.get("source_id", "—"))
-            api_id = str(api_hit.get("source_id", "—"))
-
-            base_reason = base_hit.get("reason", "none")
-            api_reason = api_hit.get("reason", "none")
-
-            has_diff = False
-            diff_detail = {}
-
-            if base_tier != api_tier:
+            diffs: Dict[str, Any] = {}
+            if got_tier != exp_tier:
                 tier_diffs += 1
-                has_diff = True
-                diff_detail["tier"] = (base_tier, api_tier)
-
-            if base_score != api_score:
-                score_diffs += 1
-                has_diff = True
-                diff_detail["score"] = (base_score, api_score)
-
-            if base_id != api_id:
+                diffs["overall_tier"] = (exp_tier, got_tier)
+            if got_id != exp_id:
                 record_id_diffs += 1
-                has_diff = True
-                diff_detail["source_id"] = (base_id, api_id)
-
-            if base_reason != api_reason:
+                diffs["top_source_id"] = (exp_id, got_id)
+            if abs(got_score - exp_score) >= 0.0001:
+                score_diffs += 1
+                diffs["top_score"] = (exp_score, got_score)
+            if got_reason != exp_reason:
                 reason_diffs += 1
-                has_diff = True
-                diff_detail["reason"] = (base_reason, api_reason)
+                diffs["reason"] = (exp_reason, got_reason)
+            if got_all_ids != exp_all_ids:
+                diffs["all_hit_ids"] = (exp_all_ids, got_all_ids)
 
-            if has_diff:
-                mismatches.append({
-                    "query": query,
-                    "query_type": q_type,
-                    "group": group,
-                    "list": l_name,
-                    "diffs": diff_detail,
-                })
+            if diffs:
+                mismatches.append({"key": key, "query": query, "search_type": search_type, "diffs": diffs})
 
-        if idx % 10 == 0 or idx == total_queries:
-            print(f"[{idx:02d}/{total_queries:02d}] Evaluated {query} ({q_type}) — diffs so far: {len(mismatches)}")
-
-    elapsed = time.time() - t0
-    print("=" * 70)
-    print(f"EVALUATION COMPLETE in {elapsed:.2f} s")
-    print(f"Queries checked:     {total_queries}")
-    print(f"Evaluations checked: {total_evaluations}")
-    print(f"Tier differences:    {tier_diffs}")
-    print(f"Record ID diffs:     {record_id_diffs}")
-    print(f"Score diffs:         {score_diffs}")
-    print(f"Reason diffs:        {reason_diffs}")
-    print(f"Status:              {'ZERO_DIFF (100% PARITY)' if len(mismatches) == 0 else 'DIFFS_DETECTED'}")
-    print("=" * 70)
-
-    if mismatches:
-        print("Mismatches detail:")
-        for m in mismatches[:10]:
-            print(" ", m)
+    elapsed = round(time.perf_counter() - t0, 2)
+    print(f"Canary Fast-Check Parity: {total_queries} queries in {elapsed:.2f}s | mismatches={len(mismatches)}")
+    for m in mismatches[:10]:
+        print("  DIFF:", m)
 
     return {
         "total_queries_checked": total_queries,
-        "total_evaluations": total_evaluations,
         "tier_differences": tier_diffs,
         "record_id_differences": record_id_diffs,
         "score_differences": score_diffs,
         "reason_differences": reason_diffs,
-        "status": "ZERO_DIFF" if len(mismatches) == 0 else "DIFFS_DETECTED",
+        "status": "ZERO_DIFF" if not mismatches else "DIFFS_DETECTED",
         "mismatches": mismatches,
+        "elapsed_s": elapsed,
     }
 
 
 if __name__ == "__main__":
-    run_parity()
+    summary = run_parity()
+    if summary["mismatches"]:
+        sys.exit(1)

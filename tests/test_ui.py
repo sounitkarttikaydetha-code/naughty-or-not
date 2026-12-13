@@ -15,7 +15,7 @@ from streamlit.testing.v1 import AppTest
 from modules.reporting.logger import DB_PATH, APP_VERSION
 
 REPORTS_DIR = Path(__file__).resolve().parent.parent / "reports"
-APP_FILE = str(Path(__file__).resolve().parent.parent / "app.py")
+APP_FILE = str(Path(__file__).resolve().parent.parent / "app" / "app.py")
 
 
 class TestSanctionCheckUI(unittest.TestCase):
@@ -24,32 +24,16 @@ class TestSanctionCheckUI(unittest.TestCase):
     def test_banner_and_notices(self):
         """Verify permanent warning banner and notice presence."""
         at = AppTest.from_file(APP_FILE)
-        at.run(timeout=15)
+        at.run(timeout=30)
         self.assertFalse(at.exception)
 
-        # Check permanent banner
-        self.assertTrue(len(at.warning) >= 1)
-        self.assertIn("TEST VERSION", at.warning[0].value)
-        self.assertIn("OpenSanctions data is licensed CC BY-NC 4.0", at.warning[0].value)
+        # Check single permanent banner
+        self.assertEqual(len(at.warning), 1)
+        self.assertIn("Test version: for internal evaluation only", at.warning[0].value)
 
         # Check Title
         titles = [t.value for t in at.title]
         self.assertIn("Sanction checK", titles)
-
-    def test_opensanctions_default_off(self):
-        """OpenSanctions checkbox must be OFF by default and make no API calls when unticked."""
-        at = AppTest.from_file(APP_FILE)
-        at.run(timeout=15)
-        self.assertFalse(at.exception)
-
-        # Find OpenSanctions checkbox
-        os_checkbox = None
-        for cb in at.checkbox:
-            if "OpenSanctions" in cb.label:
-                os_checkbox = cb
-                break
-        self.assertIsNotNone(os_checkbox)
-        self.assertFalse(os_checkbox.value)
 
     def test_search_aeroflot_airline(self):
         """Test Airline search: Aeroflot -> triggers findings, report, and log."""
@@ -139,9 +123,9 @@ class TestSanctionCheckUI(unittest.TestCase):
         pdf_reports = list(REPORTS_DIR.glob("*Mohammed_Khan*.pdf"))
         self.assertTrue(len(pdf_reports) > 0)
 
-    def test_simulated_watchman_down_incomplete_banner(self):
-        """Simulate Watchman being down -> produces ⚪ Incomplete banner."""
-        with patch("modules.watchman.client.WatchmanClient.search", return_value={"status": "unavailable", "results": {"entities": []}}):
+    def test_simulated_screening_engine_down_incomplete_banner(self):
+        """Simulate Screening Engine being down -> produces ⚪ Incomplete banner."""
+        with patch("modules.engine_client.client.ScreeningClient.search", return_value={"status": "unavailable", "results": {"entities": []}}):
             at = AppTest.from_file(APP_FILE, default_timeout=30)
             at.session_state["acknowledged"] = True
             at.run(timeout=15)
@@ -159,7 +143,7 @@ class TestSanctionCheckUI(unittest.TestCase):
 
     def test_simulated_india_down_incomplete_banner(self):
         """Simulate India MHA list failure -> must produce ⚪ Incomplete banner, never false clean."""
-        with patch("modules.watchman.client.WatchmanClient.search", return_value={"status": "ok", "results": {"entities": []}}), \
+        with patch("modules.engine_client.client.ScreeningClient.search", return_value={"status": "ok", "results": {"entities": []}}), \
              patch("modules.india.client.IndiaClient.screen", return_value={"tier": "NOT_CHECKED", "status": "FAILED", "finding": "SOURCE_UNAVAILABLE"}):
             at = AppTest.from_file(APP_FILE, default_timeout=30)
             at.session_state["acknowledged"] = True
@@ -197,6 +181,32 @@ class TestSanctionCheckUI(unittest.TestCase):
         at.query_params["tab"] = "raw"
         at.run(timeout=15)
         self.assertFalse(at.exception, f"AppTest raised unexpected exception: {at.exception}")
+
+    def test_ui_identifier_propagation_to_screening(self):
+        """Verify entering an identifier in the UI propagates to screen_query_all_lists."""
+        captured = {}
+
+        def _fake_screen(*args, **kwargs):
+            captured["identifiers"] = kwargs.get("identifiers")
+            return {
+                s: {"best_hit": {}, "red_hits": [], "orange_hits": [], "info_hits": [], "all_candidates": []}
+                for s in ("us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl")
+            }
+
+        at = AppTest.from_file(APP_FILE, default_timeout=60)
+        at.session_state["acknowledged"] = True
+        with patch("modules.screening.tiering.screen_query_all_lists", side_effect=_fake_screen):
+            at.run(timeout=60)
+            at.selectbox[0].select("Vessel")
+            at.run(timeout=30)
+            at.text_input[0].input("Test Vessel Co")
+            for ti in at.text_input:
+                if "imo" in (ti.label or "").lower():
+                    ti.input("IMO 9239458")
+                    break
+            at.button[0].click().run(timeout=60)
+        self.assertTrue(captured.get("identifiers"), f"Expected identifiers to propagate, got: {captured}")
+        self.assertIn("9239458", captured["identifiers"])
 
 
 

@@ -15,7 +15,7 @@ from modules.reporting.logger import (
 )
 from modules.reporting.generator import generate_reports
 
-APP_FILE = str(Path(__file__).resolve().parent.parent / "app.py")
+APP_FILE = str(Path(__file__).resolve().parent.parent / "app" / "app.py")
 
 
 def test_manual_check_audit_logging():

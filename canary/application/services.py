@@ -1,12 +1,11 @@
 """Application services coordinating domain rules and ports."""
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from canary.application.identity.roles import (
     OWNERSHIP_CREATE_ROLES,
-    OWNERSHIP_REVIEW_ROLES,
     READ_ROLES,
     SCREEN_ROLES,
-    enforce_four_eyes,
     require_any_role,
 )
 from canary.application.ports import RepositoryPort, ScreeningPort
@@ -18,9 +17,15 @@ class ScreeningService:
         self._screening = screening_port
         self._repo = repo_port
 
-    def screen(self, actor: Actor, query: str, query_type: str = "organisation") -> Dict[str, Any]:
+    def screen(
+        self,
+        actor: Actor,
+        query: str,
+        query_type: str = "organisation",
+        identifiers: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
         require_any_role(actor.roles, SCREEN_ROLES, "screen")
-        res = self._screening.screen_entity(query, query_type)
+        res = self._screening.screen_entity(query, query_type, identifiers=identifiers)
         if self._repo is not None:
             self._repo.append_screening_log({
                 "user_id": actor.user_id,
@@ -44,6 +49,17 @@ class ScreeningService:
         require_any_role(actor.roles, READ_ROLES, "get_record")
         return self._screening.get_record(source, record_id)
 
+    def text_search(
+        self,
+        actor: Actor,
+        query: str,
+        source: Optional[str] = None,
+        search_field: str = "All fields",
+        limit: int = 50,
+    ) -> Dict[str, Any]:
+        require_any_role(actor.roles, READ_ROLES, "text_search")
+        return self._screening.text_search(query, source=source, search_field=search_field, limit=limit)
+
     def generate_pdf(self, actor: Actor, payload: Dict[str, Any]) -> bytes:
         require_any_role(actor.roles, READ_ROLES, "generate_pdf")
         return self._screening.generate_pdf(payload)
@@ -57,54 +73,32 @@ class OwnershipService:
     def __init__(self, repo_port: RepositoryPort):
         self._repo = repo_port
 
-    def create_check(self, actor: Actor, target_name: str, holdings: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def create_check(
+        self,
+        actor: Actor,
+        target_name: str,
+        holdings: List[Dict[str, Any]],
+        ofac_verdict: Optional[str] = None,
+    ) -> Dict[str, Any]:
         require_any_role(actor.roles, OWNERSHIP_CREATE_ROLES, "create_ownership_check")
-        chk = self._repo.create_ownership_check(target_name, actor.user_id, holdings)
+        prepared_at = datetime.now(timezone.utc).isoformat()
+        chk = self._repo.create_ownership_check(
+            target_name=target_name,
+            prepared_by=actor.user_id,
+            prepared_at=prepared_at,
+            holdings=holdings,
+            ofac_verdict=ofac_verdict,
+        )
         self._repo.append_ownership_audit(
             check_id=chk["id"],
             actor_id=actor.user_id,
             action="CREATE",
             from_status="",
-            to_status="DRAFT",
-            comment="Created ownership check",
+            to_status="Prepared",
+            comment=f"Prepared by {actor.user_id} at {prepared_at}",
         )
         return chk
 
     def get_check(self, actor: Actor, check_id: int) -> Optional[Dict[str, Any]]:
         require_any_role(actor.roles, READ_ROLES, "get_ownership_check")
         return self._repo.get_ownership_check(check_id)
-
-    def submit_check(self, actor: Actor, check_id: int) -> Optional[Dict[str, Any]]:
-        require_any_role(actor.roles, OWNERSHIP_CREATE_ROLES, "submit_ownership_check")
-        chk = self._repo.get_ownership_check(check_id)
-        if not chk:
-            return None
-        updated = self._repo.update_ownership_status(check_id, "PENDING_REVIEW")
-        self._repo.append_ownership_audit(
-            check_id=check_id,
-            actor_id=actor.user_id,
-            action="SUBMIT",
-            from_status=chk["status"],
-            to_status="PENDING_REVIEW",
-            comment="Submitted for independent review",
-        )
-        return updated
-
-    def review_check(self, actor: Actor, check_id: int, decision: str, comment: str = "") -> Optional[Dict[str, Any]]:
-        require_any_role(actor.roles, OWNERSHIP_REVIEW_ROLES, "review_ownership_check")
-        chk = self._repo.get_ownership_check(check_id)
-        if not chk:
-            return None
-        enforce_four_eyes(chk["preparer_id"], actor.user_id)
-        updated = self._repo.update_ownership_status(
-            check_id, decision, reviewer_id=actor.user_id, comment=comment
-        )
-        self._repo.append_ownership_audit(
-            check_id=check_id,
-            actor_id=actor.user_id,
-            action="REVIEW",
-            from_status=chk["status"],
-            to_status=decision,
-            comment=comment,
-        )
-        return updated

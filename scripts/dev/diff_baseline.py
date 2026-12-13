@@ -17,7 +17,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from modules.screening.tiering import screen_query_all_lists
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 
 def run_diff(baseline_file: str = None, allowed_changes=None):
     if allowed_changes is None:
@@ -38,7 +38,7 @@ def run_diff(baseline_file: str = None, allowed_changes=None):
     with open(baseline_path, "r", encoding="utf-8") as f:
         baseline = json.load(f)
 
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
     differences = []
 
     print(f"Comparing current engine against {baseline_path.name} ({len(baseline)} queries)...")

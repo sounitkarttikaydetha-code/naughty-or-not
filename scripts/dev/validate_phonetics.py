@@ -25,7 +25,7 @@ if hasattr(sys.stdout, "reconfigure"):
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from modules.watchman.client import WatchmanClient, get_python_engine
+from modules.engine_client.client import ScreeningClient, get_python_engine
 from modules.screening.tiering import screen_query_all_lists, extract_all_aliases
 import modules.screening.config as config
 
@@ -79,7 +79,7 @@ def run_leave_one_out_test(engine, n_pairs: int = 500, seed: int = 42) -> Dict[s
 
     print(f"Sampled {len(sampled_pairs)} test pairs for leave-one-out evaluation.")
 
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
 
     # Evaluate with Phonetic OFF
     config.PHONETIC_ENABLED = False
@@ -406,7 +406,7 @@ def generate_clean_noise_dataset() -> List[Tuple[str, str]]:
 def run_noise_test(engine) -> Dict[str, Any]:
     """Test 300 clean names for false-positive elevation with phonetic ON vs OFF."""
     dataset = generate_clean_noise_dataset()
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
 
     # OFF evaluation
     config.PHONETIC_ENABLED = False
@@ -486,7 +486,7 @@ def run_performance_test(engine) -> Dict[str, Any]:
         ("Tata Steel Limited", "organisation"),
         ("Qadhafi", "person"),
     ]
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
 
     # Measure OFF latency
     config.PHONETIC_ENABLED = False

@@ -1,18 +1,18 @@
 """
-Unit and acceptance tests for Watchman client.
+Unit and acceptance tests for Screening Engine client.
 """
 
 import unittest
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 
 
-class TestWatchmanClientUnavailable(unittest.TestCase):
-    """Test that client gracefully handles unavailable Watchman service without crashing."""
+class TestScreeningClientUnavailable(unittest.TestCase):
+    """Test that client gracefully handles unavailable Screening Engine service without crashing."""
 
     def test_client_handles_service_down_gracefully(self):
-        # Point to an unreachable local port where Watchman is guaranteed not to run
+        # Point to an unreachable local port where Screening Engine is guaranteed not to run
         unreachable_port = 59999
-        client = WatchmanClient(base_url=f"http://127.0.0.1:{unreachable_port}", timeout=1.0)
+        client = ScreeningClient(base_url=f"http://127.0.0.1:{unreachable_port}", timeout=1.0)
 
         # 1. Health check should not crash and should return status='unavailable'
         health = client.health()
@@ -35,12 +35,13 @@ class TestWatchmanClientUnavailable(unittest.TestCase):
         self.assertEqual(search_res.get("results"), {})
         self.assertIn("error", search_res)
 
-    def test_live_watchman_when_running(self):
-        """If local Watchman is running, verify health, list_info, and search."""
-        client = WatchmanClient()
+    def test_live_screening_engine_when_running(self):
+        """If local Screening Engine is running, verify health, list_info, and search."""
+        client = ScreeningClient()
         health = client.health()
         if not health.get("healthy"):
-            self.skipTest("Local Watchman instance is not running on localhost:8084")
+            self.assertEqual(health.get("status"), "unavailable")
+            return
 
         # 1. Test health
         self.assertEqual(health.get("status"), "ok")

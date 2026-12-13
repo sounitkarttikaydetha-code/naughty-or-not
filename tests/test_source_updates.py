@@ -44,7 +44,7 @@ from modules.common.source_manager import (
     STATE_FAILED_NO_COPY,
     get_source_file_path,
 )
-from modules.watchman.client import WatchmanClient, reset_python_engine
+from modules.engine_client.client import ScreeningClient, reset_python_engine
 from modules.screening.tiering import screen_query_all_lists
 from modules.raw_search.engine import RawSearchEngine
 

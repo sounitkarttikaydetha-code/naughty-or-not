@@ -9,7 +9,7 @@ Tests:
 """
 
 import pytest
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 from modules.screening.tiering import (
     screen_query_all_lists,
     TIER_POTENTIAL_MATCH,
@@ -19,13 +19,13 @@ from modules.screening.tiering import (
 
 
 @pytest.fixture(scope="module")
-def watchman_client():
-    return WatchmanClient(engine="python")
+def screening_engine_client():
+    return ScreeningClient(engine="python")
 
 
-def test_ural_airlines_genuinely_listed(watchman_client):
+def test_ural_airlines_genuinely_listed(screening_engine_client):
     """'Ural Airlines' still 🔴 where genuinely listed."""
-    res = screen_query_all_lists("Ural Airlines", client=watchman_client, query_type="airline")
+    res = screen_query_all_lists("Ural Airlines", client=screening_engine_client, query_type="airline")
     
     # Listed on us_csl, uk_csl, eu_csl
     assert res["us_csl"]["best_hit"]["tier"] == TIER_POTENTIAL_MATCH
@@ -40,9 +40,9 @@ def test_ural_airlines_genuinely_listed(watchman_client):
     assert res["us_ofac"]["best_hit"]["tier"] != TIER_POTENTIAL_MATCH
 
 
-def test_rossiya_expansion_safety(watchman_client):
+def test_rossiya_expansion_safety(screening_engine_client):
     """A query that expands to 'Rossiya' does not turn an unrelated entity 🔴."""
-    res = screen_query_all_lists("Rossiya Airlines", client=watchman_client, query_type="airline")
+    res = screen_query_all_lists("Rossiya Airlines", client=screening_engine_client, query_type="airline")
     
     # Truly listed carrier on us_csl, uk_csl is 🔴
     assert res["us_csl"]["best_hit"]["tier"] == TIER_POTENTIAL_MATCH
@@ -53,16 +53,16 @@ def test_rossiya_expansion_safety(watchman_client):
     assert res["eu_csl"]["best_hit"]["tier"] != TIER_POTENTIAL_MATCH
 
 
-def test_s7_and_siberia_locks(watchman_client):
+def test_s7_and_siberia_locks(screening_engine_client):
     """Existing S7 and Siberia locks still pass."""
     # S7
-    res_s7 = screen_query_all_lists("S7", client=watchman_client, query_type="airline")
+    res_s7 = screen_query_all_lists("S7", client=screening_engine_client, query_type="airline")
     assert res_s7["us_csl"]["best_hit"]["tier"] == TIER_POTENTIAL_MATCH
     assert res_s7["uk_csl"]["best_hit"]["tier"] == TIER_POTENTIAL_MATCH
     assert res_s7["us_ofac"]["best_hit"]["tier"] != TIER_POTENTIAL_MATCH
     
     # Siberia Airlines
-    res_sib = screen_query_all_lists("Siberia Airlines", client=watchman_client, query_type="airline")
+    res_sib = screen_query_all_lists("Siberia Airlines", client=screening_engine_client, query_type="airline")
     assert res_sib["us_csl"]["best_hit"]["tier"] == TIER_POTENTIAL_MATCH
     assert res_sib["uk_csl"]["best_hit"]["tier"] == TIER_POTENTIAL_MATCH
     assert res_sib["us_ofac"]["best_hit"]["tier"] != TIER_POTENTIAL_MATCH

@@ -1,4 +1,4 @@
-"""Pure domain models and business rules for Clearance Check Canary."""
+"""Pure domain models for Clearance Check Canary."""
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, List, Optional
@@ -6,7 +6,6 @@ from typing import Any, Dict, List, Optional
 
 class Role(str, Enum):
     SCREENER = "Screener"
-    REVIEWER = "Reviewer"
     COMPLIANCE = "Compliance"
     ADMINISTRATOR = "Administrator"
     AUDITOR = "Auditor"
@@ -14,10 +13,6 @@ class Role(str, Enum):
 
 class PermissionDeniedError(Exception):
     """Raised when an actor lacks the required role for an operation."""
-
-
-class FourEyesViolationError(Exception):
-    """Raised when the preparer of an ownership check attempts to review it."""
 
 
 @dataclass(frozen=True)
@@ -31,8 +26,9 @@ class Actor:
 class OwnershipCheck:
     id: int
     target_name: str
-    preparer_id: str
-    status: str = "DRAFT"
-    reviewer_id: Optional[str] = None
-    review_comment: Optional[str] = None
+    prepared_by: str
+    prepared_at: str = ""
+    prepared_record: str = ""
+    status: str = "Prepared"
+    ofac_verdict: Optional[str] = None
     holdings: List[Dict[str, Any]] = field(default_factory=list)

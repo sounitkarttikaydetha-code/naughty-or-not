@@ -15,7 +15,7 @@ from modules.screening.config import (
     NAME_VARIANTS,
     PHONETIC_ENABLED,
 )
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 
 
 def test_phonetic_check_unit_pairs():
@@ -72,7 +72,7 @@ def test_phonetic_integration_kadhafi_elevation():
     Kadhafi on US OFAC elevates to 🟠 (POSSIBLE_MATCH_REVIEW) via phonetic matching
     on record 15258 (AL-QADHAFI).
     """
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
     res = screen_query_all_lists("Kadhafi", client=client, query_type="person")
     ofac_hit = res.get("us_ofac", {}).get("best_hit", {})
     assert ofac_hit.get("tier") == TIER_POSSIBLE_MATCH
@@ -86,14 +86,14 @@ def test_phonetic_mutation_flag_disabled(monkeypatch):
     and prevents phonetic elevation.
     """
     import modules.screening.tiering as tiering_mod
-    from modules.watchman.client import get_python_engine
+    from modules.engine_client.client import get_python_engine
     monkeypatch.setattr(tiering_mod, "PHONETIC_ENABLED", False)
 
     engine = get_python_engine()
     orig_flag = engine.phonetic_enabled
     engine.phonetic_enabled = False
     try:
-        client = WatchmanClient(engine="python")
+        client = ScreeningClient(engine="python")
         res = screen_query_all_lists("Kadhafi", client=client, query_type="person")
         ofac_hit = res.get("us_ofac", {}).get("best_hit", {})
         assert ofac_hit.get("tier") != TIER_POSSIBLE_MATCH

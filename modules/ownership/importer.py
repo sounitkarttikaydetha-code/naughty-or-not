@@ -13,6 +13,7 @@ Manages:
 
 import csv
 import hashlib
+import logging
 import io
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -35,7 +36,39 @@ from modules.ownership.models import (
     UBOResult,
 )
 
+from modules.screening.identifiers import (
+    IMO_INVALID_MSG,
+    IMO_LOG_NOTE,
+    looks_like_imo_input,
+    validate_and_normalize_imo,
+)
+
 BUILTIN_MAPPINGS_DIR = Path(__file__).resolve().parent.parent.parent / "config" / "import_mappings"
+
+
+def _validate_imported_id_value(
+    raw_id: str,
+    sheet: str,
+    row_idx: int,
+    col: str,
+    is_imo_col: bool = False,
+) -> Tuple[str, str, Optional[Dict[str, Any]]]:
+    """Validate an imported identifier; if IMO-type, normalize to 7 digits or reject without screening."""
+    val = str(raw_id or "").strip()
+    if not val:
+        return "", "", None
+    if is_imo_col or looks_like_imo_input(val):
+        ok, norm_7, err = validate_and_normalize_imo(val)
+        if ok and norm_7:
+            return norm_7, "", None
+        return "", IMO_LOG_NOTE, {
+            "sheet": sheet,
+            "row": row_idx,
+            "col": col,
+            "problem": err or IMO_INVALID_MSG,
+            "suggested_fix": "Correct the 7-digit IMO number or leave blank.",
+        }
+    return val, "", None
 
 
 ALLOWED_TRANSFORMS_AND_TYPES = {
@@ -89,8 +122,8 @@ def get_user_mappings_dir() -> Path:
             if not dest.exists():
                 try:
                     shutil.copy2(f, dest)
-                except Exception:
-                    pass
+                except OSError as exc:
+                    logging.getLogger(__name__).debug("Legacy mapping copy skipped for %s: %s", f, exc)
     return user_dir
 
 
@@ -127,8 +160,8 @@ def list_available_mappings() -> List[Dict[str, Any]]:
                         "hash": calculate_file_hash(p),
                         "is_builtin": True,
                     })
-                except Exception:
-                    pass
+                except OSError as exc:
+                    logging.getLogger(__name__).debug("Legacy mapping copy skipped for %s: %s", f, exc)
 
     # User folder
     user_dir = get_user_mappings_dir()
@@ -147,8 +180,8 @@ def list_available_mappings() -> List[Dict[str, Any]]:
                     "hash": calculate_file_hash(p),
                     "is_builtin": False,
                 })
-            except Exception:
-                pass
+            except (OSError, yaml.YAMLError, ValueError) as exc:
+                logging.getLogger(__name__).debug("Skipping invalid user mapping file %s: %s", p, exc)
 
     return mappings
 
@@ -297,13 +330,27 @@ def parse_ownership_workbook(
                     continue
                 p_type = str(r_dict.get("entity type") or "company").strip().lower()
                 ent_type = "person" if ("person" in p_type or "individual" in p_type) else ("trust" if "trust" in p_type else "company")
+                raw_imo = str(r_dict.get("imo") or r_dict.get("imo number") or "").strip()
+                raw_id = raw_imo or str(r_dict.get("registration / id no") or r_dict.get("id") or "").strip()
+                clean_id, id_note, id_issue = _validate_imported_id_value(
+                    raw_id,
+                    sheet="Parties",
+                    row_idx=len(party_meta) + 2,
+                    col="IMO" if raw_imo else "Registration / ID No",
+                    is_imo_col=bool(raw_imo),
+                )
+                if id_issue:
+                    issues.append(id_issue)
+                notes_val = str(r_dict.get("notes") or "").strip()
+                if id_note:
+                    notes_val = f"{notes_val}; {id_note}".strip("; ")
                 party_meta[p_name.lower()] = {
                     "party_id": str(r_dict.get("party id") or ""),
                     "entity_type": ent_type,
                     "country": str(r_dict.get("country / jurisdiction") or r_dict.get("country") or ""),
-                    "id_number": str(r_dict.get("registration / id no") or r_dict.get("id") or ""),
+                    "id_number": clean_id,
                     "dob": str(r_dict.get("date of birth / incorporation") or r_dict.get("dob") or ""),
-                    "notes": str(r_dict.get("notes") or ""),
+                    "notes": notes_val,
                 }
 
     # 3. Parse Holdings Sheet
@@ -420,7 +467,17 @@ def parse_ownership_workbook(
                 t_name = str(r_dict.get("entity / position held in") or r_dict.get("entity") or cp.name).strip()
                 role_raw = str(r_dict.get("role") or "director").strip().lower().replace(" ", "_")
                 nat = str(r_dict.get("nationality") or "").strip()
-                id_no = str(r_dict.get("id / passport no") or "").strip()
+                raw_kp_imo = str(r_dict.get("imo") or r_dict.get("imo number") or "").strip()
+                raw_kp_id = raw_kp_imo or str(r_dict.get("id / passport no") or "").strip()
+                id_no, _, kp_issue = _validate_imported_id_value(
+                    raw_kp_id,
+                    sheet="Key_Persons",
+                    row_idx=len(key_persons) + 2,
+                    col="IMO" if raw_kp_imo else "ID / Passport No",
+                    is_imo_col=bool(raw_kp_imo),
+                )
+                if kp_issue:
+                    issues.append(kp_issue)
                 dob_val = str(r_dict.get("date of birth") or "").strip()
                 kyc_str = str(r_dict.get("kyc complete") or "").strip().lower()
                 kyc_comp = kyc_str in ["yes", "true", "1"]
@@ -529,6 +586,8 @@ def parse_ownership_table(
     board_key = find_key("is_board_member")
     appoint_key = find_key("has_appointment_power")
     notes_key = find_key("notes")
+    imo_key = next((k for k in first_row_keys if "imo" in k.lower()), None)
+    id_key = find_key("id_number") or next((k for k in first_row_keys if k.lower() in {"id", "id number", "registration / id no"}), None)
 
     if not owner_key or not pct_key:
         warnings.append(f"Could not identify required 'Owner Name' or 'Ownership %' columns. Found: {first_row_keys}")
@@ -570,6 +629,19 @@ def parse_ownership_table(
         is_board = parse_bool(r.get(board_key)) if board_key else False
         has_appoint = parse_bool(r.get(appoint_key)) if appoint_key else False
         notes_str = str(r.get(notes_key) or "").strip() if notes_key else ""
+        raw_tbl_imo = str(r.get(imo_key) or "").strip() if imo_key else ""
+        raw_tbl_id = raw_tbl_imo or (str(r.get(id_key) or "").strip() if id_key else "")
+        clean_tbl_id, tbl_id_note, tbl_id_issue = _validate_imported_id_value(
+            raw_tbl_id,
+            sheet="Table",
+            row_idx=idx,
+            col=imo_key or id_key or "ID",
+            is_imo_col=bool(raw_tbl_imo),
+        )
+        if tbl_id_issue:
+            warnings.append(f"Row {idx} ({raw_name}): {tbl_id_issue['problem']} ({IMO_LOG_NOTE})")
+        if tbl_id_note:
+            notes_str = f"{notes_str}; {tbl_id_note}".strip("; ")
 
         nodes.append(
             OwnershipNode(
@@ -578,6 +650,7 @@ def parse_ownership_table(
                 parent_name=raw_parent,
                 entity_type=ent_type,
                 country=raw_country,
+                id_number=clean_tbl_id,
                 is_board_member=is_board,
                 has_appointment_power=has_appoint,
                 notes=notes_str,
@@ -720,11 +793,12 @@ def export_ownership_workbook(
     ws_inst = wb.create_sheet(title="Instructions")
     ws_inst.append(["Clearance Check — Exported Ownership Dossier & Round-Trip Workbook"])
     ws_inst.append(["Generated for target:", result.target_name])
-    ws_inst.append(["Timestamp:", result.disposition.timestamp])
+    ws_inst.append(["Timestamp:", result.prepared_at])
+    ws_inst.append(["Prepared by:", result.prepared_by])
 
     # 2. Counterparty
     ws_cp = wb.create_sheet(title="Counterparty")
-    style_sheet_headers(ws_cp, ["Legal Name", "Jurisdiction", "Registration Number", "LEI / Tax ID", "Registered Address", "Primary Activity", "Screening Date", "Preparer Name"], [35, 18, 22, 20, 35, 25, 18, 20])
+    style_sheet_headers(ws_cp, ["Legal Name", "Jurisdiction", "Registration Number", "LEI / Tax ID", "Registered Address", "Primary Activity", "Screening Date", "Prepared By"], [35, 18, 22, 20, 35, 25, 18, 20])
     cp = result.counterparty or Counterparty(name=result.target_name)
     ws_cp.append([
         cp.name,
@@ -733,8 +807,8 @@ def export_ownership_workbook(
         cp.lei,
         cp.address,
         cp.business_activity,
-        result.disposition.timestamp[:10],
-        result.disposition.preparer,
+        (result.prepared_at or "")[:10],
+        result.prepared_by,
     ])
 
     # 3. Parties
@@ -805,14 +879,22 @@ def export_ownership_workbook(
             "Yes" if kp.kyc_complete else "No",
         ])
 
-    # 7. Documents
+    # 7. Documents (only user-supplied documents, never fabricated rows)
     ws_docs = wb.create_sheet(title="Documents")
     style_sheet_headers(ws_docs, ["Document ID", "Document Type", "Issuing Authority / Source", "Issue Date", "Verification Status", "File Reference / Notes"], [14, 28, 30, 16, 20, 35])
-    ws_docs.append(["D1", "Statutory Registry Extract", "Official Registry", result.disposition.timestamp[:10], "Verified", "Exported record"])
+    for doc in getattr(result, "documents", []) or []:
+        ws_docs.append([
+            doc.get("id", ""),
+            doc.get("type", ""),
+            doc.get("authority", ""),
+            doc.get("issue_date", ""),
+            doc.get("verification_status", ""),
+            doc.get("notes", ""),
+        ])
 
     # 8. Results Sheet
     ws_res = wb.create_sheet(title="Results")
-    style_sheet_headers(ws_res, ["Party Name", "Entity Type", "Direct %", "Effective Look-Through %", "Adani 20% Diligence Trigger", "Indian 10% BO Marker", "Screening Status", "Sanctions Source"], [30, 16, 14, 24, 26, 22, 18, 25])
+    style_sheet_headers(ws_res, ["Party Name", "Entity Type", "Direct %", "Effective Look-Through %", "Company SOP 20% Diligence Trigger", "Indian 10% BO Marker", "Screening Status", "Sanctions Source"], [30, 16, 14, 24, 30, 22, 22, 25])
     for s in result.look_through_summary:
         name = s.get("name", "")
         dt = any(d.get("name") == name for d in result.diligence_triggers)
@@ -824,7 +906,7 @@ def export_ownership_workbook(
             s.get("effective_look_through_pct", 0.0),
             "Triggered (KYC Required)" if dt else "Not Triggered",
             "Above Threshold (Info Only)" if in_bo else "Below Threshold",
-            "MATCH" if s.get("is_blocked") else "CLEAR",
+            "Listed / Criteria met" if s.get("is_blocked") else "No sanctions match",
             s.get("blocked_source", ""),
         ])
 
@@ -848,13 +930,25 @@ def export_ownership_workbook(
         result.eu_verdict.get("assumption_note", ""),
     ])
     ws_verd.append([
-        "UK OFSI Sanctions",
+        "UK Sanctions List (FCDO)",
         "> 50.0% or Majority",
         result.uk_verdict.get("conservative_aggregate_pct", 0.0),
         "MET" if result.uk_verdict.get("criteria_met") else "NOT MET",
         result.uk_verdict.get("verdict_text", ""),
         "; ".join(result.uk_verdict.get("notes", [])),
     ])
+    from modules.ownership.engine import UBO_CONFIG_PATH
+    import yaml
+    active_rules = yaml.safe_load(UBO_CONFIG_PATH.read_text(encoding="utf-8")) if UBO_CONFIG_PATH.is_file() else {}
+    dil_pct = active_rules.get("diligence_trigger_pct", 20.0)
+    dil_lbl = active_rules.get("diligence_trigger_label", "Company SOP 20% diligence trigger")
+    in_pct = active_rules.get("india_bo_marker_pct", 10.0)
+    bis_cfg = active_rules.get("bis_affiliates", {})
+    bis_pct = bis_cfg.get("entity_list_threshold_pct", 50.0)
+    bis_lbl = bis_cfg.get("flag_label", "verify current rule")
+    ws_verd.append([dil_lbl, f">= {dil_pct}%", "-", f"{len(result.diligence_triggers)} flagged", dil_lbl, "Internal diligence trigger threshold."])
+    ws_verd.append(["India BO Marker", f">= {in_pct}%", "-", f"{len(result.india_bo_markers)} flagged", f"India BO threshold >= {in_pct}%", "Indian Beneficial Owner threshold marker."])
+    ws_verd.append(["BIS Entity List Affiliates", f">= {bis_pct}%", "-", f"{len(result.bis_affiliate_flags)} flagged", bis_lbl, "Regulatory review indicator (not an automatic legal conclusion)."])
 
     out.parent.mkdir(parents=True, exist_ok=True)
     wb.save(str(out))

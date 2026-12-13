@@ -88,8 +88,8 @@ def score_match(query: str, target: str) -> Tuple[bool, float]:
         ratio = len(t_tokens) / len(q_tokens)
         return True, 0.75 + 0.15 * ratio
 
-    # 3. Core distinctive phrase match
-    if len(q_distinctive) >= 2:
+    # 3. Core distinctive phrase match (require >= 2 distinctive tokens on both sides)
+    if len(q_distinctive) >= 2 and len(t_distinctive) >= 2:
         q_phrase = " ".join(q_distinctive)
         t_phrase = " ".join(t_distinctive)
         if q_phrase in t_norm or t_phrase in q_norm:
@@ -133,11 +133,11 @@ class IndiaClient:
           }
         """
         failed_sources = []
-        last_date = "2026-10-01"
+        last_date = "Not stated by publisher"
         for src in [self.first_schedule, self.fourth_schedule, self.unlawful_associations]:
             if src.get("status") == "FAILED":
                 failed_sources.append(src.get("error"))
-                last_date = src.get("last_good_date", last_date)
+                last_date = src.get("last_good_date") or "Not stated by publisher"
 
         if failed_sources:
             return {

@@ -19,7 +19,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from modules.watchman.client import WatchmanClient, get_python_engine
+from modules.engine_client.client import ScreeningClient, get_python_engine
 from modules.screening.tiering import screen_query_all_lists
 
 
@@ -67,7 +67,7 @@ def measure_startup_times():
     no_cache_times = []
     for i in range(5):
         t0 = time.perf_counter()
-        c = WatchmanClient(engine="python")
+        c = ScreeningClient(engine="python")
         t1 = time.perf_counter()
         no_cache_times.append((t1 - t0) * 1000.0)
 
@@ -88,7 +88,7 @@ def measure_startup_times():
 
 
 def measure_search_latency(query, q_type):
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
     
     # 5 Cold runs (force cache clear or cold query evaluation)
     cold_runs = []

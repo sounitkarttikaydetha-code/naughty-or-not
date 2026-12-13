@@ -25,25 +25,19 @@ def _resolve_fatf_config_paths() -> List[Path]:
     meipass = getattr(sys, "_MEIPASS", None)
     if meipass:
         candidates.append(Path(meipass) / "config" / "fatf.json")
-        candidates.append(Path(meipass) / "config" / "fatf_lists.json")
     if getattr(sys, "frozen", False):
         exe_dir = Path(sys.executable).resolve().parent
         candidates.append(exe_dir / "_internal" / "config" / "fatf.json")
-        candidates.append(exe_dir / "_internal" / "config" / "fatf_lists.json")
         candidates.append(exe_dir / "config" / "fatf.json")
-        candidates.append(exe_dir / "config" / "fatf_lists.json")
     try:
         from modules.common.paths import get_base_dir
         b = get_base_dir()
         candidates.append(b / "config" / "fatf.json")
-        candidates.append(b / "config" / "fatf_lists.json")
         candidates.append(b / "_internal" / "config" / "fatf.json")
-        candidates.append(b / "_internal" / "config" / "fatf_lists.json")
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logger.debug("FATF config path fallback: %s", exc)
     root = Path(__file__).resolve().parent.parent.parent
     candidates.append(root / "config" / "fatf.json")
-    candidates.append(root / "config" / "fatf_lists.json")
     seen = set()
     unique = []
     for c in candidates:
@@ -53,7 +47,6 @@ def _resolve_fatf_config_paths() -> List[Path]:
     return unique
 
 CONFIG_FATF_JSON = Path(__file__).resolve().parent.parent.parent / "config" / "fatf.json"
-CONFIG_FATF_LISTS_JSON = Path(__file__).resolve().parent.parent.parent / "config" / "fatf_lists.json"
 
 
 def _load_fatf_config() -> Tuple[Dict[str, Any], Path]:
@@ -77,19 +70,20 @@ def _load_fatf_config() -> Tuple[Dict[str, Any], Path]:
 _cfg, ACTIVE_CONFIG_PATH = _load_fatf_config()
 CONFIG_PATH = ACTIVE_CONFIG_PATH
 
-FATF_STATEMENT_DATE = _cfg.get("statement_date", _cfg.get("fatf_statement_date", "2026-06-19"))
+FATF_STATEMENT_DATE = _cfg.get("statement_date", _cfg.get("fatf_statement_date", "2026-10-30"))
+FATF_NOTICE_DATE = _cfg.get("notice_date", _cfg.get("updated_at", "2026-11-11"))
 PLENARY_MONTHS = _cfg.get("plenary_months", [2, 6, 10])
 PLENARY_CYCLE = _cfg.get("plenary_cycle", "February / June / October")
 PLENARY_NOTE = _cfg.get(
     "plenary_note",
-    "FATF Plenaries are held three times a year in February, June, and October. Next plenary: October 2026.",
+    "FATF Plenaries are held three times a year in February, June, and October. Next plenary: February 2027.",
 )
 SOURCE_URLS = _cfg.get(
     "source_urls",
     {
         "landing_page": "https://www.fatf-gafi.org/en/topics/high-risk-and-other-monitored-jurisdictions.html",
-        "high_risk": "https://www.fatf-gafi.org/en/publications/High-risk-and-other-monitored-jurisdictions/Call-for-action-june-2026.html",
-        "increased_monitoring": "https://www.fatf-gafi.org/en/publications/High-risk-and-other-monitored-jurisdictions/Increased-monitoring-june-2026.html",
+        "high_risk": "https://www.fatf-gafi.org/en/publications/High-risk-and-other-monitored-jurisdictions/Call-for-action-october-2026.html",
+        "increased_monitoring": "https://www.fatf-gafi.org/en/publications/High-risk-and-other-monitored-jurisdictions/Increased-monitoring-october-2026.html",
     },
 )
 
@@ -201,6 +195,7 @@ def check_plenary_refresh(current_date: Optional[datetime] = None) -> Dict[str, 
     status = "UPDATE_DUE" if refresh_due else "UP_TO_DATE"
     return {
         "statement_date": FATF_STATEMENT_DATE,
+        "notice_date": FATF_NOTICE_DATE,
         "plenary_cycle": PLENARY_CYCLE,
         "plenary_note": PLENARY_NOTE,
         "last_checked": now.strftime("%Y-%m-%d"),
@@ -228,6 +223,21 @@ def check_country(
         "source": "FATF",
       }
     """
+    if not BLACK_LIST and not GREY_LIST:
+        return {
+            "tier": "NOT_CHECKED",
+            "tier_icon": "⚪",
+            "finding": "SOURCE_UNAVAILABLE",
+            "status": "FAILED",
+            "country": country or "",
+            "standardized_country": None,
+            "statement_date": FATF_STATEMENT_DATE,
+            "action": "FATF source configuration missing or unreadable",
+            "risk_label": SAFETY_LABEL,
+            "source": "FATF",
+            "error": "FATF source data missing or invalid",
+        }
+
     if is_stale:
         return {
             "tier": "NOT_CHECKED",
@@ -342,8 +352,8 @@ class FATFClient:
                 st = sm.get_source_state("fatf_jurisdictions")
                 if st.get("state") == STATE_STALE:
                     self.is_stale = True
-            except Exception:
-                pass
+            except (ImportError, OSError, KeyError) as exc:
+                logger.warning("Could not read FATF staleness state: %s", exc)
 
     def screen_country(self, country: str) -> Dict[str, Any]:
         return check_country(country, is_stale=self.is_stale)

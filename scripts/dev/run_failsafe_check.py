@@ -23,7 +23,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from modules.engine.engine import PythonEngine
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 from modules.screening.tiering import screen_query_all_lists, SOURCE_LISTS, TIER_NOT_CHECKED
 
 RAW_DATA_FILES = {
@@ -73,10 +73,10 @@ def run_failsafe():
                             shutil.copyfile(src_file, dst_file)
 
                 engine = PythonEngine(data_dir=tmp_dir)
-                client = WatchmanClient(engine="python")
+                client = ScreeningClient(engine="python")
                 # Override singleton
                 client._engine_override = engine
-                import modules.watchman.client as wm_mod
+                import modules.engine_client.client as wm_mod
                 old_singleton = wm_mod._singleton_python_engine
                 wm_mod._singleton_python_engine = engine
 

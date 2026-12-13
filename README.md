@@ -1,113 +1,72 @@
-# Naughty or not (Sanction checK)
+> **Canary branch: development build, not for screening decisions**
 
-**Naughty or not** is a standalone automated sanctions, export controls, and regulatory compliance screening tool designed for Legal and Compliance teams. It replaces manual cross-checks across multiple regulatory websites with a unified, high-performance screening interface ("Sanction checK").
+# Clearance Check
 
-Runs 100% locally and offline on Windows with an embedded in-process screening engine. **Zero background services, no Docker containers, and no administrative privileges required.**
+**Offline Sanctions, Aviation & Beneficial Ownership Screening for Windows**
 
----
+Clearance Check is a standalone Windows desktop application for screening individuals, companies, airlines, aircraft, vessels, and countries against official government sanctions, aviation safety, and high-risk jurisdiction lists.
 
-## Quick Start for Windows Users (No Installation Required)
-
-Download pre-built standalone packages directly from **[GitHub Releases](https://github.com/sounitkarttikaydetha-code/naughty-or-not/releases)**:
-
-### Option A: Portable Version (Recommended for USB & Quick Use)
-**File:** `NaughtyOrNot_v1.0.4_Portable.zip`
-
-1. **Download:** Download `NaughtyOrNot_v1.0.4_Portable.zip` from the latest release.
-2. **Extract:** Right-click the downloaded `.zip` file, select **Extract All...**, and choose any destination folder (e.g., your Desktop, Documents, or a USB flash drive).
-3. **Launch:** Open the extracted `NaughtyOrNot` folder and double-click:
-   ```text
-   Naughty or not.exe
-   ```
-4. **Done:** The application opens in a dedicated, high-DPI desktop window. All audit logs and reports remain isolated within your local environment.
-
-> **Tip (Zero-Trace / True Portable Mode):** To keep all screening logs and reports strictly inside the extracted folder (e.g., on a thumb drive without writing to your PC profile), create an empty text file named `.portable` inside the application folder.
-
-### Option B: Windows Installer Setup
-**File:** `NaughtyOrNot_Setup_v1.0.4.exe`
-
-1. Download and run `NaughtyOrNot_Setup_v1.0.4.exe`.
-2. Follow the setup wizard (installs to your user profile directory without requiring administrator rights).
-3. Launch anytime via your Start Menu or Desktop shortcut.
-
-See [DEPLOY.md](DEPLOY.md) for full deployment instructions and cryptographic SHA-256 verification.
+![Clearance Check Screenshot](docs/screenshot_main.png)
 
 ---
 
-## What It Screens
+## What Clearance Check Does
+- **Local Sanctions Screening:** Screens names, dates of birth, nationalities, and identifiers (IMO numbers, aircraft tail numbers, passport/registration IDs) locally against official US OFAC, US Consolidated Screening List (CSL), UK Sanctions List (FCDO), EU Consolidated List, UN Security Council, and India MHA lists.
+- **Aviation & Country Risk Checks:** Checks aircraft and airlines against US BIS, EU Air Safety List, and FAA IASA lists, and checks countries against FATF, EU High-Risk Third Countries, and territorial regime rules.
+- **Ownership & Control Analysis:** Evaluates corporate ownership structures against US OFAC 50%, EU, and UK rules, company 20% diligence triggers, and India 10% beneficial ownership markers.
+- **Compliance Reports:** Generates PDF and Excel screening reports with full regulatory record details and an append-only local activity log.
 
-- **Official Sanctions Lists:**
-  - **US OFAC:** Specially Designated Nationals (SDN) and Consolidated Non-SDN lists.
-  - **US CSL:** Consolidated Screening List (BIS Entity List, Unverified List, MEU List).
-  - **UK OFSI / CSL:** Consolidated Sanctions List.
-  - **EU CSL:** European Union Financial Sanctions Database.
-  - **UN Security Council:** Consolidated Sanctions List.
-- **Aviation Safety & Export Restrictions:**
-  - **US BIS Aeroflot & Russian/Belarusian Aircraft:** Grounded tail numbers and serial numbers (MSN).
-  - **EU Air Safety List:** Annex A (full operating ban) and Annex B (operational restrictions).
-  - **FAA IASA:** International Aviation Safety Assessment Category 2 non-compliant jurisdictions.
-- **National Security & Domestic Designations:**
-  - **India MHA UAPA:** First Schedule (Terrorist Organisations), Fourth Schedule (Individuals), and Unlawful Associations.
-- **Jurisdictional Anti-Money Laundering (AML) Risk:**
-  - **FATF Jurisdictions:** High-Risk Jurisdictions subject to a Call for Action (Black List) and Jurisdictions under Increased Monitoring (Grey List).
-- **Optional Enhanced Screening:**
-  - **OpenSanctions Hosted API:** Optional commercial API integration with a strict, verifiable credit-usage limit.
+## What Clearance Check Does Not Do
+- It **does not** provide legal advice or official regulatory determinations.
+- It **does not** send your counterparty queries or screening logs to external servers (all core screening runs locally on your computer).
+- It **does not** automatically clear or approve counterparties; every match must be reviewed by a compliance analyst against official publications.
 
 ---
 
-## Key Features
-
-- **Embedded Python Screening Engine:** Drop-in, in-process scoring engine with sub-second retrieval (<0.8s) powered by tokenized candidate filtering, Double Metaphone phonetic expansion, and Jaro-Winkler fuzzy matching.
-- **Offline & Private:** All screening calculations happen on your CPU. Counterparty names, queries, and results never leave your computer.
-- **Dual Export Formats:** Generate formal audit-ready PDF reports and structured Excel (.xlsx) workbooks with a single click.
-- **Integrated Audit Trail:** Tamper-evident SQLite database logging timestamps, search types, overall status tiers, candidate counts, and user metadata.
-- **Dedicated Manual Check Workflow:** 14 structured regulatory cards with direct links to official publisher databases.
-- **Per-Monitor High-DPI Display:** High-contrast WCAG 2.1 AA accessible status chips and adaptive multi-resolution window scaling.
-
----
-
-## Running from Source (Developers)
-
-If you wish to run or develop from the Python source code:
-
-1. **Prerequisites:**
-   - Python 3.12 (64-bit) installed and on your PATH.
-   - Microsoft Edge WebView2 Runtime (pre-installed on Windows 10/11).
-
-2. **Clone & Virtual Environment:**
+## Install from the Latest Release
+1. Open the **Releases** page on GitHub and download the latest release (`v1.2.12` or newer):
+   - `ClearanceCheck_Setup_v1.2.12.exe` (Windows installer), or `ClearanceCheck_v1.2.12_Portable.zip` (portable folder)
+   - `SHA256.txt`
+2. Before running the installer, check its SHA-256 checksum in PowerShell:
    ```powershell
-   git clone https://github.com/sounitkarttikaydetha-code/naughty-or-not.git
-   cd "naughty-or-not"
-
-   python -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
+   Get-FileHash -Algorithm SHA256 .\ClearanceCheck_Setup_v1.2.12.exe
    ```
-
-3. **Initialize Offline Data & Full-Text Index:**
-   ```powershell
-   python scripts/init_data.py
-   ```
-
-4. **Run Application:**
-   ```powershell
-   python desktop_launcher.py
-   ```
-
-5. **Run Test Suite:**
-   ```powershell
-   pytest -q
-   ```
+   Confirm the hash matches the value in `SHA256.txt`.
+3. **Company laptops:** Obtain IT approval before installing if your organization restricts unsigned or newly downloaded executables.
+4. Double-click `ClearanceCheck_Setup_v1.2.12.exe` and follow the setup wizard.
 
 ---
 
-## Compliance & Governance
+## System Requirements
+- **Operating System:** Windows 10 or Windows 11 (64-bit)
+- **Web Runtime:** Microsoft Edge WebView2 Runtime (pre-installed on Windows 11; installer dialog provided if missing on Windows 10)
+- **RAM:** 4 GB minimum (8 GB recommended)
+- **Disk Space:** ~500 MB free space for the application and local sanctions lists
+- **Network:** Only needed to download official list updates; screening works offline
 
-- **Scope:** Name matching, aviation safety registers, and open-source intelligence aggregation only.
-- **Legal Advisory:** Not a legal determination. Provides multilateral statutory beneficial ownership and 50% rule calculations alongside screening results for compliance officer review.
-- **Data Protection:** Counterparty names and search logs remain strictly on the local workstation and are never transmitted externally.
-- **Licensing:** OpenSanctions data is licensed under CC BY-NC 4.0 (commercial use requires an independent license). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LICENSE](LICENSE) for full details.
+---
 
+## How List Updates Work
+- **Automatic Check:** On startup, Clearance Check checks whether any official list is more than 24 hours old and refreshes changed lists from official government domains only.
+- **Manual Update:** Click **Update lists** in the sidebar at any time to check for newer official publications.
+- **Browser Import:** If a government portal blocks automated downloads or presents a browser check, click **Open official page** in Source Freshness, download the file in your browser, and import it directly using **Import downloaded file**.
+- **Safe Failure:** If a source cannot be checked or fails validation, Clearance Check displays **Not Checked** and marks the overall screening result **Incomplete** rather than reporting Clear.
+
+---
+
+## Running from Source (Optional)
+For developers building or testing from source:
+```powershell
+python scripts/init_data.py
+python app/desktop_launcher.py
+```
+
+---
+
+## Compliance & Governance (Privacy, Support, Licence & Notices)
+- **Privacy:** Queries and screening logs stay in your local application folder (`%LOCALAPPDATA%\ClearanceCheck\logs\screening.db` and `reports\`, with a one-time verified copy from the legacy folder). See [docs/PRIVACY_NOTICE.md](docs/PRIVACY_NOTICE.md).
+- **Support:** Raise issues or questions on the GitHub repository Issues tab.
+- **Licence & Notices:** Licensed under the terms in [LICENSE.md](LICENSE.md). Third-party open-source notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/NOTICE.md](docs/NOTICE.md).
 
 <!-- Easter Egg: Keep scrolling -->
 <br>

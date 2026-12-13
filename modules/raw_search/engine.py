@@ -39,8 +39,8 @@ def _resolve_sources_yaml_path() -> Path:
         b = get_base_dir()
         candidates.append(b / "config" / "sources.yaml")
         candidates.append(b / "_internal" / "config" / "sources.yaml")
-    except Exception:
-        pass
+    except (ImportError, OSError) as exc:
+        logger.debug("Raw search sources.yaml path fallback: %s", exc)
     candidates.extend([
         Path("config/sources.yaml"),
         Path(__file__).resolve().parent.parent.parent / "config" / "sources.yaml",
@@ -62,8 +62,8 @@ def _get_connection(db_path: Path) -> sqlite3.Connection:
         cur.execute("PRAGMA cache_size = -64000;")
         cur.execute("PRAGMA mmap_size = 268435456;")
         cur.execute("PRAGMA temp_store = MEMORY;")
-    except Exception:
-        pass
+    except sqlite3.Error as exc:
+        logger.debug("Raw search SQLite pragma skipped: %s", exc)
     return con
 
 
@@ -293,6 +293,28 @@ class RawSearchEngine:
                 "execution_time_ms": 0.0,
             }
 
+        if search_field == "IDs and numbers only":
+            from modules.screening.identifiers import (
+                IMO_LOG_NOTE,
+                looks_like_imo_input,
+                validate_and_normalize_imo,
+            )
+            if looks_like_imo_input(clean_q):
+                imo_ok, imo_norm, imo_err = validate_and_normalize_imo(clean_q)
+                if not imo_ok:
+                    return {
+                        "status": "INVALID_QUERY",
+                        "message": imo_err,
+                        "log_note": IMO_LOG_NOTE,
+                        "query": query,
+                        "total_matches": 0,
+                        "limit_reached": False,
+                        "results": [],
+                        "source_statuses": self.get_source_statuses(),
+                        "execution_time_ms": 0.0,
+                    }
+                clean_q = imo_norm or clean_q
+
         if not self.db_path.is_file():
             return {
                 "status": "DB_UNAVAILABLE",
@@ -351,10 +373,14 @@ class RawSearchEngine:
             where_clauses.append(f"({' OR '.join(col_clauses)})")
             params.extend([f"%{clean_q}%"] * len(target_cols))
 
-        sql = f"SELECT source, record_id, primary_name, all_names, all_text, source_url, list_date FROM raw_index"
+        allowed_cols = {"primary_name", "all_names", "all_text", "record_id"}
+        target_cols = [c for c in target_cols if c in allowed_cols] or ["all_names"]
+
+        sql = "SELECT source, record_id, primary_name, all_names, all_text, source_url, list_date FROM raw_index"
         if where_clauses:
             sql += " WHERE " + " AND ".join(where_clauses)
-        sql += f" LIMIT {limit + 1};"
+        sql += " LIMIT ?;"
+        params.append(int(limit) + 1)
 
         try:
             rows = cur.execute(sql, params).fetchall()

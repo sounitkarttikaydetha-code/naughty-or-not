@@ -5,9 +5,10 @@ Splits names on d/b/a, a.k.a., f.k.a., formerly, and brackets.
 Filters ignorable bracket text (countries, legal forms, cities, weak words).
 """
 
+from functools import lru_cache
 import re
 import unicodedata
-from typing import List
+from typing import List, Tuple
 
 from modules.screening.config import (
     COMPANY_TYPE_WORDS,
@@ -17,6 +18,50 @@ from modules.screening.config import (
     NAME_VARIANTS,
     WEAK_WORDS,
 )
+
+_MULTI_WORD_PHRASE_PATTERNS: Tuple[re.Pattern[str], ...] = tuple(
+    re.compile(r"\b" + re.escape(" ".join(phrase.split())) + r"\b")
+    for phrase in sorted(
+        (w.lower().replace("-", " ") for w in COMPANY_TYPE_WORDS if " " in w or "-" in w),
+        key=len,
+        reverse=True,
+    )
+)
+_PUNCT_RE = re.compile(r"[^\w\s]")
+_SINGLE_COMPANY_WORDS = {w.lower() for w in COMPANY_TYPE_WORDS if " " not in w and "-" not in w} | {
+    "joint", "stock", "commercial", "enterprise", "industrial"
+}
+
+
+@lru_cache(maxsize=16384)
+def _normalize_name_cached(text: str) -> Tuple[str, ...]:
+    if not text:
+        return ()
+
+    # 1. Lowercase
+    s = text.lower()
+
+    # 2. Fold accents
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("utf-8")
+
+    # 3. Remove multi-word company phrases first (normalize hyphens to spaces)
+    s = s.replace("-", " ")
+    for pat in _MULTI_WORD_PHRASE_PATTERNS:
+        s = pat.sub(" ", s)
+
+    # 4. Remove punctuation & symbols
+    s = _PUNCT_RE.sub(" ", s)
+
+    # 5. Tokenize
+    tokens = s.split()
+
+    # 6. Remove single-word company-type words and apply transliteration name variants
+    out: List[str] = []
+    for tok in tokens:
+        if tok in _SINGLE_COMPANY_WORDS:
+            continue
+        out.append(NAME_VARIANTS.get(tok, tok))
+    return tuple(out)
 
 
 def normalize_name(text: str) -> List[str]:
@@ -28,42 +73,7 @@ def normalize_name(text: str) -> List[str]:
     - Remove punctuation
     - Return list of core tokens
     """
-    if not text:
-        return []
-
-    # 1. Lowercase
-    s = text.lower()
-
-    # 2. Fold accents
-    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("utf-8")
-
-    # 3. Remove multi-word company phrases first (normalize hyphens to spaces)
-    s = s.replace("-", " ")
-    multi_word_phrases = [
-        w.lower().replace("-", " ") for w in COMPANY_TYPE_WORDS if " " in w or "-" in w
-    ]
-    for phrase in sorted(multi_word_phrases, key=len, reverse=True):
-        pattern = r"\b" + re.escape(" ".join(phrase.split())) + r"\b"
-        s = re.sub(pattern, " ", s)
-
-    # 4. Remove punctuation & symbols
-    s = re.sub(r"[^\w\s]", " ", s)
-
-    # 5. Tokenize
-    tokens = s.split()
-
-    # 6. Remove single-word company-type words and apply transliteration name variants
-    single_word_set = {
-        w.lower() for w in COMPANY_TYPE_WORDS if " " not in w and "-" not in w
-    }
-    single_word_set.update({"joint", "stock", "commercial", "enterprise", "industrial"})
-    core_tokens = [
-        NAME_VARIANTS.get(w, w)
-        for w in tokens
-        if w and w not in single_word_set
-    ]
-
-    return core_tokens
+    return list(_normalize_name_cached(text or ""))
 
 
 def is_ignorable_bracket(content: str) -> bool:

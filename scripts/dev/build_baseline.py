@@ -17,7 +17,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from modules.screening.tiering import screen_query_all_lists
-from modules.watchman.client import WatchmanClient
+from modules.engine_client.client import ScreeningClient
 
 # All queries to lock into baseline
 QUERIES = [
@@ -100,7 +100,7 @@ def main():
     print(f"Total queries to evaluate: {len(QUERIES)}")
     print("=" * 60)
 
-    client = WatchmanClient(engine="python")
+    client = ScreeningClient(engine="python")
     baseline = {}
 
     for idx, (q, q_type, group) in enumerate(QUERIES, 1):

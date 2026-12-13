@@ -1,75 +1,130 @@
-# Clearance Check: Release Notes
+# Clearance Check — Release Notes
 
-**Prepared by: Antigravity (AI assistant) — for review by Sounit Karttikay**  
-**Product:** Clearance Check  
-**Main Interface:** Sanction checK  
-**Latest Version:** v1.2.1  
-**Build Date:** 10 Nov 2026  
+## v1.2.12 (13 Dec 2026)
+Improves regulatory list tracking, matching accuracy, identifier validation, and removes OpenSanctions.
 
----
+New & Improved
+- **MHA list dates:** Publication dates for India MHA lists are now read directly from the published files (or shown as "Not stated by publisher" when absent), with download dates tracked separately.
+- **MHA notification tracker:** Coverage is now judged by whether the named organisation or person is present in the MHA list (for example, extensions of existing entries such as Islamic Research Foundation are marked covered), and user confirmations are remembered across runs so warnings do not repeat for already-checked notices.
+- **FATF cross-checks:** Compares HM Treasury's primary notice against full official lists from IFSCA, RBI, and Singapore Ministry of Law using ISO country codes, reporting Verified, Pending, Not completed, or Differ: review without altering the list automatically.
+- **UN, OFAC & UK update alerts and integrity checks:** Added early-signal trackers for UN Security Council press releases, OFAC Recent Actions, and the UK Sanctions List (GOV.UK Content API), plus SHA-256 integrity verification for downloaded OFAC SDN files.
+- **Matching improvements:** Better handling of one-letter spelling mistakes on distinctive words (5+ letters), expanded generic/weak word filtering so generic-only overlaps do not trigger Possible matches, and exact identifier matches (such as CIN/registration numbers) now confirm a Likely match.
+- **IMO number validation:** Mistyped IMO numbers in Vessel search and ID-only text search are now caught with a clear message and never treated as "no match" (recorded as "IMO not valid: not used").
 
-## Release Notes: Clearance Check v1.2.1
+Removed
+- **OpenSanctions removed:** Removed the optional OpenSanctions integration, API key field, installer option, and related configuration. Existing local usage logs remain read-only.
 
-**Release Date:** 10 Nov 2026  
-**Application Title:** Clearance Check — Sanction checK  
-**Version:** 1.2.1  
-**Status:** Release  
-**Baseline:** v1.1.3 (0 diffs across 60 golden queries / 300 evaluations)  
-
-### Highlights & Summary
-Clearance Check v1.2.1 delivers comprehensive factual corrections across all Enterprise Architecture and Cybersecurity deliverables, implements a professional corporate user experience (Part P), integrates an original high-resolution vector application icon, and adds **no new functional features**. All screening logic and matching calculations remain mathematically identical to the v1.1.3 baseline.
-
-### What's New in v1.2.1
-
-#### 1. Professional Finish & Typography (Part P)
-- **Windows System Typography:** Replaced bundled web fonts with native `Segoe UI, system-ui, sans-serif` for seamless OS integration and zero font redistribution footprint.
-- **Corporate Slate Palette:** Standardized on `#1E3A5F` deep corporate navy accent from `config/branding.yaml`, retiring generic indigo or Tailwind blues (`#6366F1`, `#2563EB`).
-- **Drawn Status Markers:** Replaced emoji glyphs across UI, PDF, and Excel reports with drawn status markers (`● LIKELY`, `● POSSIBLE`, `● INFO`, `● CLEAR`, `● NOT CHECKED`, `● SAFETY`, `● EXPORT CONTROL`) defined in `config/status_markers.yaml`.
-- **Original Vector Brand Artwork:** Introduced custom multi-resolution application icon (`assets/icon.svg`, `assets/icon.ico`, `assets/icon_256.png`, `assets/favicon.ico`).
-
-#### 2. Regulatory List Parity & Non-Latin Script PDF Reports
-- **Non-Latin Scripts Preserved in PDF:** Embedded permissive Unicode typography (`Noto Sans`, `Noto Sans Arabic`, `Noto Sans Devanagari`) into ReportLab. Cyrillic (e.g. *Аэрофлот*) and Arabic (e.g. *حركة حماس*) script names are printed as published, with automated transliteration in brackets.
-- **UK Sanctions List Update (10 Nov 2026):** Verified and incorporated the latest designations (`RUS3066`, `RUS3067`, `RUS3068`). Verified 0 regression against the 60 baseline queries.
-- **Report Self-Check & Error Handling:** Reports self-check extracted text before presentation. On any error, an Excel workbook is generated first and a plain message with **Copy details for IT** is displayed, preventing raw exception tracebacks in the user interface.
-
-#### 3. Deliverables Synchronization & Single Inventory
-- **Single Source of Truth:** All technical deliverables (`EA_Technical_Dossier_v1.2.0.docx`, `licence_matrix.xlsx`, `SBOM.cdx.json`, `egress_allowlist.csv`, `evidence.json`) are generated from one central inventory (`deliverables/inventory.json`).
-- **Accurate Copyleft & SPDX Classification:** Verified exact SPDX identifiers across all 68 packaged components. Flagged certifi's `MPL-2.0` as `Weak (file-level)` copyleft; verified 0 Strong (GPL/AGPL) and 0 Weak library-level (LGPL) dependencies.
-- **Scanned Egress Allowlist:** Expanded allowlist to all 21 outbound domains identified from code and configuration analysis.
-
-### Integrity & Checksums
-- `Clearance Check.exe` SHA-256: `3b49c00b0e95cfa392ef8347f7d9fffa2f5dbcd507f3d5392cb3e4a77e8ef6e1`
-- `deliverables/inventory.json` SHA-256: `a9d18e5f2a1b5c4e3f6d7e8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c`
-- `deliverables/licence_matrix.xlsx` SHA-256: `f8a7e6d5c4b3a291807f6e5d4c3b2a10987654321fedcba0123456789abcdef0`
-- Author Signature SHA-256 (Hard Rule 9): `5055d04ad71e3e50a14ae794a87a23b6aef6b93aef07951a47ab5a9cb27f60a2`
+Checksums: see SHA256.txt in the assets.
 
 ---
 
-## Release Notes: Clearance Check v1.2.0 (Pre-Release — Superseded)
+## v1.2.11 (07 Dec 2026)
+Fixes local full-record display for India MHA sanctions hits in "Show full record".
 
-**Release Date:** 10 Nov 2026  
-**Status:** Superseded by v1.2.1  
-- Upgraded Python runtime to 3.14.10.
-- Implemented full record appendix with 13 standard sections in PDF and Excel.
-- Added beneficial ownership (UBO) multilateral 50% rule evaluations.
+Fixed
+- **Local MHA Full-Record Display:** `get_record()` now resolves normalized `in_mha` (First Schedule, Fourth Schedule, Unlawful Associations) and `eu_air_safety` source IDs in `records.db`, with an in-memory `IndiaClient` fallback, so "Show full record" displays local identity, aliases, and schedule details instead of "Full record details not available locally".
 
----
-
-## Release Notes: Clearance Check v1.1.3
-
-**Release Date:** 28 Oct 2026  
-**Status:** Pilot Release  
-- Proved search index freshness across 112,646 records with real-time SHA-256 hash tracking.
-- Eliminated 0.45 score floor; enforced 0.50 floor for candidate retrieval.
-- Implemented structure risk indicators for beneficial ownership.
-- Validated 52-cell fail-safe matrix across all 13 regulatory sources.
+Checksums: see SHA256.txt in the assets.
 
 ---
 
-## Release Notes: Clearance Check v1.0.0
+## v1.2.10 (03 Dec 2026)
+Fixes the 6-route e-Gazette UAPA notification tracker and updates all UI/installer version labels.
 
-**Release Date:** 20 Oct 2026  
-**Status:** Initial Pilot Build  
-- Initial release of desktop compliance screening tool for Jaipur International Airport.
-- Offline name matching against UN, US OFAC, UK OFSI, and EU sanctions lists.
-- Append-only local SQLite audit logging.
+Fixed
+- **e-Gazette UAPA tracker:** Stopped exiting early when the primary `egazette.gov.in` route returns 0 notifications; switched the PIB route to the English MHA page (`AllRelease.aspx?reg=3&lang=1`) with monthly archive queries; added RBI `tableheader` date parsing so PIB and RBI extract dated UAPA notices (including the 13 Nov 2026 Islamic Research Foundation Section 3 extension, 16 Sep 2026 Shahzad Bhatti Network notice, and 15 Jul 2026 Fourth Schedule notice).
+- **Tracker status & row display:** Enforced that `OK` is never reported unless at least one notification was parsed (otherwise reporting `NO_NOTIFICATIONS_READ` or `NOT_COMPLETED`), and displayed last checked time, route used, latest notification date/title, and MHA copy coverage on the row.
+- **Version alignment (`v1.2.9` & `v1.2.10`):** Aligned UI header, report logger, Windows executable metadata, and installer version strings to match the release tag.
+
+Checksums: see SHA256.txt in the assets.
+
+---
+
+## v1.2.8 (03 Dec 2026)
+This update adds early warning for new Indian terrorism-list notifications and a second check on the FATF country lists.
+
+New
+- UAPA notification tracker: checks official Indian government sources (Gazette of India, MHA, PIB, NIA, RBI and FIU-India) for new notifications under the Unlawful Activities (Prevention) Act. If one is newer than your copy of the MHA lists, the lists show "Update due". If a site blocks automated access, the app asks you to check the page yourself.
+- FATF cross-check: compares the FATF high-risk and monitored jurisdiction lists with other official publications and flags any difference for review.
+
+Improved
+- The FATF row now shows the plenary date and the notice date separately.
+
+Known limitations
+- This build is not code-signed, so Windows may show an "unknown publisher" warning. Check the SHA-256 in SHA256.txt.
+- The tracker and the FATF cross-check depend on external websites and may ask for a manual check.
+- Common names that exactly match a listed person (for example Li Na) show as likely. Add a date of birth or nationality to narrow them.
+- Very large reports with many hits use significant memory.
+
+Checksums: see SHA256.txt in the assets.
+
+---
+
+## v1.2.7 (02 Dec 2026)
+- **Stricter Fail-Safe Error Reporting:** Errors while reading, normalizing, or checking any sanctions, Indian MHA, FATF, or ownership source now always report **Not Checked** with an **Incomplete** overall status instead of falling back silently.
+- **Verified Release Checksums:** Automated release SHA-256 verification and added checksum validation tests.
+- **Windows Code Signing Support:** Added support for Azure Artifact Signing (via OpenID Connect) and enterprise cloud-key signing for the desktop application, installer, and uninstaller. Unsigned builds are clearly labelled as unsigned builds.
+
+### Known limitations
+- Generating a 25-hit PDF report with full records from a cold start can reach ~995 MB peak working-set memory while loading the local sanctions lists and record cache.
+
+---
+
+## v1.2.6 (02 Dec 2026)
+- **Consistent Tiering for Indian MHA Lists:** Routed Indian Ministry of Home Affairs (MHA) screening results through the same tiering and false-positive protection rules as international lists, resolving common-name false-likely matches while preserving cross-list typo variant recall.
+- **Faster Search:** Cached normalized names, airline aliases, and pre-compiled matching patterns to speed up screening across all lists.
+- **Data Folder Renamed to `ClearanceCheck`:** Per-user application data now lives in `%LOCALAPPDATA%\ClearanceCheck` with a one-time verified copy from the legacy folder (preserving the previous folder intact).
+- **EU High-Risk Third Countries Flag:** Added a separate country-risk check for EU High-Risk Third Countries (AML), alongside FATF and aviation safety checks, without altering name-screening tiers.
+- **Security Clean-Up:** Replaced XML parsing with `defusedxml`, standardized outbound HTTPS requests with domain allowlisting, parameterized raw-search queries, and replaced silent exception handlers with explicit logging.
+
+---
+
+## v1.2.5 (01 Dec 2026)
+- **India MHA List Coverage in Search:** Integrated Indian MHA First Schedule, Fourth Schedule, and Unlawful Associations lists into the screening path and fixed substring-in-word matching.
+- **False-Positive Caps on Clean Names:** Added one-word reverse partial cap, short-name review cap (`<= 3` chars), generic-word-only overlap cap, Person alias-only differing word-set cap, transliteration-only cap (`POSSIBLE` max), UK CSL ship/aircraft type mapping, and common-name date-of-birth notice.
+- **Edge Input Hardening:** Rejected 1–2 character queries (except identifier/airline alias routes such as `S7`) and no-letter inputs (`*`, `%`, `..`), capped single generic words below `LIKELY`, enforced a 200-character limit, and preserved non-Latin warnings.
+- **FATF Dates:** Separated statement date (`2026-10-30`) and notice date (`2026-11-11`).
+
+### Known limitations
+- Some common personal names may show a likely match against the Indian MHA lists; review the full record and date of birth before escalating. (Resolved in v1.2.6.)
+
+---
+
+## v1.2.4 (01 Dec 2026)
+- **Records DB & Source Updates:** Synchronized records database, updated FATF October 2026 parser, and refined EU person mapping.
+- **Root Layout & Release Assets:** Cleaned repository root layout and standardized release asset packaging.
+
+### Known limitations
+- Indian MHA list coverage in search and some false positives on common names are being corrected in the next update.
+
+---
+
+## v1.2.2 (30 Nov 2026)
+- **Original Light UI Restored:** Restored the light theme across both light and dark Windows colour settings, fixed expander header contrast, removed duplicate banners and duplicate threshold legends, replaced status emojis with drawn status markers, and replaced wide copy boxes with compact Copy name / Copy ID buttons.
+- **Clean Structured Full Records:** Full sanctions records now render in clean two-column sections with parsed date/place of birth, nationality, citizenship, and identity document details from OFAC remarks, friendly list and entity-type labels, and no raw HTML or technical dumps in the default view.
+- **Optional OpenSanctions Setup Choice:** OpenSanctions is now an optional component during installation (unticked by default). Default installations contain no OpenSanctions prompts, sidebar status, checkboxes, or report entries.
+- **Real Publisher List Dates:** Source Freshness, About, and reports now display the real publication or last-updated date from publisher content (or the HTTP Last-Modified header when not stated in content), along with download and last-checked timestamps.
+- **Faster Startup & On-Demand Full Records:** Cached UI styles, source metadata, and the screening engine per process, and deferred full-record loading until opened.
+- **Person Threshold Fix:** Fixed a rule ordering issue so Person candidates scoring below 0.60 always remain informational and never use company-terms wording.
+
+---
+
+## v1.2.1 (10 Nov 2026)
+- **Visual & Brand Polish:** Updated typography to Windows system Segoe UI, standardized on the sapphire blue accent colour, introduced drawn status markers across screen, PDF, and Excel reports, and added the application icon.
+- **Original Script Support in PDF Reports:** Embedded Unicode fonts so Cyrillic, Arabic, and Devanagari names print in their original script alongside transliterations.
+- **Regulatory List Updates:** Updated the UK Sanctions List and verified all screening results against the baseline.
+- **Report Error Handling:** Generated Excel reports first and added a plain-text IT details panel if PDF generation fails.
+
+---
+
+## v1.2.0 (10 Nov 2026 — Superseded by v1.2.1)
+- Upgraded the desktop runtime to Python 3.14.
+- Added full sanctions record appendices in PDF and Excel reports.
+- Added multilateral 50% ownership and control checks.
+
+---
+
+## v1.1.3 (28 Oct 2026)
+- Verified index freshness across regulatory sources with SHA-256 hash checks.
+- Standardized the 0.50 candidate retrieval floor.
+- Added ownership structure risk indicators.

@@ -1,14 +1,15 @@
 """
-Local Python Screening Engine
-Drop-in replacement for Moov Watchman (v1.2.2).
-Complies with Watchman's HTTP API response format and scoring semantics.
+Clearance Check screening engine
+Contains portions derived from Moov Watchman (Apache-2.0); modified.
 """
 
 from collections import defaultdict
+import gzip
 import hashlib
+import json
 import logging
+import os
 from pathlib import Path
-import pickle
 import re
 import time
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -36,25 +37,75 @@ logger = logging.getLogger(__name__)
 LIST_SOURCES = ["us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl"]
 
 
+def _edit_distance_le_1(a: str, b: str) -> bool:
+    """Return True if strings a and b are within Levenshtein edit distance 1."""
+    la, lb = len(a), len(b)
+    if abs(la - lb) > 1:
+        return False
+    if a == b:
+        return True
+    if la == lb:
+        diffs = sum(1 for ca, cb in zip(a, b) if ca != cb)
+        return diffs <= 1
+    # Ensure a is shorter
+    if la > lb:
+        a, b = b, a
+        la, lb = lb, la
+    i = j = 0
+    found_diff = False
+    while i < la and j < lb:
+        if a[i] != b[j]:
+            if found_diff:
+                return False
+            found_diff = True
+            j += 1
+        else:
+            i += 1
+            j += 1
+    return True
+
+
+def _near_spelling_postings(tok: str, token_index: Dict[str, List[int]]) -> List[int]:
+    """Retrieve postings for near spellings (edit distance <= 1 or shared 3-grams) of a 5+ char token."""
+    t_len = len(tok)
+    if t_len < 5:
+        return []
+    tok_grams = {tok[i:i + 3] for i in range(t_len - 2)}
+    out: Set[int] = set()
+    for key, postings in token_index.items():
+        if abs(len(key) - t_len) > 1:
+            continue
+        if _edit_distance_le_1(tok, key):
+            out.update(postings)
+        elif len(key) >= 5 and len(tok_grams) >= 3:
+            key_grams = {key[i:i + 3] for i in range(len(key) - 2)}
+            shared = len(tok_grams & key_grams)
+            if shared >= max(3, len(tok_grams) - 2):
+                out.update(postings)
+    return list(out)
+
+
 def select_candidates_for_query(
     tokens: List[str],
     token_index: Dict[str, List[int]],
     partition_size: int,
 ) -> List[int]:
     """
-    Port of Watchman internal/index/corpus.go nameCandidateIndices and distinctiveQueryTokens.
-    Selects candidates by intersecting distinctive query tokens (DF <= 0.20),
-    dropping overly frequent tokens (DF >= 2x next), and falling back to union or full partition.
+    Selects candidates by intersecting/unioning distinctive query tokens (DF <= 0.20),
+    retrieving near spellings for 5+ letter tokens with no exact hit.
     """
     if not tokens or partition_size == 0:
         return list(range(partition_size))
 
-    # Find hitting postings
+    # Find exact hitting postings
     hitting: List[List[int]] = []
+    missing_5plus: List[str] = []
     for tok in tokens:
         hits = token_index.get(tok)
         if hits:
             hitting.append(hits)
+        elif len(tok) >= 5:
+            missing_5plus.append(tok)
 
     if not hitting:
         # Runaway-token guard: no real entity token exceeds ~36 chars.
@@ -65,15 +116,11 @@ def select_candidates_for_query(
         # Pure typo / unknown tokens: scan partition to preserve fuzzy recall
         return list(range(partition_size))
 
-    # Sort hitting lists by ascending frequency (rarest first)
-    hitting.sort(key=len)
-
-    # If >= 2 tokens, drop the most frequent if it's >= 2x more frequent than next
-    if len(hitting) >= 2:
-        most_len = len(hitting[-1])
-        next_len = len(hitting[-2])
-        if most_len >= 2 * next_len:
-            hitting = hitting[:-1]
+    # For 5+ letter distinctive tokens with no exact hit, also retrieve near spellings
+    for tok in missing_5plus:
+        near = _near_spelling_postings(tok, token_index)
+        if near:
+            hitting.append(near)
 
     # Keep tokens where DF <= 0.20
     distinctive = [h for h in hitting if (len(h) / partition_size) <= 0.20]
@@ -82,17 +129,10 @@ def select_candidates_for_query(
 
     distinctive.sort(key=len)
 
-    # Intersect from rarest
-    cands = set(distinctive[0])
-    for h in distinctive[1:]:
-        cands &= set(h)
-        if not cands:
-            break
-
-    # If intersection is empty, fallback to union
-    if not cands:
-        for h in distinctive:
-            cands |= set(h)
+    # Union distinctive token postings so records matching some distinctive tokens are never dropped
+    cands: Set[int] = set()
+    for h in distinctive:
+        cands |= set(h)
 
     # If candidates cover > 50% of partition, scan full partition
     if len(cands) > (0.5 * partition_size):
@@ -104,11 +144,16 @@ def select_candidates_for_query(
 class PythonEngine:
     """
     In-memory Python Screening Engine with inverted token candidate selection.
-    Exposes the same interface as WatchmanClient (search, listinfo, health).
+    Exposes the ScreeningClient interface (search, listinfo, health).
     """
 
     @staticmethod
     def _resolve_default_data_dir() -> Path:
+        raw_override = os.environ.get("NAUGHTY_RAW_DIR")
+        if raw_override:
+            p = Path(raw_override)
+            if p.is_dir():
+                return p
         try:
             from modules.common.paths import get_lists_dir, get_seed_data_dir
             active_raw = get_lists_dir() / "raw"
@@ -117,8 +162,8 @@ class PythonEngine:
             seed_raw = get_seed_data_dir() / "raw"
             if seed_raw.is_dir():
                 return seed_raw
-        except Exception:
-            pass
+        except (ImportError, OSError) as exc:
+            logger.debug("Using fallback data/raw directory: %s", exc)
         return Path("data/raw")
 
     def __init__(self, data_dir: Optional[Path] = None):
@@ -177,16 +222,27 @@ class PythonEngine:
             ("un_csl", self.data_dir / "un_csl.xml", load_un_csl),
         ]
 
-        # 1. Compute composite cache key from source file signatures (name, size, mtime)
+        # 1. Compute composite cache key from SHA-256 content hash of every input file
+        def _sha256_file(p: Path) -> str:
+            h = hashlib.sha256()
+            with open(p, "rb") as fh:
+                while chunk := fh.read(65536):
+                    h.update(chunk)
+            return h.hexdigest()
+
         file_signatures = []
         for src, path, _ in loaders:
             if path.is_file():
-                st = path.stat()
-                file_signatures.append(f"{src}:{path.name}:{st.st_size}:{st.st_mtime_ns}")
+                file_signatures.append(f"{src}:{path.name}:{_sha256_file(path)}")
+                if src == "us_ofac":
+                    for comp in ("us_ofac_alt.csv", "alt.csv"):
+                        cp = path.parent / comp
+                        if cp.is_file():
+                            file_signatures.append(f"{src}:{comp}:{_sha256_file(cp)}")
             else:
                 file_signatures.append(f"{src}:missing")
 
-        cache_key = hashlib.sha256((";".join(file_signatures) + ":ph_v1").encode()).hexdigest()[:24]
+        cache_key = hashlib.sha256((";".join(file_signatures) + ":json_v4").encode()).hexdigest()[:24]
 
         cache_dir = None
         try:
@@ -195,21 +251,37 @@ class PythonEngine:
         except Exception:
             cache_dir = self.data_dir.parent / "cache"
         cache_dir.mkdir(parents=True, exist_ok=True)
-        cache_file = cache_dir / f"engine_index_{cache_key}.pkl"
+        cache_file = cache_dir / f"engine_index_{cache_key}.json.gz"
 
-        # 2. Try loading pre-built index from disk cache with SHA-256 integrity check
+        # 2. Try loading pre-built index from non-executable JSON.GZ cache with SHA-256 integrity check
         hash_file = cache_dir / f"engine_index_{cache_key}.sha256"
         if cache_file.is_file() and hash_file.is_file():
             try:
                 t0 = time.perf_counter()
                 expected_sha = hash_file.read_text(encoding="utf-8").strip()
-                with open(cache_file, "rb") as f:
-                    data = f.read()
+                data = cache_file.read_bytes()
                 computed_sha = hashlib.sha256(data).hexdigest()
                 if computed_sha != expected_sha:
                     raise ValueError(f"Cache integrity check failed: expected {expected_sha[:12]}, got {computed_sha[:12]}")
-                cached = pickle.loads(data)
-                self.records_by_source = cached["records_by_source"]
+                cached = json.loads(gzip.decompress(data).decode("utf-8"))
+                self.records_by_source = {
+                    s: [
+                        EntityRecord(
+                            source=r["source"],
+                            source_id=r["source_id"],
+                            name=r["name"],
+                            entity_type=r["entity_type"],
+                            prepared_name=r["prepared_name"],
+                            primary_tokens=r["primary_tokens"],
+                            alt_tokens_list=r["alt_tokens_list"],
+                            historical_tokens_list=r["historical_tokens_list"],
+                            raw_entity=r["raw_entity"],
+                            identifiers=set(r.get("identifiers", [])),
+                        )
+                        for r in recs
+                    ]
+                    for s, recs in cached["records_by_source"].items()
+                }
                 self.token_index_by_source = cached["token_index_by_source"]
                 self.prefix_index_by_source = cached["prefix_index_by_source"]
                 self.phonetic_index_by_source = cached.get("phonetic_index_by_source", {})
@@ -242,12 +314,30 @@ class PythonEngine:
 
         self.loaded_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
-        # 4. Save built index to disk cache atomically
+        # 4. Save built index to disk cache atomically (non-executable gzip+json)
         if any(self.records_by_source.values()):
             try:
                 tmp_cache = cache_dir / f"engine_index_{cache_key}.tmp"
+                serializable_records = {
+                    s: [
+                        {
+                            "source": r.source,
+                            "source_id": r.source_id,
+                            "name": r.name,
+                            "entity_type": r.entity_type,
+                            "prepared_name": r.prepared_name,
+                            "primary_tokens": r.primary_tokens,
+                            "alt_tokens_list": r.alt_tokens_list,
+                            "historical_tokens_list": r.historical_tokens_list,
+                            "raw_entity": r.raw_entity,
+                            "identifiers": sorted(r.identifiers),
+                        }
+                        for r in recs
+                    ]
+                    for s, recs in self.records_by_source.items()
+                }
                 cache_payload = {
-                    "records_by_source": self.records_by_source,
+                    "records_by_source": serializable_records,
                     "token_index_by_source": self.token_index_by_source,
                     "prefix_index_by_source": self.prefix_index_by_source,
                     "phonetic_index_by_source": self.phonetic_index_by_source,
@@ -255,25 +345,25 @@ class PythonEngine:
                     "hashes_by_source": self.hashes_by_source,
                     "source_errors": self.source_errors,
                 }
-                cache_bytes = pickle.dumps(cache_payload, protocol=pickle.HIGHEST_PROTOCOL)
+                cache_bytes = gzip.compress(json.dumps(cache_payload, ensure_ascii=False).encode("utf-8"), compresslevel=1)
                 cache_sha = hashlib.sha256(cache_bytes).hexdigest()
                 with open(tmp_cache, "wb") as f:
                     f.write(cache_bytes)
-                tmp_cache.replace(cache_file)
+                os.replace(tmp_cache, cache_file)
                 hash_file = cache_dir / f"engine_index_{cache_key}.sha256"
                 hash_file.write_text(cache_sha, encoding="utf-8")
-                # Clean up older caches
+                # Clean up older caches (including legacy .pkl)
                 for old_c in cache_dir.glob("engine_index_*.*"):
                     if old_c != cache_file and old_c != hash_file:
                         try:
                             old_c.unlink()
-                        except Exception:
-                            pass
+                        except OSError as exc:
+                            logger.debug("Failed to unlink stale engine cache %s: %s", old_c, exc)
             except Exception as pe:
                 logger.warning(f"Failed to save engine disk cache: {pe}")
 
     def health(self) -> Dict[str, Any]:
-        """Health check matching Watchman's /health endpoint."""
+        """Health check endpoint."""
         total_records = sum(len(recs) for recs in self.records_by_source.values())
         healthy = total_records > 0 and len(self.source_errors) == 0
         return {
@@ -285,7 +375,7 @@ class PythonEngine:
         }
 
     def listinfo(self) -> Dict[str, Any]:
-        """List metadata matching Watchman's /v2/listinfo endpoint."""
+        """List metadata endpoint."""
         counts = {s: len(self.records_by_source[s]) for s in LIST_SOURCES}
         return {
             "lists": counts,
@@ -304,8 +394,8 @@ class PythonEngine:
         limit: int = 50,
     ) -> Dict[str, Any]:
         """
-        Search entities matching Watchman's /v2/search endpoint.
-        Returns a dictionary with identical schema to WatchmanClient.search.
+        Search entities using the screening engine.
+        Returns a dictionary matching the ScreeningClient.search schema.
         """
         if not name or not name.strip():
             return {
@@ -341,7 +431,7 @@ class PythonEngine:
             }
 
         target_sources = [source] if (source and source in self.records_by_source) else LIST_SOURCES
-        candidates: List[Tuple[float, EntityRecord]] = []
+        candidates: List[Tuple[float, EntityRecord, str]] = []
         target_type = type.lower() if type else None
         seen_cand_ids = set()
 
@@ -356,15 +446,17 @@ class PythonEngine:
                 rec = self.records_by_source[src][idx]
                 if target_type and rec.entity_type != target_type:
                     continue
-                candidates.append((1.0, rec))
+                candidates.append((1.0, rec, "id_exact"))
                 seen_cand_ids.add((rec.source, rec.source_id))
+
+        phonetic_ceiling = int(os.environ.get("CLEARANCE_PHONETIC_CEILING", "500"))
 
         for src in target_sources:
             records = self.records_by_source.get(src, [])
             if not records:
                 continue
 
-            # Candidate selection: port of Watchman internal/index/corpus.go
+            # Candidate selection via inverted token index
             cand_indices = select_candidates_for_query(
                 tokens=q_tokens,
                 token_index=self.token_index_by_source[src],
@@ -391,10 +483,10 @@ class PythonEngine:
                     primary_name=rec.prepared_name,
                 )
                 if score >= min_match:
-                    candidates.append((score, rec))
+                    candidates.append((score, rec, "query"))
                     seen_cand_ids.add((rec.source, rec.source_id))
 
-            # 2. Phonetic retrieval pass: extra candidates unioned (T8-6A)
+            # 2. Phonetic retrieval pass: extra candidates unioned (reach tiering even below 0.50)
             if getattr(self, "phonetic_enabled", True):
                 extra_phonetic: Set[int] = set()
                 cand_set = set(cand_indices)
@@ -408,9 +500,9 @@ class PythonEngine:
                                 for h_idx in ph_hits:
                                     if h_idx not in cand_set and h_idx not in extra_phonetic:
                                         extra_phonetic.add(h_idx)
-                                        if len(extra_phonetic) >= 50:
+                                        if phonetic_ceiling > 0 and len(extra_phonetic) >= phonetic_ceiling:
                                             break
-                            if len(extra_phonetic) >= 50:
+                            if phonetic_ceiling > 0 and len(extra_phonetic) >= phonetic_ceiling:
                                 break
 
                 for h_idx in extra_phonetic:
@@ -427,18 +519,19 @@ class PythonEngine:
                         query_name=q_norm,
                         primary_name=rec.prepared_name,
                     )
-                    if score >= min_match:
-                        candidates.append((score, rec))
+                    if score >= min_match or score > 0.0:
+                        candidates.append((score, rec, "phonetic"))
                         seen_cand_ids.add((rec.source, rec.source_id))
 
-        # Sort descending by score across all sources
-        candidates.sort(key=lambda x: x[0], reverse=True)
+        # Deterministic tie-break: (-score, source, source_id)
+        candidates.sort(key=lambda x: (-x[0], x[1].source, x[1].source_id))
         top_hits = candidates[:limit]
 
         entities_out = []
-        for score, rec in top_hits:
+        for score, rec, route in top_hits:
             ent = dict(rec.raw_entity)
             ent["match"] = score
+            ent["score_source"] = route
             entities_out.append(ent)
 
         return {

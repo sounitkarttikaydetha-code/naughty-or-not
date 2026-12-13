@@ -38,7 +38,7 @@ def test_fatf_hm_treasury_fixture_parsing():
 
 
 def test_fatf_cross_source_disagreement():
-    """Cross-source disagreement between HM Treasury and IFSCA/FinCEN -> ⚪ with difference shown."""
+    """Cross-source disagreement between HM Treasury and IFSCA/RBI -> ⚪ with difference shown."""
     # Disagreement simulation
     mock_hmt = {"statement_date": "2026-06-19", "black_list": ["Iran", "DPRK", "Myanmar"], "grey_list": ["Syria", "Yemen"]}
     mock_ifsca = {"statement_date": "2026-06-19", "black_list": ["Iran", "DPRK"], "grey_list": ["Syria", "Yemen", "NewCountry"]}

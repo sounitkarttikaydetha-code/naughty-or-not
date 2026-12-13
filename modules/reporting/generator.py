@@ -1,4 +1,5 @@
 from modules.common.branding import APP_NAME, MAIN_TITLE
+import logging
 import os
 import re
 import sys
@@ -21,7 +22,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
 from modules.common.paths import get_reports_dir, get_app_data_dir
-from modules.common.records_store import get_record, build_13_sections
+from modules.common.records_store import get_record, build_13_sections, build_structured_record_sections, _FRIENDLY_SOURCES
 import shutil
 import tempfile
 
@@ -46,8 +47,8 @@ def _register_pdf_fonts():
         if f_dev.is_file():
             pdfmetrics.registerFont(TTFont('NotoSansDevanagari', str(f_dev)))
         _NOTO_REGISTERED = True
-    except Exception as e:
-        pass
+    except (OSError, ImportError, RuntimeError) as e:
+        logging.getLogger(__name__).debug("Noto PDF font registration skipped: %s", e)
 
 _register_pdf_fonts()
 
@@ -75,8 +76,8 @@ def _ensure_safe_tempdir():
                 tempfile.tempdir = str(alt_tmp)
                 os.environ["TEMP"] = str(alt_tmp)
                 os.environ["TMP"] = str(alt_tmp)
-    except Exception:
-        pass
+    except OSError as exc:
+        logging.getLogger(__name__).debug("Safe tempdir fallback check skipped: %s", exc)
 
 _ensure_safe_tempdir()
 
@@ -84,7 +85,7 @@ def _get_base_reports_dir() -> Path:
     if getattr(sys, "frozen", False):
         local_app = os.environ.get("LOCALAPPDATA")
         if local_app:
-            return Path(local_app) / "NaughtyOrNot" / "reports"
+            return Path(local_app) / "ClearanceCheck" / "reports"
     try:
         return get_reports_dir()
     except Exception:
@@ -270,7 +271,6 @@ def generate_reports(
     sanctions_hits: Optional[List[Dict[str, Any]]] = None,
     aviation_hits: Optional[List[Dict[str, Any]]] = None,
     country_risk_hits: Optional[List[Dict[str, Any]]] = None,
-    opensanctions_used: bool = False,
     threshold: str = "Potential Match >= 0.80 | Possible Match >= 0.70 | Sub-threshold core >= 0.60",
     manual_checks: Optional[List[Dict[str, Any]]] = None,
     all_candidates: Optional[List[Dict[str, Any]]] = None,
@@ -329,7 +329,6 @@ def generate_reports(
         sanctions_hits=sanctions_hits,
         aviation_hits=aviation_hits,
         country_risk_hits=country_risk_hits,
-        opensanctions_used=opensanctions_used,
         threshold=threshold,
         user=user,
         machine=machine,
@@ -351,7 +350,6 @@ def generate_reports(
             sanctions_hits=sanctions_hits,
             aviation_hits=aviation_hits,
             country_risk_hits=country_risk_hits,
-            opensanctions_used=opensanctions_used,
             threshold=threshold,
             user=user,
             machine=machine,
@@ -382,7 +380,6 @@ def _build_pdf(
     sanctions_hits: List[Dict[str, Any]],
     aviation_hits: List[Dict[str, Any]],
     country_risk_hits: List[Dict[str, Any]],
-    opensanctions_used: bool,
     threshold: str,
     user: str,
     machine: str,
@@ -408,7 +405,7 @@ def _build_pdf(
         fontName='NotoSans',
         fontSize=16,
         leading=20,
-        textColor=colors.HexColor("#1E3A5F"),
+        textColor=colors.HexColor("#0F52BA"),
         spaceAfter=6,
         wordWrap='CJK',
     )
@@ -460,7 +457,7 @@ def _build_pdf(
         fontName='NotoSans',
         fontSize=11,
         leading=14,
-        textColor=colors.HexColor("#1E3A5F"),
+        textColor=colors.HexColor("#0F52BA"),
         spaceBefore=8,
         spaceAfter=4,
         wordWrap='CJK',
@@ -493,9 +490,10 @@ def _build_pdf(
 
     # Meta Table
     ph_note = "ON" if phonetic_enabled else "OFF (Sound-alike matching OFF)"
+    user_right_cell = Paragraph(sanitize_for_pdf("<b>Screening Scope:</b> Official regulatory lists"), meta_style)
     meta_data = [
         [Paragraph(sanitize_for_pdf(f"<b>Search Type:</b> {search_type}"), meta_style), Paragraph(sanitize_for_pdf(f"<b>Timestamp:</b> {timestamp_str}"), meta_style)],
-        [Paragraph(sanitize_for_pdf(f"<b>User:</b> {user} ({machine})"), meta_style), Paragraph(sanitize_for_pdf(f"<b>OpenSanctions Used:</b> {'Yes' if opensanctions_used else 'No'}"), meta_style)],
+        [Paragraph(sanitize_for_pdf(f"<b>User:</b> {user} ({machine})"), meta_style), user_right_cell],
         [Paragraph(sanitize_for_pdf(f"<b>Inputs:</b> {inputs}"), meta_style), Paragraph(sanitize_for_pdf(f"<b>Total Candidates:</b> {total_candidates_count}"), meta_style)],
         [Paragraph(sanitize_for_pdf(f"<b>Thresholds:</b> {threshold}"), meta_style), Paragraph(sanitize_for_pdf(f"<b>Sound-alike Matching:</b> {ph_note}"), meta_style)],
     ]
@@ -702,9 +700,24 @@ def _build_pdf(
                 [Paragraph("<b>Target Counterparty</b>", cell_style_bold), Paragraph(sanitize_for_pdf(str(target_cp)), cell_style)],
                 [Paragraph("<b>US OFAC 50% Rule</b>", cell_style_bold), Paragraph(sanitize_for_pdf(str(ofac_v)), cell_style)],
                 [Paragraph("<b>EU Sanctions (>=50% / Control)</b>", cell_style_bold), Paragraph(sanitize_for_pdf(str(eu_v)), cell_style)],
-                [Paragraph("<b>UK OFSI (>50% / Majority)</b>", cell_style_bold), Paragraph(sanitize_for_pdf(str(uk_v)), cell_style)],
+                [Paragraph("<b>UK Sanctions List (FCDO) (>50% / Majority)</b>", cell_style_bold), Paragraph(sanitize_for_pdf(str(uk_v)), cell_style)],
                 [Paragraph("<b>Undisclosed Ownership Shortfall</b>", cell_style_bold), Paragraph(sanitize_for_pdf(f"{shortfall}%"), cell_style)],
             ])
+            rules = ubo_data.get("active_rules") or {}
+            if rules:
+                rules_summary = (
+                    f"OFAC {rules.get('ofac', {}).get('operator', '>=')} {rules.get('ofac', {}).get('threshold_percent', 50.0)}% | "
+                    f"EU {rules.get('eu', {}).get('operator', '>=')} {rules.get('eu', {}).get('threshold_percent', 50.0)}% | "
+                    f"UK {rules.get('uk', {}).get('operator', '>')} {rules.get('uk', {}).get('threshold_percent', 50.0)}% | "
+                    f"{rules.get('diligence_trigger_label', 'Company SOP 20% diligence trigger')} ({rules.get('diligence_trigger_pct', 20.0)}%) | "
+                    f"India BO Marker ({rules.get('india_bo_marker_pct', 10.0)}%) | "
+                    f"BIS Affiliates >= {rules.get('bis_affiliates', {}).get('entity_list_threshold_pct', 50.0)}% "
+                    f"({rules.get('bis_affiliates', {}).get('flag_label', 'verify current rule')})"
+                )
+                ubo_info.append([
+                    Paragraph("<b>Active UBO Rules</b>", cell_style_bold),
+                    Paragraph(sanitize_for_pdf(rules_summary), cell_style),
+                ])
         else:
             ubo_info.append([Paragraph("<b>Analysis</b>", cell_style_bold), Paragraph(sanitize_for_pdf("Ownership and control structure analyzed in compliance with multilateral sanctions rules."), cell_style)])
 
@@ -727,15 +740,16 @@ def _build_pdf(
 
         if priority_hits:
             story.append(Spacer(1, 6))
-            story.append(Paragraph(sanitize_for_pdf("<b>Section F - Full Regulatory Records Appendix (13 Standard Sections)</b>"), appendix_header_style))
-            story.append(Paragraph(sanitize_for_pdf("<i>Full official publisher disclosures for all matching regulatory entries with zero field suppression.</i>"), meta_style))
+            story.append(Paragraph(sanitize_for_pdf("<b>Section F - Full Regulatory Records Appendix</b>"), appendix_header_style))
+            story.append(Paragraph(sanitize_for_pdf("<i>Structured official publisher disclosures for matching regulatory entries.</i>"), meta_style))
             story.append(Spacer(1, 6))
 
             for h in priority_hits:
                 src_list = str(h.get("source_list") or h.get("source") or "regulatory_source")
+                friendly_src = _FRIENDLY_SOURCES.get(src_list.lower(), src_list)
                 rec_id = str(h.get("source_id") or "")
                 rec_payload = get_record(src_list, rec_id) or h
-                sections = build_13_sections(rec_payload, src_list)
+                sections = build_structured_record_sections(rec_payload, src_list, copy_date=str(h.get("publication_date") or ""))
 
                 pname = format_name_with_translit(h.get("primary_name") or rec_payload.get("name") or "—")
                 mname = format_name_with_translit(h.get("matched_name") or pname)
@@ -743,7 +757,7 @@ def _build_pdf(
                 reason_str = str(h.get("reason") or h.get("reason_code") or "Match")
 
                 hit_box = [
-                    [Paragraph(sanitize_for_pdf(f"<b>Record: {src_list.upper()} — ID: {rec_id} ({pname})</b>"), cell_style_bold)],
+                    [Paragraph(sanitize_for_pdf(f"<b>Record: {friendly_src} — ID: {rec_id} ({pname})</b>"), cell_style_bold)],
                     [Paragraph(sanitize_for_pdf(f"Matched on '{mname}' | Score: {score_str} | Reason: {reason_str}"), cell_style)],
                 ]
                 t_hitbox = Table(hit_box, colWidths=[523])
@@ -792,7 +806,6 @@ def _build_excel(
     sanctions_hits: List[Dict[str, Any]],
     aviation_hits: List[Dict[str, Any]],
     country_risk_hits: List[Dict[str, Any]],
-    opensanctions_used: bool,
     threshold: str,
     user: str,
     machine: str,
@@ -821,7 +834,6 @@ def _build_excel(
         ("Timestamp", timestamp_str),
         ("Windows User", user),
         ("Machine", machine),
-        ("OpenSanctions Used", "Yes" if opensanctions_used else "No"),
         ("Thresholds", threshold),
         ("Sound-alike Matching", "ON" if phonetic_enabled else "OFF (Sound-alike matching OFF)"),
         ("Total Candidates", len(hits_to_show)),
@@ -939,12 +951,13 @@ def _build_excel(
 
         for h in priority_hits:
             src_list = str(h.get("source_list") or h.get("source") or "regulatory_source")
+            friendly_src = _FRIENDLY_SOURCES.get(src_list.lower(), src_list)
             rec_id = str(h.get("source_id") or "")
             rec_payload = get_record(src_list, rec_id) or h
-            sections = build_13_sections(rec_payload, src_list)
+            sections = build_structured_record_sections(rec_payload, src_list, copy_date=str(h.get("publication_date") or ""))
             for sec_title, items in sections.items():
                 for label, val in items:
-                    ws_full.append([src_list, rec_id, sec_title, label, val])
+                    ws_full.append([friendly_src, rec_id, sec_title, label, val])
 
     # Column autofit and wrapping on all sheets
     for ws in wb.worksheets:
@@ -1004,7 +1017,7 @@ def generate_raw_reports(
     try:
         doc = SimpleDocTemplate(str(pdf_path), pagesize=A4, leftMargin=36, rightMargin=36, topMargin=36, bottomMargin=36)
         styles = getSampleStyleSheet()
-        raw_title_style = ParagraphStyle('RawH1', parent=styles['Heading1'], fontName='NotoSans', fontSize=15, leading=18, textColor=colors.HexColor("#1E3A5F"))
+        raw_title_style = ParagraphStyle('RawH1', parent=styles['Heading1'], fontName='NotoSans', fontSize=15, leading=18, textColor=colors.HexColor("#0F52BA"))
         raw_notice_style = ParagraphStyle('RawN', parent=styles['Normal'], fontName='NotoSans', fontSize=7, leading=9, textColor=colors.HexColor("#B71C1C"))
         raw_body_style = ParagraphStyle('RawB', parent=styles['Normal'], fontName='NotoSans', fontSize=8.5, leading=11)
         story = [
