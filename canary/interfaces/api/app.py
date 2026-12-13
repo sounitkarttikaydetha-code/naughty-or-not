@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 
 from canary.adapters.identity.oidc_client import MockOIDCProvider, resolve_windows_fallback_actor
 from canary.adapters.screening.v1_engine_adapter import V1EngineAdapter
-from canary.adapters.storage.sqlite_repo import SQLiteRepository
+from canary.adapters.storage.factory import create_repository
 from canary.application.identity.roles import ADMIN_ROLES, COMPLIANCE_ROLES, READ_ROLES, require_any_role
 from canary.application.services import OwnershipService, ScreeningService
 from canary.domain.models import Actor, PermissionDeniedError
@@ -42,7 +42,7 @@ CANARY_NOTICE = "Canary build — for evaluation only. Not for screening decisio
 CANARY_NOTICE_HEADER = "Canary build - for evaluation only. Not for screening decisions."
 
 _DATA_DIR = Path(os.environ.get("CANARY_DATA_DIR") or (Path(tempfile.gettempdir()) / "ClearanceCheckCanary"))
-_REPO = SQLiteRepository(_DATA_DIR / "canary.db")
+_REPO = create_repository(_DATA_DIR)
 _ENGINE = V1EngineAdapter()
 _SCREENING_SVC = ScreeningService(_ENGINE, _REPO)
 _OWNERSHIP_SVC = OwnershipService(_REPO, _ENGINE)
