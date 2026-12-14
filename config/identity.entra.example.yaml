@@ -1,0 +1,41 @@
+# Microsoft Entra ID (OIDC) Configuration Template — PLACEHOLDERS ONLY
+# Copy to config/identity.entra.yaml in deployment and replace all <...> placeholders.
+# Do NOT commit real tenant IDs, client IDs, group GUIDs, or secrets to version control.
+
+oidc:
+  provider: "microsoft_entra_id"
+  tenant_id: "<ENTRA_TENANT_ID>"
+  client_id: "<ENTRA_APP_CLIENT_ID>"
+  issuer: "https://login.microsoftonline.com/<ENTRA_TENANT_ID>/v2.0"
+  jwks_uri: "https://login.microsoftonline.com/<ENTRA_TENANT_ID>/discovery/v2.0/keys"
+  audience: "api://<ENTRA_APP_CLIENT_ID>"
+  scopes:
+    - "openid"
+    - "profile"
+    - "email"
+    - "api://<ENTRA_APP_CLIENT_ID>/access_as_user"
+  redirect_uris:
+    - "https://<APP_HOST>/auth/callback"
+    - "http://localhost:8501/auth/callback"
+  token_validation:
+    verify_signature: true
+    verify_exp: true
+    leeway_seconds: 30
+    require_groups_or_roles_claim: true
+
+# Map Entra ID Security Group Object IDs (or App Role names) to Clearance Check roles.
+group_to_role_mapping:
+  "<ENTRA_GROUP_OBJECT_ID_SCREENER>": "Screener"
+  "<ENTRA_GROUP_OBJECT_ID_COMPLIANCE>": "Compliance"
+  "<ENTRA_GROUP_OBJECT_ID_ADMIN>": "Administrator"
+  "<ENTRA_GROUP_OBJECT_ID_AUDITOR>": "Auditor"
+
+role_claims:
+  - "roles"
+  - "groups"
+
+desktop_fallback:
+  enabled_in_desktop_mode: true
+  enabled_in_server_mode: false
+  default_desktop_role: "Screener"
+  label_format: "Windows user ({user}) — local desktop mode"

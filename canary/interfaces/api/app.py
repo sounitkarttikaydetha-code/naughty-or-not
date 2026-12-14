@@ -17,7 +17,13 @@ from fastapi.responses import JSONResponse
 from canary.adapters.identity.oidc_client import MockOIDCProvider, resolve_windows_fallback_actor
 from canary.adapters.screening.v1_engine_adapter import V1EngineAdapter
 from canary.adapters.storage.factory import create_repository
-from canary.application.identity.roles import ADMIN_ROLES, COMPLIANCE_ROLES, READ_ROLES, require_any_role
+from canary.application.identity.roles import (
+    ADMIN_ROLES,
+    COMPLIANCE_ROLES,
+    OWNERSHIP_CREATE_ROLES,
+    READ_ROLES,
+    require_any_role,
+)
 from canary.application.services import OwnershipService, ScreeningService
 from canary.domain.models import Actor, PermissionDeniedError
 from canary.interfaces.api.logging_utils import emit_json_log
@@ -270,6 +276,8 @@ def get_current_actor(request: Request) -> Actor:
         if actor is not None:
             return actor
         raise HTTPException(status_code=401, detail="Invalid bearer token")
+    if os.environ.get("DEPLOYMENT_MODE", "").lower() == "server":
+        raise HTTPException(status_code=401, detail="Bearer token required in server mode")
     return resolve_windows_fallback_actor()
 
 
@@ -310,6 +318,30 @@ def metrics(actor: Actor = Depends(get_current_actor)) -> Response:
         f'canary_index_reloads_total{{pid="{os.getpid()}"}} {reloads}\n'
     )
     return Response(content=body, media_type="text/plain")
+
+
+@app.get("/api/v1/auth/me")
+def auth_me(actor: Actor = Depends(get_current_actor)) -> Dict[str, Any]:
+    require_any_role(actor.roles, READ_ROLES, "auth_me")
+    label = (
+        f"Windows desktop user: {actor.user_id}"
+        if actor.auth_provider.startswith("windows_fallback")
+        else f"OIDC user: {actor.user_id}"
+    )
+    return _with_metadata({
+        "user_id": actor.user_id,
+        "roles": [r.value for r in actor.roles],
+        "auth_provider": actor.auth_provider,
+        "identity_label": label,
+    })
+
+
+@app.get("/api/v1/auth/oidc-discovery")
+def oidc_discovery() -> Dict[str, Any]:
+    return _with_metadata({
+        "discovery": _OIDC.discovery_document(),
+        "jwks": _OIDC.jwks(),
+    })
 
 
 @app.post("/api/v1/admin/reload-index")
@@ -403,7 +435,7 @@ async def import_ownership_table(
     file: UploadFile = File(...),
     actor: Actor = Depends(get_current_actor),
 ) -> Dict[str, Any]:
-    require_any_role(actor.roles, COMPLIANCE_ROLES | ADMIN_ROLES | READ_ROLES, "import_ownership")
+    require_any_role(actor.roles, OWNERSHIP_CREATE_ROLES, "import_ownership")
     raw = await file.read()
     parsed = _ENGINE.import_ownership_file(raw, file.filename or "upload.csv")
     return _with_metadata(parsed)

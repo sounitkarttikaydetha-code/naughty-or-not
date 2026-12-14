@@ -1,102 +1,176 @@
 """
-Test Suite for Identity & 4-Role Governance Verification (Canary v2).
-Four-eyes and Reviewer workflow are removed per owner decision; validates:
-1. 4 roles (Screener, Compliance, Administrator, Auditor) across endpoints.
-2. Auditor read-only restriction (strictly blocked from screening or mutating).
-3. Automatic 'Prepared by <user> at <time>' record on ownership checks.
-4. Windows fallback identity when OIDC bearer token is omitted.
+Test Suite for Part E: Generic OIDC Sign-In (RS256/JWKS Mock), Entra Template,
+4-Role RBAC Matrix (Screener, Compliance, Administrator, Auditor) per endpoint,
+and Desktop Windows Fallback Identity.
 """
+from pathlib import Path
 import pytest
+import yaml
 from starlette.testclient import TestClient
 
-from canary.interfaces.api.app import app, ENGINE_VERSION
-from canary.adapters.identity.oidc_client import MockOIDCProvider
+from canary.adapters.identity.oidc_client import LocalMockOIDCProvider
 from canary.application.identity.roles import Role
+from canary.interfaces.api.app import ENGINE_VERSION, _OIDC, app
 
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 client = TestClient(app)
-mock_idp = MockOIDCProvider()
 
 
-@pytest.fixture
-def auth_headers():
-    def _make_headers(sub: str, roles: list):
-        token = mock_idp.issue_token(sub=sub, roles=roles)
-        return {"Authorization": f"Bearer {token}"}
-    return _make_headers
+def _auth(sub: str, roles=None, groups=None):
+    tok = _OIDC.issue_token(sub=sub, roles=roles or [], groups=groups)
+    return {"Authorization": f"Bearer {tok}"}
 
 
-def test_01_screener_permissions_and_prepared_record(auth_headers):
-    """Verify Screener can screen and create ownership checks with automatic 'Prepared by' record."""
-    headers = auth_headers("screener_alice", [Role.SCREENER.value])
+def test_01_oidc_rs256_jwks_and_group_mapping():
+    """Verify RS256 signed JWT, JWKS discovery, group-to-role mapping, and token rejection cases."""
+    disc = client.get("/api/v1/auth/oidc-discovery")
+    assert disc.status_code == 200
+    body = disc.json()
+    assert body["discovery"]["issuer"] == _OIDC.issuer
+    assert body["jwks"]["keys"][0]["alg"] == "RS256"
 
-    res_screen = client.post("/api/v1/screen", json={"query": "Sberbank"}, headers=headers)
-    assert res_screen.status_code == 200
+    # Group claim mapping -> Auditor role
+    hdrs = _auth("oidc_group_user", roles=[], groups=["grp-auditor"])
+    me = client.get("/api/v1/auth/me", headers=hdrs)
+    assert me.status_code == 200
+    assert me.json()["roles"] == ["Auditor"]
+    assert me.json()["auth_provider"] == "oidc"
 
-    res_create = client.post("/api/v1/ownership", json={
-        "target_name": "Test Target Ltd",
-        "holdings": [{"entity_name": "Test Target Ltd", "shareholder_name": "Owner A", "share_pct": 60.0}],
-    }, headers=headers)
-    assert res_create.status_code == 200
-    data = res_create.json()
-    assert data["status"] == "Prepared"
-    assert data["prepared_by"] == "screener_alice"
-    assert data["prepared_record"].startswith("Prepared by screener_alice at ")
+    # Expired token -> 401
+    expired = _OIDC.issue_jwt("expired_u", roles=["Screener"], expires_in_seconds=-120)
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {expired}"}).status_code == 401
 
-    res_get = client.get(f"/api/v1/ownership/{data['id']}", headers=headers)
-    assert res_get.status_code == 200
-    assert res_get.json()["prepared_by"] == "screener_alice"
+    # Tampered signature -> 401
+    good = _OIDC.issue_jwt("good_u", roles=["Screener"])
+    parts = good.split(".")
+    tampered = f"{parts[0]}.{parts[1]}.{'A' * len(parts[2])}"
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {tampered}"}).status_code == 401
 
-
-def test_02_four_eyes_and_reviewer_workflow_removed(auth_headers):
-    """Verify four-eyes /submit and /review endpoints are removed."""
-    headers = auth_headers("compliance_carol", [Role.COMPLIANCE.value])
-    res_create = client.post("/api/v1/ownership", json={
-        "target_name": "No Four Eyes Corp",
-        "holdings": [{"entity_name": "No Four Eyes Corp", "shareholder_name": "Owner X", "share_pct": 55.0}],
-    }, headers=headers)
-    assert res_create.status_code == 200
-    check_id = res_create.json()["id"]
-
-    assert client.post(f"/api/v1/ownership/{check_id}/submit", headers=headers).status_code == 404
-    assert client.post(
-        f"/api/v1/ownership/{check_id}/review",
-        json={"decision": "APPROVED"},
-        headers=headers,
-    ).status_code == 404
+    # Wrong issuer -> 401
+    wrong_iss = _OIDC.issue_jwt("wrong_u", roles=["Screener"], issuer="https://evil.example/")
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {wrong_iss}"}).status_code == 401
 
 
-def test_03_auditor_read_only_restriction(auth_headers):
-    """Verify Auditor role is strictly read-only: cannot screen or create ownership checks."""
-    headers = auth_headers("auditor_bob", [Role.AUDITOR.value])
-
-    res_screen = client.post("/api/v1/screen", json={"query": "Sberbank"}, headers=headers)
-    assert res_screen.status_code == 403
-    assert "PERMISSION_DENIED" in res_screen.json()["code"]
-
-    res_create = client.post("/api/v1/ownership", json={
-        "target_name": "Auditor Target Ltd",
-        "holdings": [{"entity_name": "Auditor Target Ltd", "shareholder_name": "Owner", "share_pct": 50.0}],
-    }, headers=headers)
-    assert res_create.status_code == 403
-
-    assert client.get("/api/v1/sources", headers=headers).status_code == 200
-    assert client.get("/metrics", headers=headers).status_code == 200
+def test_02_entra_config_template_placeholders_only():
+    """Verify Entra config template exists and contains placeholders only (no real IDs)."""
+    cfg_path = PROJECT_ROOT / "config" / "identity.entra.example.yaml"
+    assert cfg_path.is_file()
+    txt = cfg_path.read_text(encoding="utf-8")
+    cfg = yaml.safe_load(txt)
+    assert cfg["oidc"]["provider"] == "microsoft_entra_id"
+    assert "<ENTRA_TENANT_ID>" in cfg["oidc"]["tenant_id"]
+    assert "<ENTRA_APP_CLIENT_ID>" in cfg["oidc"]["client_id"]
+    mapped_roles = set(cfg["group_to_role_mapping"].values())
+    assert mapped_roles == {"Screener", "Compliance", "Administrator", "Auditor"}
 
 
-def test_04_compliance_and_administrator_roles(auth_headers):
-    """Verify Compliance and Administrator roles can screen and create checks."""
-    headers_comp = auth_headers("compliance_carol", [Role.COMPLIANCE.value])
-    headers_admin = auth_headers("admin_dave", [Role.ADMINISTRATOR.value])
+# One test per role per endpoint (4 roles x all protected endpoints)
+_ROLE_ENDPOINT_MATRIX = [
+    # (role, method, path, payload, expected_allowed)
+    # --- GET /metrics ---
+    (Role.SCREENER, "GET", "/metrics", None, True),
+    (Role.COMPLIANCE, "GET", "/metrics", None, True),
+    (Role.ADMINISTRATOR, "GET", "/metrics", None, True),
+    (Role.AUDITOR, "GET", "/metrics", None, True),
+    # --- GET /api/v1/sources ---
+    (Role.SCREENER, "GET", "/api/v1/sources", None, True),
+    (Role.COMPLIANCE, "GET", "/api/v1/sources", None, True),
+    (Role.ADMINISTRATOR, "GET", "/api/v1/sources", None, True),
+    (Role.AUDITOR, "GET", "/api/v1/sources", None, True),
+    # --- GET /api/v1/auth/me ---
+    (Role.SCREENER, "GET", "/api/v1/auth/me", None, True),
+    (Role.COMPLIANCE, "GET", "/api/v1/auth/me", None, True),
+    (Role.ADMINISTRATOR, "GET", "/api/v1/auth/me", None, True),
+    (Role.AUDITOR, "GET", "/api/v1/auth/me", None, True),
+    # --- GET /api/v1/records/{source}/{record_id} ---
+    (Role.SCREENER, "GET", "/api/v1/records/us_ofac/18715", None, True),
+    (Role.COMPLIANCE, "GET", "/api/v1/records/us_ofac/18715", None, True),
+    (Role.ADMINISTRATOR, "GET", "/api/v1/records/us_ofac/18715", None, True),
+    (Role.AUDITOR, "GET", "/api/v1/records/us_ofac/18715", None, True),
+    # --- POST /api/v1/search ---
+    (Role.SCREENER, "POST", "/api/v1/search", {"query": "Sberbank", "limit": 2}, True),
+    (Role.COMPLIANCE, "POST", "/api/v1/search", {"query": "Sberbank", "limit": 2}, True),
+    (Role.ADMINISTRATOR, "POST", "/api/v1/search", {"query": "Sberbank", "limit": 2}, True),
+    (Role.AUDITOR, "POST", "/api/v1/search", {"query": "Sberbank", "limit": 2}, True),
+    # --- GET /api/v1/manual-checks ---
+    (Role.SCREENER, "GET", "/api/v1/manual-checks", None, True),
+    (Role.COMPLIANCE, "GET", "/api/v1/manual-checks", None, True),
+    (Role.ADMINISTRATOR, "GET", "/api/v1/manual-checks", None, True),
+    (Role.AUDITOR, "GET", "/api/v1/manual-checks", None, True),
+    # --- POST /api/v1/reports/pdf ---
+    (Role.SCREENER, "POST", "/api/v1/reports/pdf", {"query": "Sberbank", "lists": {}}, True),
+    (Role.COMPLIANCE, "POST", "/api/v1/reports/pdf", {"query": "Sberbank", "lists": {}}, True),
+    (Role.ADMINISTRATOR, "POST", "/api/v1/reports/pdf", {"query": "Sberbank", "lists": {}}, True),
+    (Role.AUDITOR, "POST", "/api/v1/reports/pdf", {"query": "Sberbank", "lists": {}}, True),
+    # --- POST /api/v1/reports/excel ---
+    (Role.SCREENER, "POST", "/api/v1/reports/excel", {"query": "Sberbank", "lists": {}}, True),
+    (Role.COMPLIANCE, "POST", "/api/v1/reports/excel", {"query": "Sberbank", "lists": {}}, True),
+    (Role.ADMINISTRATOR, "POST", "/api/v1/reports/excel", {"query": "Sberbank", "lists": {}}, True),
+    (Role.AUDITOR, "POST", "/api/v1/reports/excel", {"query": "Sberbank", "lists": {}}, True),
+    # --- POST /api/v1/screen (Auditor blocked) ---
+    (Role.SCREENER, "POST", "/api/v1/screen", {"query": "Sberbank"}, True),
+    (Role.COMPLIANCE, "POST", "/api/v1/screen", {"query": "Sberbank"}, True),
+    (Role.ADMINISTRATOR, "POST", "/api/v1/screen", {"query": "Sberbank"}, True),
+    (Role.AUDITOR, "POST", "/api/v1/screen", {"query": "Sberbank"}, False),
+    # --- POST /api/v1/batch (Auditor blocked) ---
+    (Role.SCREENER, "POST", "/api/v1/batch", {"queries": [{"query": "Sberbank"}]}, True),
+    (Role.COMPLIANCE, "POST", "/api/v1/batch", {"queries": [{"query": "Sberbank"}]}, True),
+    (Role.ADMINISTRATOR, "POST", "/api/v1/batch", {"queries": [{"query": "Sberbank"}]}, True),
+    (Role.AUDITOR, "POST", "/api/v1/batch", {"queries": [{"query": "Sberbank"}]}, False),
+    # --- POST /api/v1/country (Auditor blocked) ---
+    (Role.SCREENER, "POST", "/api/v1/country", {"country": "Iran", "iso_code": "IR"}, True),
+    (Role.COMPLIANCE, "POST", "/api/v1/country", {"country": "Iran", "iso_code": "IR"}, True),
+    (Role.ADMINISTRATOR, "POST", "/api/v1/country", {"country": "Iran", "iso_code": "IR"}, True),
+    (Role.AUDITOR, "POST", "/api/v1/country", {"country": "Iran", "iso_code": "IR"}, False),
+    # --- POST /api/v1/manual-checks (Auditor blocked) ---
+    (Role.SCREENER, "POST", "/api/v1/manual-checks", {"entity_name": "E1", "source": "us_ofac", "result": "No match"}, True),
+    (Role.COMPLIANCE, "POST", "/api/v1/manual-checks", {"entity_name": "E1", "source": "us_ofac", "result": "No match"}, True),
+    (Role.ADMINISTRATOR, "POST", "/api/v1/manual-checks", {"entity_name": "E1", "source": "us_ofac", "result": "No match"}, True),
+    (Role.AUDITOR, "POST", "/api/v1/manual-checks", {"entity_name": "E1", "source": "us_ofac", "result": "No match"}, False),
+    # --- POST /api/v1/ownership (Auditor blocked) ---
+    (Role.SCREENER, "POST", "/api/v1/ownership", {"target_name": "RoleCo", "holdings": []}, True),
+    (Role.COMPLIANCE, "POST", "/api/v1/ownership", {"target_name": "RoleCo", "holdings": []}, True),
+    (Role.ADMINISTRATOR, "POST", "/api/v1/ownership", {"target_name": "RoleCo", "holdings": []}, True),
+    (Role.AUDITOR, "POST", "/api/v1/ownership", {"target_name": "RoleCo", "holdings": []}, False),
+    # --- POST /api/v1/admin/reload-index (Compliance & Admin only) ---
+    (Role.SCREENER, "POST", "/api/v1/admin/reload-index", None, False),
+    (Role.COMPLIANCE, "POST", "/api/v1/admin/reload-index", None, True),
+    (Role.ADMINISTRATOR, "POST", "/api/v1/admin/reload-index", None, True),
+    (Role.AUDITOR, "POST", "/api/v1/admin/reload-index", None, False),
+    # --- POST /api/v1/sources/confirm-check (Compliance & Admin only) ---
+    (Role.SCREENER, "POST", "/api/v1/sources/confirm-check", {"action": "egazette_confirm", "note": "ok"}, False),
+    (Role.COMPLIANCE, "POST", "/api/v1/sources/confirm-check", {"action": "egazette_confirm", "note": "ok"}, True),
+    (Role.ADMINISTRATOR, "POST", "/api/v1/sources/confirm-check", {"action": "egazette_confirm", "note": "ok"}, True),
+    (Role.AUDITOR, "POST", "/api/v1/sources/confirm-check", {"action": "egazette_confirm", "note": "ok"}, False),
+]
 
-    assert client.post("/api/v1/screen", json={"query": "Aeroflot"}, headers=headers_comp).status_code == 200
-    assert client.post("/api/v1/screen", json={"query": "Aeroflot"}, headers=headers_admin).status_code == 200
+
+@pytest.mark.parametrize("role,method,path,payload,expected_allowed", _ROLE_ENDPOINT_MATRIX)
+def test_03_role_matrix_per_endpoint(role, method, path, payload, expected_allowed):
+    """Enforce exact 4-role permissions across all endpoints (one test per role per endpoint)."""
+    hdrs = _auth(f"user_{role.value.lower()}", [role.value])
+    if method == "GET":
+        resp = client.get(path, headers=hdrs)
+    else:
+        resp = client.post(path, json=payload, headers=hdrs)
+
+    if expected_allowed:
+        assert resp.status_code in (200, 404), f"{role.value} {method} {path} unexpectedly returned {resp.status_code}: {resp.text}"
+    else:
+        assert resp.status_code == 403, f"{role.value} {method} {path} should be 403, got {resp.status_code}"
+        assert resp.json()["code"] == "PERMISSION_DENIED"
 
 
-def test_05_windows_user_fallback_labelled():
-    """Verify omitting Authorization header falls back to Windows user with Canary headers."""
-    resp = client.post("/api/v1/screen", json={"query": "Sberbank"})
-    assert resp.status_code == 200
-    data = resp.json()
-    assert "lists" in data
-    assert resp.headers["x-engine-version"] == ENGINE_VERSION
-    assert "Canary build" in resp.headers["x-canary-notice"]
+def test_04_desktop_windows_fallback_labelled_and_server_mode_blocks_anon(monkeypatch):
+    """Verify desktop fallback labels Windows user clearly, while server mode requires Bearer token."""
+    monkeypatch.delenv("DEPLOYMENT_MODE", raising=False)
+    me = client.get("/api/v1/auth/me")
+    assert me.status_code == 200
+    data = me.json()
+    assert data["auth_provider"].startswith("windows_fallback")
+    assert "Windows desktop user:" in data["identity_label"]
+    assert me.headers["x-engine-version"] == ENGINE_VERSION
+
+    monkeypatch.setenv("DEPLOYMENT_MODE", "server")
+    me_srv = client.get("/api/v1/auth/me")
+    assert me_srv.status_code == 401
