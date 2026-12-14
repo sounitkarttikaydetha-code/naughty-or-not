@@ -272,3 +272,153 @@ class PostgresRepository:
             "total_items": row["total_items"],
             "results": json.loads(row["results_json"] or "[]"),
         }
+
+    def save_counterparty(
+        self,
+        name: str,
+        owner: str,
+        review_date: str,
+        query_type: str = "organisation",
+        identifiers: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        idents = list(identifiers or [])
+        with self.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO saved_counterparties (name, query_type, identifiers_json, owner, review_date)
+                VALUES (%s, %s, %s, %s, %s)
+                RETURNING *
+                """,
+                (name, query_type, json.dumps(idents), owner, review_date),
+            ).fetchone()
+        ca = row["created_at"]
+        return {
+            "id": row["id"],
+            "name": row["name"],
+            "query_type": row["query_type"],
+            "identifiers": json.loads(row["identifiers_json"] or "[]"),
+            "owner": row["owner"],
+            "review_date": row["review_date"],
+            "last_tier": row["last_tier"],
+            "last_record_id": row["last_record_id"],
+            "last_score": float(row["last_score"]),
+            "created_at": ca.isoformat() if hasattr(ca, "isoformat") else str(ca),
+        }
+
+    def list_counterparties(self) -> List[Dict[str, Any]]:
+        with self.connection() as conn:
+            rows = conn.execute("SELECT * FROM saved_counterparties ORDER BY id ASC").fetchall()
+        out = []
+        for r in rows:
+            ca = r["created_at"]
+            out.append({
+                "id": r["id"],
+                "name": r["name"],
+                "query_type": r["query_type"],
+                "identifiers": json.loads(r["identifiers_json"] or "[]"),
+                "owner": r["owner"],
+                "review_date": r["review_date"],
+                "last_tier": r["last_tier"],
+                "last_record_id": r["last_record_id"],
+                "last_score": float(r["last_score"]),
+                "created_at": ca.isoformat() if hasattr(ca, "isoformat") else str(ca),
+            })
+        return out
+
+    def update_counterparty_baseline(
+        self,
+        counterparty_id: int,
+        last_tier: str,
+        last_record_id: str,
+        last_score: float,
+    ) -> None:
+        with self.connection() as conn:
+            conn.execute(
+                """
+                UPDATE saved_counterparties
+                SET last_tier = %s, last_record_id = %s, last_score = %s
+                WHERE id = %s
+                """,
+                (last_tier, last_record_id, float(last_score), counterparty_id),
+            )
+
+    def create_alert_if_new(self, alert: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        with self.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO monitoring_alerts
+                    (counterparty_id, counterparty_name, source_id, list_change_id, record_id,
+                     previous_tier, new_tier, score, dedup_key, status)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'OPEN')
+                ON CONFLICT (dedup_key) DO NOTHING
+                RETURNING *
+                """,
+                (
+                    int(alert["counterparty_id"]),
+                    alert["counterparty_name"],
+                    alert["source_id"],
+                    alert["list_change_id"],
+                    alert["record_id"],
+                    alert["previous_tier"],
+                    alert["new_tier"],
+                    float(alert.get("score") or 0.0),
+                    alert["dedup_key"],
+                ),
+            ).fetchone()
+        if not row:
+            return None
+        out = dict(row)
+        if hasattr(out.get("created_at"), "isoformat"):
+            out["created_at"] = out["created_at"].isoformat()
+        out["owner"] = alert.get("owner", "")
+        return out
+
+    def list_alerts(self, status: Optional[str] = None, limit: int = 200) -> List[Dict[str, Any]]:
+        with self.connection() as conn:
+            if status:
+                rows = conn.execute(
+                    "SELECT * FROM monitoring_alerts WHERE status = %s ORDER BY id DESC LIMIT %s",
+                    (status, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM monitoring_alerts ORDER BY id DESC LIMIT %s",
+                    (limit,),
+                ).fetchall()
+        out = []
+        for r in rows:
+            item = dict(r)
+            if hasattr(item.get("created_at"), "isoformat"):
+                item["created_at"] = item["created_at"].isoformat()
+            out.append(item)
+        return out
+
+    def append_batch_upload_log(
+        self,
+        batch_id: str,
+        user_id: str,
+        filename: str,
+        file_sha256: str,
+        row_count: int,
+    ) -> int:
+        with self.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO batch_upload_log (batch_id, user_id, filename, file_sha256, row_count)
+                VALUES (%s, %s, %s, %s, %s)
+                RETURNING id
+                """,
+                (batch_id, user_id, filename, file_sha256, int(row_count)),
+            ).fetchone()
+            return int(row["id"]) if row else 0
+
+    def list_batch_upload_logs(self, limit: int = 50) -> List[Dict[str, Any]]:
+        with self.connection() as conn:
+            rows = conn.execute("SELECT * FROM batch_upload_log ORDER BY id DESC LIMIT %s", (limit,)).fetchall()
+        out = []
+        for r in rows:
+            item = dict(r)
+            if hasattr(item.get("timestamp"), "isoformat"):
+                item["timestamp"] = item["timestamp"].isoformat()
+            out.append(item)
+        return out

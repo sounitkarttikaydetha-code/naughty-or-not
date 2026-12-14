@@ -154,6 +154,157 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/batch/upload:
+    post:
+      summary: Batch Upload
+      operationId: batch_upload_api_v1_batch_upload_post
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_batch_upload_api_v1_batch_upload_post'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Batch Upload Api V1 Batch Upload Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/batch/{batch_id}/export:
+    get:
+      summary: Batch Export Excel
+      operationId: batch_export_excel_api_v1_batch__batch_id__export_get
+      parameters:
+      - name: batch_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Batch Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/monitoring/counterparties:
+    get:
+      summary: List Counterparties
+      operationId: list_counterparties_api_v1_monitoring_counterparties_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response List Counterparties Api V1 Monitoring Counterparties
+                  Get
+    post:
+      summary: Register Counterparty
+      operationId: register_counterparty_api_v1_monitoring_counterparties_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CounterpartyRegisterRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Register Counterparty Api V1 Monitoring Counterparties
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/monitoring/rescreen:
+    post:
+      summary: Rescreen On List Change
+      operationId: rescreen_on_list_change_api_v1_monitoring_rescreen_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MonitoringRescreenRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Rescreen On List Change Api V1 Monitoring Rescreen
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/monitoring/alerts:
+    get:
+      summary: List Monitoring Alerts
+      operationId: list_monitoring_alerts_api_v1_monitoring_alerts_get
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 32
+          - type: 'null'
+          title: Status
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 200
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response List Monitoring Alerts Api V1 Monitoring Alerts Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/country:
     post:
       summary: Check Country
@@ -653,6 +804,16 @@ components:
       required:
       - queries
       title: BatchRequest
+    Body_batch_upload_api_v1_batch_upload_post:
+      properties:
+        file:
+          type: string
+          contentMediaType: application/octet-stream
+          title: File
+      type: object
+      required:
+      - file
+      title: Body_batch_upload_api_v1_batch_upload_post
     Body_import_ownership_table_api_v1_ownership_import_post:
       properties:
         file:
@@ -673,6 +834,71 @@ components:
       required:
       - file
       title: Body_import_source_file_api_v1_sources__source_id__import_post
+    ChangedRecordInput:
+      properties:
+        record_id:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Record Id
+        primary_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Primary Name
+        aliases:
+          items:
+            type: string
+          type: array
+          maxItems: 100
+          title: Aliases
+        identifiers:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          title: Identifiers
+      additionalProperties: true
+      type: object
+      required:
+      - record_id
+      - primary_name
+      title: ChangedRecordInput
+    CounterpartyRegisterRequest:
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Name
+        query_type:
+          type: string
+          maxLength: 32
+          title: Query Type
+          default: organisation
+        identifiers:
+          items:
+            type: string
+          type: array
+          maxItems: 20
+          title: Identifiers
+        owner:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Owner
+        review_date:
+          type: string
+          maxLength: 32
+          minLength: 8
+          title: Review Date
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - owner
+      - review_date
+      title: CounterpartyRegisterRequest
     CountryRequest:
       properties:
         country:
@@ -794,6 +1020,32 @@ components:
       - source
       - result
       title: ManualCheckCreateRequest
+    MonitoringRescreenRequest:
+      properties:
+        source_id:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Source Id
+        list_change_id:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: List Change Id
+        changed_records:
+          items:
+            $ref: '#/components/schemas/ChangedRecordInput'
+          type: array
+          maxItems: 5000
+          minItems: 1
+          title: Changed Records
+      additionalProperties: false
+      type: object
+      required:
+      - source_id
+      - list_change_id
+      - changed_records
+      title: MonitoringRescreenRequest
     OwnershipCreateRequest:
       properties:
         target_name:

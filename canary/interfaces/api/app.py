@@ -14,7 +14,13 @@ from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Respo
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from canary.adapters.batch.upload_parser import (
+    BatchUploadValidationError,
+    build_batch_results_excel,
+    parse_batch_upload,
+)
 from canary.adapters.identity.oidc_client import MockOIDCProvider, resolve_windows_fallback_actor
+from canary.adapters.notifications.in_app_notifier import InAppInboxNotifier
 from canary.adapters.screening.v1_engine_adapter import V1EngineAdapter
 from canary.adapters.storage.factory import create_repository
 from canary.application.identity.roles import (
@@ -22,8 +28,10 @@ from canary.application.identity.roles import (
     COMPLIANCE_ROLES,
     OWNERSHIP_CREATE_ROLES,
     READ_ROLES,
+    SCREEN_ROLES,
     require_any_role,
 )
+from canary.application.monitoring import MonitoringService
 from canary.application.services import OwnershipService, ScreeningService
 from canary.domain.models import Actor, PermissionDeniedError
 from canary.interfaces.api.logging_utils import emit_json_log
@@ -35,8 +43,10 @@ from canary.interfaces.api.middleware import (
 from canary.interfaces.api.schemas import (
     AcknowledgementRequest,
     BatchRequest,
+    CounterpartyRegisterRequest,
     CountryRequest,
     ManualCheckCreateRequest,
+    MonitoringRescreenRequest,
     OwnershipCreateRequest,
     ReportRequest,
     ScreenRequest,
@@ -56,6 +66,8 @@ _REPO = create_repository(_DATA_DIR)
 _ENGINE = V1EngineAdapter()
 _SCREENING_SVC = ScreeningService(_ENGINE, _REPO)
 _OWNERSHIP_SVC = OwnershipService(_REPO, _ENGINE)
+_INBOX_NOTIFIER = InAppInboxNotifier()
+_MONITORING_SVC = MonitoringService(_REPO, _ENGINE, notifiers=[_INBOX_NOTIFIER])
 _OIDC = MockOIDCProvider()
 _RATE_LIMITER = SlidingWindowRateLimiter()
 _METRICS_LOCK = threading.Lock()
@@ -398,6 +410,108 @@ def get_batch(batch_id: str, actor: Actor = Depends(get_current_actor)) -> Dict[
     if not batch:
         raise HTTPException(status_code=404, detail="Batch not found")
     return _with_metadata(batch)
+
+
+def _is_batch_enabled() -> bool:
+    return os.environ.get("CANARY_BATCH_SCREENING_ENABLED", "true").strip().lower() not in {"0", "false", "no", "off"}
+
+
+@app.post("/api/v1/batch/upload")
+async def batch_upload(
+    file: UploadFile = File(...),
+    actor: Actor = Depends(get_current_actor),
+) -> Dict[str, Any]:
+    if not _is_batch_enabled():
+        raise HTTPException(status_code=403, detail="Batch screening is disabled by feature flag")
+    require_any_role(actor.roles, SCREEN_ROLES, "batch_upload")
+    raw_bytes = await file.read()
+    try:
+        rows, file_sha256 = parse_batch_upload(raw_bytes, file.filename or "upload.csv")
+    except BatchUploadValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    batch_id = str(uuid.uuid4())
+    results = [
+        _SCREENING_SVC.screen(
+            actor,
+            r["query"],
+            r["query_type"],
+            identifiers=r.get("identifiers"),
+            country=r.get("country"),
+            dob=r.get("dob"),
+        )
+        for r in rows
+    ]
+    _REPO.save_batch(batch_id, actor.user_id, results)
+    _REPO.append_batch_upload_log(
+        batch_id=batch_id,
+        user_id=actor.user_id,
+        filename=file.filename or "upload.csv",
+        file_sha256=file_sha256,
+        row_count=len(rows),
+    )
+    return _with_metadata({
+        "batch_id": batch_id,
+        "status": "COMPLETED",
+        "row_count": len(rows),
+        "file_sha256": file_sha256,
+        "results": results,
+    })
+
+
+@app.get("/api/v1/batch/{batch_id}/export")
+def batch_export_excel(batch_id: str, actor: Actor = Depends(get_current_actor)) -> Response:
+    if not _is_batch_enabled():
+        raise HTTPException(status_code=403, detail="Batch screening is disabled by feature flag")
+    require_any_role(actor.roles, READ_ROLES, "batch_export_excel")
+    batch = _REPO.get_batch(batch_id)
+    if not batch:
+        raise HTTPException(status_code=404, detail="Batch not found")
+    xlsx_bytes = build_batch_results_excel(batch_id, batch.get("results") or [])
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="batch_{batch_id}.xlsx"'},
+    )
+
+
+@app.post("/api/v1/monitoring/counterparties")
+def register_counterparty(req: CounterpartyRegisterRequest, actor: Actor = Depends(get_current_actor)) -> Dict[str, Any]:
+    cp = _MONITORING_SVC.register_counterparty(
+        actor,
+        name=req.name,
+        owner=req.owner,
+        review_date=req.review_date,
+        query_type=req.query_type,
+        identifiers=req.identifiers,
+    )
+    return _with_metadata(cp)
+
+
+@app.get("/api/v1/monitoring/counterparties")
+def list_counterparties(actor: Actor = Depends(get_current_actor)) -> Dict[str, Any]:
+    return _with_metadata({"counterparties": _MONITORING_SVC.list_counterparties(actor)})
+
+
+@app.post("/api/v1/monitoring/rescreen")
+def rescreen_on_list_change(req: MonitoringRescreenRequest, actor: Actor = Depends(get_current_actor)) -> Dict[str, Any]:
+    summary = _MONITORING_SVC.rescreen_on_list_change(
+        actor,
+        source_id=req.source_id,
+        list_change_id=req.list_change_id,
+        changed_records=[r.model_dump() for r in req.changed_records],
+    )
+    return _with_metadata(summary)
+
+
+@app.get("/api/v1/monitoring/alerts")
+def list_monitoring_alerts(
+    status: Optional[str] = Query(default=None, max_length=32),
+    limit: int = Query(default=200, ge=1, le=500),
+    actor: Actor = Depends(get_current_actor),
+) -> Dict[str, Any]:
+    alerts = _MONITORING_SVC.list_alerts(actor, status=status, limit=limit)
+    return _with_metadata({"alerts": alerts, "inbox_count": len(_INBOX_NOTIFIER.inbox)})
 
 
 @app.post("/api/v1/country")

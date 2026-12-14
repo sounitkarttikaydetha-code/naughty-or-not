@@ -274,3 +274,47 @@ class SourceConfirmRequest(BaseModel):
 
     action: Literal["fatf_user_match", "egazette_confirm"]
     note: str = Field(default="", max_length=500)
+
+
+class CounterpartyRegisterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(..., min_length=1, max_length=200)
+    query_type: str = Field(default="organisation", max_length=32)
+    identifiers: List[str] = Field(default_factory=list, max_length=20)
+    owner: str = Field(..., min_length=1, max_length=128)
+    review_date: str = Field(..., min_length=8, max_length=32)
+
+    @field_validator("name", "owner")
+    @classmethod
+    def not_blank(cls, v: str) -> str:
+        s = v.strip()
+        if not s:
+            raise ValueError("field must not be blank")
+        return s
+
+    @field_validator("query_type")
+    @classmethod
+    def check_cp_qtype(cls, v: str) -> str:
+        norm = v.strip().lower()
+        if norm not in ALLOWED_QUERY_TYPES:
+            raise ValueError(f"Unsupported query_type '{v}'")
+        return norm
+
+
+class ChangedRecordInput(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    record_id: str = Field(..., min_length=1, max_length=128)
+    primary_name: str = Field(..., min_length=1, max_length=200)
+    aliases: List[str] = Field(default_factory=list, max_length=100)
+    identifiers: List[str] = Field(default_factory=list, max_length=50)
+
+
+class MonitoringRescreenRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_id: str = Field(..., min_length=1, max_length=64)
+    list_change_id: str = Field(..., min_length=1, max_length=128)
+    changed_records: List[ChangedRecordInput] = Field(..., min_length=1, max_length=5000)
+
