@@ -142,6 +142,21 @@ _ROLE_ENDPOINT_MATRIX = [
     (Role.COMPLIANCE, "POST", "/api/v1/sources/confirm-check", {"action": "egazette_confirm", "note": "ok"}, True),
     (Role.ADMINISTRATOR, "POST", "/api/v1/sources/confirm-check", {"action": "egazette_confirm", "note": "ok"}, True),
     (Role.AUDITOR, "POST", "/api/v1/sources/confirm-check", {"action": "egazette_confirm", "note": "ok"}, False),
+    # --- GET /api/v1/cases (All roles) ---
+    (Role.SCREENER, "GET", "/api/v1/cases", None, True),
+    (Role.COMPLIANCE, "GET", "/api/v1/cases", None, True),
+    (Role.ADMINISTRATOR, "GET", "/api/v1/cases", None, True),
+    (Role.AUDITOR, "GET", "/api/v1/cases", None, True),
+    # --- POST /api/v1/cases (Screener, Compliance, Admin; Auditor 403) ---
+    (Role.SCREENER, "POST", "/api/v1/cases", {"origin_type": "hit", "subject_name": "Test Hit Co", "hit_tier": "POSSIBLE_MATCH_REVIEW", "source_id": "us_ofac", "record_id": "999"}, True),
+    (Role.COMPLIANCE, "POST", "/api/v1/cases", {"origin_type": "hit", "subject_name": "Test Hit Co", "hit_tier": "POSSIBLE_MATCH_REVIEW", "source_id": "us_ofac", "record_id": "999"}, True),
+    (Role.ADMINISTRATOR, "POST", "/api/v1/cases", {"origin_type": "hit", "subject_name": "Test Hit Co", "hit_tier": "POSSIBLE_MATCH_REVIEW", "source_id": "us_ofac", "record_id": "999"}, True),
+    (Role.AUDITOR, "POST", "/api/v1/cases", {"origin_type": "hit", "subject_name": "Test Hit Co", "hit_tier": "POSSIBLE_MATCH_REVIEW", "source_id": "us_ofac", "record_id": "999"}, False),
+    # --- POST /api/v1/cases/{case_id}/dispositions (Screener, Compliance, Admin; Auditor 403) ---
+    (Role.SCREENER, "POST", "/api/v1/cases/CASE-NOT-FOUND/dispositions", {"disposition": "Escalated", "reason": "Matrix check"}, True),
+    (Role.COMPLIANCE, "POST", "/api/v1/cases/CASE-NOT-FOUND/dispositions", {"disposition": "Escalated", "reason": "Matrix check"}, True),
+    (Role.ADMINISTRATOR, "POST", "/api/v1/cases/CASE-NOT-FOUND/dispositions", {"disposition": "Escalated", "reason": "Matrix check"}, True),
+    (Role.AUDITOR, "POST", "/api/v1/cases/CASE-NOT-FOUND/dispositions", {"disposition": "Escalated", "reason": "Matrix check"}, False),
 ]
 
 

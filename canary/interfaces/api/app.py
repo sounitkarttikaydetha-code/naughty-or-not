@@ -10,7 +10,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -31,6 +31,7 @@ from canary.application.identity.roles import (
     SCREEN_ROLES,
     require_any_role,
 )
+from canary.application.cases import CaseNotFoundError, CaseService, CaseValidationError
 from canary.application.monitoring import MonitoringService
 from canary.application.services import OwnershipService, ScreeningService
 from canary.domain.models import Actor, PermissionDeniedError
@@ -43,6 +44,8 @@ from canary.interfaces.api.middleware import (
 from canary.interfaces.api.schemas import (
     AcknowledgementRequest,
     BatchRequest,
+    CaseDispositionRequest,
+    CaseOpenRequest,
     CounterpartyRegisterRequest,
     CountryRequest,
     ManualCheckCreateRequest,
@@ -68,6 +71,7 @@ _SCREENING_SVC = ScreeningService(_ENGINE, _REPO)
 _OWNERSHIP_SVC = OwnershipService(_REPO, _ENGINE)
 _INBOX_NOTIFIER = InAppInboxNotifier()
 _MONITORING_SVC = MonitoringService(_REPO, _ENGINE, notifiers=[_INBOX_NOTIFIER])
+_CASE_SVC = CaseService(_REPO, attachment_dir=_DATA_DIR / "case_attachments")
 _OIDC = MockOIDCProvider()
 _RATE_LIMITER = SlidingWindowRateLimiter()
 _METRICS_LOCK = threading.Lock()
@@ -245,6 +249,34 @@ async def permission_denied_handler(request: Request, exc: PermissionDeniedError
         detail=str(exc),
         instance=str(request.url.path),
         code="PERMISSION_DENIED",
+        engine_version=ENGINE_VERSION,
+        canary_notice_header=CANARY_NOTICE_HEADER,
+        list_dates_header=_list_dates_header(),
+    )
+
+
+@app.exception_handler(CaseNotFoundError)
+async def case_not_found_handler(request: Request, exc: CaseNotFoundError):
+    return problem_response(
+        status=404,
+        title="Case Not Found",
+        detail=str(exc),
+        instance=str(request.url.path),
+        code="CASE_NOT_FOUND",
+        engine_version=ENGINE_VERSION,
+        canary_notice_header=CANARY_NOTICE_HEADER,
+        list_dates_header=_list_dates_header(),
+    )
+
+
+@app.exception_handler(CaseValidationError)
+async def case_validation_handler(request: Request, exc: CaseValidationError):
+    return problem_response(
+        status=422,
+        title="Case Validation Error",
+        detail=str(exc),
+        instance=str(request.url.path),
+        code="CASE_VALIDATION_ERROR",
         engine_version=ENGINE_VERSION,
         canary_notice_header=CANARY_NOTICE_HEADER,
         list_dates_header=_list_dates_header(),
@@ -658,15 +690,90 @@ def confirm_source_check(req: SourceConfirmRequest, actor: Actor = Depends(get_c
     return _with_metadata(res)
 
 
+def _prepare_report_payload(actor: Actor, payload: ReportRequest) -> Dict[str, Any]:
+    data = payload.model_dump()
+    if not data.get("case_summary") and data.get("case_ids"):
+        data["case_summary"] = _CASE_SVC.summarize_cases(actor, case_ids=data["case_ids"])
+    return data
+
+
+@app.post("/api/v1/cases")
+def open_case(req: CaseOpenRequest, actor: Actor = Depends(get_current_actor)) -> Dict[str, Any]:
+    created = _CASE_SVC.open_case(
+        actor,
+        origin_type=req.origin_type,
+        alert_id=req.alert_id,
+        screening_log_id=req.screening_log_id,
+        subject_name=req.subject_name,
+        source_id=req.source_id,
+        record_id=req.record_id,
+        hit_tier=req.hit_tier,
+        score=req.score,
+        notes=req.notes,
+        reason=req.reason,
+    )
+    return _with_metadata(created)
+
+
+@app.get("/api/v1/cases")
+def list_cases(
+    status: Optional[str] = Query(default=None, max_length=64),
+    limit: int = Query(default=200, ge=1, le=500),
+    actor: Actor = Depends(get_current_actor),
+) -> Dict[str, Any]:
+    items = _CASE_SVC.list_cases(actor, status=status, limit=limit)
+    return _with_metadata({"cases": items, "count": len(items)})
+
+
+@app.get("/api/v1/cases/{case_id}")
+def get_case(case_id: str, actor: Actor = Depends(get_current_actor)) -> Dict[str, Any]:
+    return _with_metadata(_CASE_SVC.get_case(actor, case_id))
+
+
+@app.post("/api/v1/cases/{case_id}/dispositions")
+def record_case_disposition(
+    case_id: str,
+    req: CaseDispositionRequest,
+    actor: Actor = Depends(get_current_actor),
+) -> Dict[str, Any]:
+    updated = _CASE_SVC.apply_disposition(
+        actor,
+        case_id=case_id,
+        disposition=req.disposition,
+        reason=req.reason,
+        notes=req.notes,
+    )
+    return _with_metadata(updated)
+
+
+@app.post("/api/v1/cases/{case_id}/attachments")
+async def upload_case_attachment(
+    case_id: str,
+    file: UploadFile = File(...),
+    note: str = Form(default=""),
+    actor: Actor = Depends(get_current_actor),
+) -> Dict[str, Any]:
+    raw = await file.read()
+    updated = _CASE_SVC.add_attachment(
+        actor,
+        case_id=case_id,
+        filename=file.filename or "attachment.bin",
+        raw_bytes=raw,
+        content_type=file.content_type or "application/octet-stream",
+        note=note,
+    )
+    return _with_metadata(updated)
+
+
 @app.post("/api/v1/reports/pdf")
 def report_pdf(payload: ReportRequest, actor: Actor = Depends(get_current_actor)) -> Response:
-    pdf_bytes = _SCREENING_SVC.generate_pdf(actor, payload.model_dump())
+    pdf_bytes = _SCREENING_SVC.generate_pdf(actor, _prepare_report_payload(actor, payload))
     return Response(content=pdf_bytes, media_type="application/pdf")
 
 
 @app.post("/api/v1/reports/excel")
 def report_excel(payload: ReportRequest, actor: Actor = Depends(get_current_actor)) -> Response:
-    xlsx_bytes = _SCREENING_SVC.generate_excel(actor, payload.model_dump())
+    xlsx_bytes = _SCREENING_SVC.generate_excel(actor, _prepare_report_payload(actor, payload))
     return Response(
         content=xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

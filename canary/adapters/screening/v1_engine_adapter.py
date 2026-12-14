@@ -963,5 +963,6 @@ class V1EngineAdapter:
             aviation_hits=payload.get("aviation_hits") or [],
             country_risk_hits=payload.get("country_risk_hits") or [],
             manual_checks=payload.get("manual_checks") or [],
+            case_summary=payload.get("case_summary") or None,
             skip_self_check=True,
         )

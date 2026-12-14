@@ -8,6 +8,7 @@ from typing import Any, Dict, Iterator, List, Optional
 
 import canary.adapters.storage.migrations.m001_initial_canary_schema  # noqa: F401
 import canary.adapters.storage.migrations.m002_monitoring_and_batch  # noqa: F401
+import canary.adapters.storage.migrations.m003_cases  # noqa: F401
 from canary.adapters.storage.migrations.runner import migrate_up
 
 
@@ -379,3 +380,187 @@ class SQLiteRepository:
         with self.connection() as conn:
             rows = conn.execute("SELECT * FROM batch_upload_log ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [dict(r) for r in rows]
+
+    # --- Light Case Handling (Append-Only) ---
+
+    def get_alert(self, alert_id: int) -> Optional[Dict[str, Any]]:
+        with self.connection() as conn:
+            row = conn.execute("SELECT * FROM monitoring_alerts WHERE id = ?", (int(alert_id),)).fetchone()
+        return dict(row) if row else None
+
+    def _hydrate_case(self, conn: sqlite3.Connection, row: sqlite3.Row) -> Dict[str, Any]:
+        case_dict = dict(row)
+        history_rows = conn.execute(
+            "SELECT * FROM case_history WHERE case_id = ? ORDER BY id ASC",
+            (case_dict["case_id"],),
+        ).fetchall()
+        att_rows = conn.execute(
+            "SELECT * FROM case_attachments WHERE case_id = ? ORDER BY id ASC",
+            (case_dict["case_id"],),
+        ).fetchall()
+        history = [dict(h) for h in history_rows]
+        attachments = [dict(a) for a in att_rows]
+
+        current_disposition = ""
+        current_reason = ""
+        last_actor = case_dict["opened_by"]
+        updated_at = case_dict["created_at"]
+        for h in history:
+            if h.get("disposition"):
+                current_disposition = h["disposition"]
+                current_reason = h.get("reason", "")
+            last_actor = h.get("actor_id") or last_actor
+            updated_at = h.get("timestamp") or updated_at
+
+        case_dict["history"] = history
+        case_dict["attachments"] = attachments
+        case_dict["status"] = current_disposition if current_disposition else "OPEN"
+        case_dict["current_disposition"] = current_disposition or None
+        case_dict["current_reason"] = current_reason or None
+        case_dict["last_actor"] = last_actor
+        case_dict["updated_at"] = updated_at
+        return case_dict
+
+    def create_case(self, entry: Dict[str, Any]) -> Dict[str, Any]:
+        with self.connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO cases
+                    (case_id, opened_by, origin_type, alert_id, screening_log_id,
+                     subject_name, source_id, record_id, hit_tier, score, notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    entry["case_id"],
+                    entry["opened_by"],
+                    entry["origin_type"],
+                    entry.get("alert_id"),
+                    entry.get("screening_log_id"),
+                    entry["subject_name"],
+                    entry.get("source_id", ""),
+                    entry.get("record_id", ""),
+                    entry["hit_tier"],
+                    float(entry.get("score") or 0.0),
+                    entry.get("notes", ""),
+                ),
+            )
+            conn.execute(
+                """
+                INSERT INTO case_history
+                    (case_id, actor_id, event_type, disposition, reason, details_json)
+                VALUES (?, ?, 'OPENED', '', ?, ?)
+                """,
+                (
+                    entry["case_id"],
+                    entry["opened_by"],
+                    entry.get("reason", "Case opened"),
+                    json.dumps(
+                        {
+                            "origin_type": entry["origin_type"],
+                            "alert_id": entry.get("alert_id"),
+                            "source_id": entry.get("source_id", ""),
+                            "record_id": entry.get("record_id", ""),
+                            "hit_tier": entry["hit_tier"],
+                        },
+                        ensure_ascii=False,
+                    ),
+                ),
+            )
+            row = conn.execute("SELECT * FROM cases WHERE case_id = ?", (entry["case_id"],)).fetchone()
+            return self._hydrate_case(conn, row)
+
+    def get_case(self, case_id: str) -> Optional[Dict[str, Any]]:
+        with self.connection() as conn:
+            row = conn.execute("SELECT * FROM cases WHERE case_id = ?", (case_id,)).fetchone()
+            if not row:
+                return None
+            return self._hydrate_case(conn, row)
+
+    def list_cases(self, status: Optional[str] = None, limit: int = 200) -> List[Dict[str, Any]]:
+        with self.connection() as conn:
+            rows = conn.execute("SELECT * FROM cases ORDER BY id DESC LIMIT ?", (int(limit),)).fetchall()
+            out = [self._hydrate_case(conn, r) for r in rows]
+        if status:
+            target = status.strip().lower()
+            out = [c for c in out if (c.get("status") or "").lower() == target]
+        return out
+
+    def append_case_history(
+        self,
+        case_id: str,
+        actor_id: str,
+        event_type: str,
+        disposition: str,
+        reason: str,
+        details: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        with self.connection() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO case_history
+                    (case_id, actor_id, event_type, disposition, reason, details_json)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    case_id,
+                    actor_id,
+                    event_type,
+                    disposition,
+                    reason,
+                    json.dumps(details or {}, ensure_ascii=False),
+                ),
+            )
+            hid = int(cur.lastrowid or 0)
+            row = conn.execute("SELECT * FROM case_history WHERE id = ?", (hid,)).fetchone()
+        return dict(row)
+
+    def add_case_attachment(
+        self,
+        case_id: str,
+        attachment_id: str,
+        uploaded_by: str,
+        filename: str,
+        content_type: str,
+        size_bytes: int,
+        sha256: str,
+        storage_path: str = "",
+        note: str = "",
+    ) -> Dict[str, Any]:
+        with self.connection() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO case_attachments
+                    (case_id, attachment_id, uploaded_by, filename, content_type, size_bytes, sha256, storage_path, note)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    case_id,
+                    attachment_id,
+                    uploaded_by,
+                    filename,
+                    content_type,
+                    int(size_bytes),
+                    sha256,
+                    storage_path,
+                    note,
+                ),
+            )
+            aid = int(cur.lastrowid or 0)
+            conn.execute(
+                """
+                INSERT INTO case_history
+                    (case_id, actor_id, event_type, disposition, reason, details_json)
+                VALUES (?, ?, 'ATTACHMENT_ADDED', '', ?, ?)
+                """,
+                (
+                    case_id,
+                    uploaded_by,
+                    note.strip() or f"Attachment added: {filename}",
+                    json.dumps(
+                        {"attachment_id": attachment_id, "filename": filename, "sha256": sha256, "size_bytes": int(size_bytes)},
+                        ensure_ascii=False,
+                    ),
+                ),
+            )
+            row = conn.execute("SELECT * FROM case_attachments WHERE id = ?", (aid,)).fetchone()
+        return dict(row)

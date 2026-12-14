@@ -254,6 +254,8 @@ class ReportRequest(BaseModel):
     aviation_hits: List[Dict[str, Any]] = Field(default_factory=list, max_length=200)
     country_risk_hits: List[Dict[str, Any]] = Field(default_factory=list, max_length=200)
     manual_checks: List[Dict[str, Any]] = Field(default_factory=list, max_length=100)
+    case_ids: List[str] = Field(default_factory=list, max_length=200)
+    case_summary: List[Dict[str, Any]] = Field(default_factory=list, max_length=200)
 
 
 class AcknowledgementRequest(BaseModel):
@@ -317,4 +319,35 @@ class MonitoringRescreenRequest(BaseModel):
     source_id: str = Field(..., min_length=1, max_length=64)
     list_change_id: str = Field(..., min_length=1, max_length=128)
     changed_records: List[ChangedRecordInput] = Field(..., min_length=1, max_length=5000)
+
+
+class CaseOpenRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    origin_type: Literal["alert", "hit"]
+    alert_id: Optional[int] = Field(default=None, ge=1)
+    screening_log_id: Optional[int] = Field(default=None, ge=1)
+    subject_name: str = Field(default="", max_length=200)
+    source_id: str = Field(default="", max_length=64)
+    record_id: str = Field(default="", max_length=128)
+    hit_tier: str = Field(default="", max_length=64)
+    score: float = Field(default=0.0, ge=0.0, le=100.0)
+    notes: str = Field(default="", max_length=2000)
+    reason: str = Field(default="", max_length=1000)
+
+
+class CaseDispositionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    disposition: str = Field(..., min_length=1, max_length=64)
+    reason: str = Field(..., min_length=1, max_length=2000)
+    notes: str = Field(default="", max_length=2000)
+
+    @field_validator("reason")
+    @classmethod
+    def reason_non_blank(cls, v: str) -> str:
+        s = v.strip()
+        if not s:
+            raise ValueError("reason must not be blank")
+        return s
 

@@ -670,6 +670,160 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/cases:
+    post:
+      summary: Open Case
+      operationId: open_case_api_v1_cases_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseOpenRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Open Case Api V1 Cases Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      summary: List Cases
+      operationId: list_cases_api_v1_cases_get
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Status
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 200
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response List Cases Api V1 Cases Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/cases/{case_id}:
+    get:
+      summary: Get Case
+      operationId: get_case_api_v1_cases__case_id__get
+      parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Case Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Case Api V1 Cases  Case Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/cases/{case_id}/dispositions:
+    post:
+      summary: Record Case Disposition
+      operationId: record_case_disposition_api_v1_cases__case_id__dispositions_post
+      parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Case Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseDispositionRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Record Case Disposition Api V1 Cases  Case Id  Dispositions
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/cases/{case_id}/attachments:
+    post:
+      summary: Upload Case Attachment
+      operationId: upload_case_attachment_api_v1_cases__case_id__attachments_post
+      parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Case Id
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_upload_case_attachment_api_v1_cases__case_id__attachments_post'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Upload Case Attachment Api V1 Cases  Case Id  Attachments
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/reports/pdf:
     post:
       summary: Report Pdf
@@ -834,6 +988,104 @@ components:
       required:
       - file
       title: Body_import_source_file_api_v1_sources__source_id__import_post
+    Body_upload_case_attachment_api_v1_cases__case_id__attachments_post:
+      properties:
+        file:
+          type: string
+          contentMediaType: application/octet-stream
+          title: File
+        note:
+          type: string
+          title: Note
+          default: ''
+      type: object
+      required:
+      - file
+      title: Body_upload_case_attachment_api_v1_cases__case_id__attachments_post
+    CaseDispositionRequest:
+      properties:
+        disposition:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Disposition
+        reason:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Reason
+        notes:
+          type: string
+          maxLength: 2000
+          title: Notes
+          default: ''
+      additionalProperties: false
+      type: object
+      required:
+      - disposition
+      - reason
+      title: CaseDispositionRequest
+    CaseOpenRequest:
+      properties:
+        origin_type:
+          type: string
+          enum:
+          - alert
+          - hit
+          title: Origin Type
+        alert_id:
+          anyOf:
+          - type: integer
+            minimum: 1.0
+          - type: 'null'
+          title: Alert Id
+        screening_log_id:
+          anyOf:
+          - type: integer
+            minimum: 1.0
+          - type: 'null'
+          title: Screening Log Id
+        subject_name:
+          type: string
+          maxLength: 200
+          title: Subject Name
+          default: ''
+        source_id:
+          type: string
+          maxLength: 64
+          title: Source Id
+          default: ''
+        record_id:
+          type: string
+          maxLength: 128
+          title: Record Id
+          default: ''
+        hit_tier:
+          type: string
+          maxLength: 64
+          title: Hit Tier
+          default: ''
+        score:
+          type: number
+          maximum: 100.0
+          minimum: 0.0
+          title: Score
+          default: 0.0
+        notes:
+          type: string
+          maxLength: 2000
+          title: Notes
+          default: ''
+        reason:
+          type: string
+          maxLength: 1000
+          title: Reason
+          default: ''
+      additionalProperties: false
+      type: object
+      required:
+      - origin_type
+      title: CaseOpenRequest
     ChangedRecordInput:
       properties:
         record_id:
@@ -1147,6 +1399,19 @@ components:
           type: array
           maxItems: 100
           title: Manual Checks
+        case_ids:
+          items:
+            type: string
+          type: array
+          maxItems: 200
+          title: Case Ids
+        case_summary:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          maxItems: 200
+          title: Case Summary
       additionalProperties: true
       type: object
       title: ReportRequest
