@@ -1,0 +1,207 @@
+# GitLab CI/CD Pipeline Mapping for Clearance Check Canary v2
+# Prepared for Group IT migration. Validated locally only; no Group GitLab remote configured.
+
+stages:
+  - test
+  - build
+  - security_scan
+  - sbom
+  - release
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PYTHON_IMAGE: "python:3.12-slim"
+  DOCKER_TLS_CERTDIR: "/certs"
+  IMAGE_NAME: "$CI_REGISTRY_IMAGE/clearance-check-canary"
+  IMAGE_TAG: "$CI_COMMIT_SHORT_SHA"
+  CANARY_DATABASE_URL: "postgresql://postgres:canary_local_dev_pw@postgres:5432/canary"
+
+cache:
+  key: "$CI_COMMIT_REF_SLUG-py312"
+  paths:
+    - .cache/pip/
+
+.python_base:
+  image: $PYTHON_IMAGE
+  before_script:
+    - python -V
+    - pip install --upgrade pip
+    - pip install -r requirements.txt -r requirements-canary.txt pytest pyyaml cryptography httpx
+
+# ---------------------------------------------------------------------------
+# Stage 1: Test (Unit, Integration, Golden Set, Fail-Safe, Mutation, RBAC)
+# ---------------------------------------------------------------------------
+layered_architecture_and_signature:
+  stage: test
+  extends: .python_base
+  script:
+    - pytest tests/test_layered_architecture.py tests/test_ui_thin_client_lint.py tests/test_signature.py -v
+    - python scripts/dev/run_secret_scan.py
+
+full_suite_and_postgres_integration:
+  stage: test
+  extends: .python_base
+  services:
+    - name: postgres:16-alpine
+      alias: postgres
+      variables:
+        POSTGRES_USER: postgres
+        POSTGRES_PASSWORD: canary_local_dev_pw
+        POSTGRES_DB: canary
+  script:
+    - python scripts/init_data.py
+    - pytest tests/test_db_migration.py tests/test_postgres_repo.py tests/test_api_contract.py tests/test_roles_and_auth.py tests/test_monitoring_and_batch.py tests/test_cases.py tests/test_sap_ariba_integration.py -v --junitxml=junit_core.xml
+  artifacts:
+    when: always
+    reports:
+      junit: junit_core.xml
+
+golden_regression_and_parity:
+  stage: test
+  extends: .python_base
+  script:
+    - python scripts/init_data.py
+    - pytest tests/test_golden.py tests/test_results_parity.py -v --junitxml=junit_golden.xml
+  artifacts:
+    when: always
+    reports:
+      junit: junit_golden.xml
+
+failsafe_and_mutation_checks:
+  stage: test
+  extends: .python_base
+  script:
+    - python scripts/init_data.py
+    - python scripts/dev/run_failsafe_matrix.py
+    - python scripts/dev/run_mutation_check.py
+
+iac_template_validation:
+  stage: test
+  image:
+    name: hashicorp/terraform:1.9
+    entrypoint: [""]
+  script:
+    - cd infra/terraform
+    - terraform fmt -check -diff
+    - terraform init -backend=false -input=false
+    - terraform validate
+
+# ---------------------------------------------------------------------------
+# Stage 2: Build (Container Image + Optional Windows Desktop Package)
+# ---------------------------------------------------------------------------
+build_container_image:
+  stage: build
+  image: docker:27.3
+  services:
+    - docker:27.3-dind
+  needs:
+    - layered_architecture_and_signature
+    - full_suite_and_postgres_integration
+    - golden_regression_and_parity
+    - failsafe_and_mutation_checks
+  script:
+    - docker build -f Dockerfile.canary -t "$IMAGE_NAME:$IMAGE_TAG" .
+    - docker save "$IMAGE_NAME:$IMAGE_TAG" -o canary-image.tar
+    - |
+      docker run -d --name canary-smoke -p 8000:8000 \
+        --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+        "$IMAGE_NAME:$IMAGE_TAG"
+      sleep 5
+      docker exec canary-smoke python -c "import urllib.request; assert urllib.request.urlopen('http://127.0.0.1:8000/health').getcode() == 200"
+      docker rm -f canary-smoke
+  artifacts:
+    paths:
+      - canary-image.tar
+    expire_in: 1 day
+
+build_windows_desktop_package:
+  stage: build
+  tags:
+    - windows-shared
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v.*-canary\..*$/'
+      when: manual
+  script:
+    - python -m venv .ci-venv
+    - .\.ci-venv\Scripts\python.exe -m pip install -r requirements.txt pyinstaller pillow pyyaml
+    - .\.ci-venv\Scripts\python.exe scripts\init_data.py
+    - .\.ci-venv\Scripts\python.exe -m PyInstaller --noconfirm --onedir --windowed --name "ClearanceCheckCanary" canary/interfaces/desktop/launcher.py
+  artifacts:
+    paths:
+      - dist/ClearanceCheckCanary/
+    expire_in: 7 days
+
+# ---------------------------------------------------------------------------
+# Stage 3: Dependency and Image Security Scans
+# ---------------------------------------------------------------------------
+dependency_vulnerability_scan:
+  stage: security_scan
+  extends: .python_base
+  needs:
+    - layered_architecture_and_signature
+  script:
+    - pip install pip-audit
+    - pip check
+    - pip-audit -r requirements.txt -r requirements-canary.txt --format json --output pip-audit-report.json || true
+  artifacts:
+    when: always
+    paths:
+      - pip-audit-report.json
+    expire_in: 14 days
+
+container_image_trivy_scan:
+  stage: security_scan
+  image:
+    name: aquasec/trivy:0.57.1
+    entrypoint: [""]
+  needs:
+    - build_container_image
+  script:
+    - trivy image --input canary-image.tar --exit-code 0 --ignore-unfixed --severity CRITICAL,HIGH --format table
+    - trivy image --input canary-image.tar --exit-code 0 --format json --output trivy-image-report.json
+  artifacts:
+    when: always
+    paths:
+      - trivy-image-report.json
+    expire_in: 14 days
+
+# ---------------------------------------------------------------------------
+# Stage 4: Software Bill of Materials (SBOM - CycloneDX)
+# ---------------------------------------------------------------------------
+generate_sbom:
+  stage: sbom
+  image:
+    name: aquasec/trivy:0.57.1
+    entrypoint: [""]
+  needs:
+    - build_container_image
+  script:
+    - trivy image --input canary-image.tar --format cyclonedx --output sbom-container.cdx.json
+    - trivy fs --format cyclonedx --output sbom-repo.cdx.json .
+  artifacts:
+    paths:
+      - sbom-container.cdx.json
+      - sbom-repo.cdx.json
+    expire_in: 30 days
+
+# ---------------------------------------------------------------------------
+# Stage 5: Release (Canary Pre-Release Tags Only)
+# ---------------------------------------------------------------------------
+publish_canary_release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  needs:
+    - build_container_image
+    - dependency_vulnerability_scan
+    - container_image_trivy_scan
+    - generate_sbom
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v.*-canary\..*$/'
+  script:
+    - echo "Publishing Canary pre-release $CI_COMMIT_TAG (not marked latest; not for screening decisions)"
+  release:
+    tag_name: "$CI_COMMIT_TAG"
+    name: "Clearance Check Canary $CI_COMMIT_TAG (Pre-Release)"
+    description: |
+      Canary build — for evaluation only. Not for screening decisions.
+      Not marked as Latest stable release.
