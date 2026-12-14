@@ -24,6 +24,7 @@ def pytest_configure(config: pytest.Config) -> None:
             os.environ["NAUGHTY_RAW_DIR"] = str(SNAPSHOT_DIR)
             snap_db = ROOT / ".pytest_cache" / "snapshot_raw_index.db"
             os.environ["NAUGHTY_INDEX_DB_PATH"] = str(snap_db)
+            os.environ.setdefault("NAUGHTY_CACHE_DIR", str(ROOT / ".pytest_cache" / "snapshot_cache"))
             try:
                 import modules.raw_search.indexer as _idx
                 _idx.RAW_DIR = SNAPSHOT_DIR

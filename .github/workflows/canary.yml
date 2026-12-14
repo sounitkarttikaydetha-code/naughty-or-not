@@ -53,7 +53,7 @@ jobs:
         with:
           python-version: '3.12'
           cache: 'pip'
-      - run: pip install pytest fastapi pydantic httpx
+      - run: pip install -r requirements-canary.txt pytest fastapi pydantic httpx
       - name: Run Schema Up/Down & Trigger Tests
         run: pytest tests/test_db_migration.py -v
 
@@ -104,8 +104,8 @@ jobs:
           pip install pytest pyyaml cryptography
       - name: Initialize Sanctions Data Fixtures
         run: python scripts/init_data.py
-      - name: Run API Contract & Problem Details Tests
-        run: pytest tests/test_api_contract.py -v
+      - name: Run API Contract & Canary Feature Tests
+        run: pytest tests/test_api_contract.py tests/test_monitoring_and_batch.py tests/test_cases.py tests/test_sap_ariba_integration.py tests/test_gitlab_ci.py -v
 
   # 7. Results Parity Job against v1.2.12
   results_parity_job:
@@ -202,11 +202,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           prerelease: true
-          name: "Clearance Check Canary ${{ github.ref_name }}"
+          make_latest: 'false'
+          name: "Clearance Check Canary ${{ github.ref_name }} — Canary: not for screening decisions"
           body: |
+            **Canary: not for screening decisions**
+
             **Canary build — for evaluation only. Not for screening decisions.**
 
-            This is a pre-release canary build from the v2 development line.
+            This is a pre-release canary build from the v2 development line (`canary/v2`).
             It installs side-by-side with Clearance Check 1.x without modifying stable data.
-
-            Prepared by: Antigravity (AI assistant) — for review by Sounit Karttikay

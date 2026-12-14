@@ -7,12 +7,14 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 ALLOWED_QUERY_TYPES = {
     "person",
+    "individual",
     "organisation",
     "organization",
     "airline",
     "aircraft",
     "vessel",
     "all",
+    "any",
     "country",
 }
 

@@ -85,8 +85,14 @@ def test_03_central_refresh_atomic_swap_while_searches_run(tmp_path, monkeypatch
     assert ptr1 is not None
     assert ptr1["generation"] == res1["generation"]
 
-    # Point adapter at shared_root
+    # Point adapter at shared_root (preserve env & engine state across test session)
     import canary.interfaces.api.app as api_mod
+    for k in ("NAUGHTY_CACHE_DIR", "NAUGHTY_INDEX_DB_PATH", "CANARY_INDEX_DIR"):
+        if k in os.environ:
+            monkeypatch.setenv(k, os.environ[k])
+        else:
+            monkeypatch.delenv(k, raising=False)
+    prev_gen = api_mod._ENGINE._active_generation
     monkeypatch.setenv("CANARY_SHARED_INDEX_DIR", str(shared_root))
     api_mod._ENGINE._sync_generation()
     assert api_mod._ENGINE.current_generation == res1["generation"]
@@ -118,3 +124,8 @@ def test_03_central_refresh_atomic_swap_while_searches_run(tmp_path, monkeypatch
     r_ready = client.get("/ready")
     assert r_ready.status_code == 200
     assert r_ready.json()["generation"] == res2["generation"]
+
+    # Restore engine state so subsequent tests see the original pinned index
+    api_mod._ENGINE._active_generation = prev_gen
+    monkeypatch.undo()
+    api_mod._ENGINE.reload_index()

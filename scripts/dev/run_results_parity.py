@@ -6,6 +6,7 @@ and 50 stratified sampled queries with seed=20261202) through the Canary Service
 raw scores (4 decimal places), reason codes, and all hit IDs.
 """
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -29,7 +30,7 @@ headers = {"Authorization": f"Bearer {token}"}
 
 
 def _load_or_compute_baseline() -> Dict[str, Any]:
-    if BASELINE_PATH.is_file():
+    if BASELINE_PATH.is_file() and "lists_snapshot" not in os.environ.get("NAUGHTY_RAW_DIR", ""):
         return json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
     from scripts.dev.fast_check import run_fast_check
     return run_fast_check()

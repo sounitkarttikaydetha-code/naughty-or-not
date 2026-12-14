@@ -46,3 +46,7 @@ SUMMARY.md
 SUMMARY_MAKEOVER.md
 REVIEW_*.md
 evidence.json
+.pytest_cache/
+**/.terraform/
+.terraform/
+*.terraform.lock.hcl
