@@ -1,0 +1,14 @@
+# Placeholder values only — Group IT supplies real values at deployment time.
+location            = "centralindia"
+environment         = "nonprod"
+name_prefix         = "clearancecheck"
+resource_group_name = "<RESOURCE_GROUP_NAME>"
+container_image     = "<ACR_LOGIN_SERVER>/clearance-check-canary:2.0.1-canary.2"
+postgres_admin_login    = "<PG_ADMIN_USER>"
+postgres_admin_password = "<SUPPLIED_VIA_KEY_VAULT_OR_TF_VAR>"
+entra_tenant_id         = "<ENTRA_TENANT_ID>"
+entra_client_id         = "<ENTRA_APP_CLIENT_ID>"
+tags = {
+  application = "Clearance Check"
+  data_residency = "India"
+}

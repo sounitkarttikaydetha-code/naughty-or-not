@@ -57,9 +57,9 @@ jobs:
       - name: Run Schema Up/Down & Trigger Tests
         run: pytest tests/test_db_migration.py -v
 
-  # 4. Identity, Roles & Four-Eyes Governance (C4)
+  # 4. Identity & 4-Role RBAC Governance
   roles_and_auth:
-    name: Role RBAC & Four-Eyes Enforcement (C4)
+    name: Identity & 4-Role RBAC Enforcement
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -69,8 +69,9 @@ jobs:
           cache: 'pip'
       - run: |
           pip install -r requirements.txt
-          pip install pytest fastapi pydantic httpx pyyaml
-      - name: Run RBAC & Four-Eyes Tests
+          pip install -r requirements-canary.txt
+          pip install pytest pyyaml cryptography
+      - name: Run Identity & Role RBAC Tests
         run: pytest tests/test_roles_and_auth.py -v
 
   # 5. Side-by-Side Isolation Tests
@@ -99,15 +100,16 @@ jobs:
           cache: 'pip'
       - run: |
           pip install -r requirements.txt
-          pip install pytest fastapi pydantic httpx pyyaml
+          pip install -r requirements-canary.txt
+          pip install pytest pyyaml cryptography
       - name: Initialize Sanctions Data Fixtures
         run: python scripts/init_data.py
       - name: Run API Contract & Problem Details Tests
         run: pytest tests/test_api_contract.py -v
 
-  # 7. Results Parity Job against v1.2.1 (C6)
+  # 7. Results Parity Job against v1.2.12
   results_parity_job:
-    name: Results Parity vs v1.2.1 Baseline (C6)
+    name: Results Parity vs v1.2.12 Baseline
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -117,7 +119,8 @@ jobs:
           cache: 'pip'
       - run: |
           pip install -r requirements.txt
-          pip install pytest fastapi pydantic httpx
+          pip install -r requirements-canary.txt
+          pip install pytest pyyaml cryptography
       - name: Initialize Sanctions Data Fixtures
         run: python scripts/init_data.py
       - name: Run 100% Results Parity Verification
