@@ -1,0 +1,72 @@
+openapi: 3.1.0
+info:
+  title: Outbound Vendor Screening Status Contract
+  version: 1.0.0
+  description: >
+    Outbound status per vendor emitted to the Group Integration Middleware for
+    consumption by SAP Business Partner Master Data and Ariba Supplier Risk, plus
+    pull query and reconciliation endpoints.
+servers:
+  - url: https://middleware.group.example.invalid/sanctions-bridge/v1
+    description: Placeholder Group Integration Middleware endpoint
+paths:
+  /api/v1/integration/vendors/{vendor_id}/status:
+    get:
+      summary: Query current screening status for a vendor
+      operationId: getOutboundVendorStatus
+      parameters:
+        - name: vendor_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Current vendor screening status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutboundVendorStatus'
+        '404':
+          description: Vendor not found in integration store
+  /webhooks/middleware/vendor-status:
+    post:
+      summary: Outbound callback delivered to Group Integration Middleware
+      operationId: publishVendorStatusToMiddleware
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OutboundVendorStatus'
+      responses:
+        '200':
+          description: Status acknowledged by middleware
+        '503':
+          description: Transient middleware outage triggers retry / DLQ
+components:
+  schemas:
+    OutboundVendorStatus:
+      type: object
+      required:
+        - vendor_id
+        - vendor_name
+        - source_system
+        - screening_status
+        - hit_tier
+        - updated_at
+      properties:
+        vendor_id: { type: string }
+        vendor_name: { type: string }
+        source_system:
+          type: string
+          enum: [SAP_S4HANA, SAP_ARIBA, GROUP_MIDDLEWARE]
+        last_event_id: { type: string }
+        last_event_type: { type: string }
+        screening_status:
+          type: string
+          enum: [cleared, pending, blocked]
+        hit_tier: { type: string }
+        case_reference: { type: [string, "null"] }
+        reason: { type: string }
+        updated_at: { type: string, format: date-time }

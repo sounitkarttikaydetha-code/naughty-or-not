@@ -10,7 +10,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -20,6 +20,7 @@ from canary.adapters.batch.upload_parser import (
     parse_batch_upload,
 )
 from canary.adapters.identity.oidc_client import MockOIDCProvider, resolve_windows_fallback_actor
+from canary.adapters.integration.sap_ariba_mock import MockMiddlewareOutboundAdapter
 from canary.adapters.notifications.in_app_notifier import InAppInboxNotifier
 from canary.adapters.screening.v1_engine_adapter import V1EngineAdapter
 from canary.adapters.storage.factory import create_repository
@@ -32,6 +33,11 @@ from canary.application.identity.roles import (
     require_any_role,
 )
 from canary.application.cases import CaseNotFoundError, CaseService, CaseValidationError
+from canary.application.integration import (
+    IntegrationMiddlewareService,
+    IntegrationNotFoundError,
+    IntegrationValidationError,
+)
 from canary.application.monitoring import MonitoringService
 from canary.application.services import OwnershipService, ScreeningService
 from canary.domain.models import Actor, PermissionDeniedError
@@ -48,9 +54,11 @@ from canary.interfaces.api.schemas import (
     CaseOpenRequest,
     CounterpartyRegisterRequest,
     CountryRequest,
+    InboundVendorEventRequest,
     ManualCheckCreateRequest,
     MonitoringRescreenRequest,
     OwnershipCreateRequest,
+    PaymentReleaseRequest,
     ReportRequest,
     ScreenRequest,
     SettingUpdateRequest,
@@ -72,6 +80,8 @@ _OWNERSHIP_SVC = OwnershipService(_REPO, _ENGINE)
 _INBOX_NOTIFIER = InAppInboxNotifier()
 _MONITORING_SVC = MonitoringService(_REPO, _ENGINE, notifiers=[_INBOX_NOTIFIER])
 _CASE_SVC = CaseService(_REPO, attachment_dir=_DATA_DIR / "case_attachments")
+_INTEGRATION_OUTBOUND = MockMiddlewareOutboundAdapter()
+_INTEGRATION_SVC = IntegrationMiddlewareService(_REPO, _ENGINE, _CASE_SVC, outbound_adapter=_INTEGRATION_OUTBOUND)
 _OIDC = MockOIDCProvider()
 _RATE_LIMITER = SlidingWindowRateLimiter()
 _METRICS_LOCK = threading.Lock()
@@ -277,6 +287,34 @@ async def case_validation_handler(request: Request, exc: CaseValidationError):
         detail=str(exc),
         instance=str(request.url.path),
         code="CASE_VALIDATION_ERROR",
+        engine_version=ENGINE_VERSION,
+        canary_notice_header=CANARY_NOTICE_HEADER,
+        list_dates_header=_list_dates_header(),
+    )
+
+
+@app.exception_handler(IntegrationNotFoundError)
+async def integration_not_found_handler(request: Request, exc: IntegrationNotFoundError):
+    return problem_response(
+        status=404,
+        title="Integration Record Not Found",
+        detail=str(exc),
+        instance=str(request.url.path),
+        code="INTEGRATION_NOT_FOUND",
+        engine_version=ENGINE_VERSION,
+        canary_notice_header=CANARY_NOTICE_HEADER,
+        list_dates_header=_list_dates_header(),
+    )
+
+
+@app.exception_handler(IntegrationValidationError)
+async def integration_validation_handler(request: Request, exc: IntegrationValidationError):
+    return problem_response(
+        status=422,
+        title="Integration Contract Error",
+        detail=str(exc),
+        instance=str(request.url.path),
+        code="INTEGRATION_VALIDATION_ERROR",
         engine_version=ENGINE_VERSION,
         canary_notice_header=CANARY_NOTICE_HEADER,
         list_dates_header=_list_dates_header(),
@@ -763,6 +801,70 @@ async def upload_case_attachment(
         note=note,
     )
     return _with_metadata(updated)
+
+
+@app.post("/api/v1/integration/vendor-events")
+def ingest_vendor_event(
+    req: InboundVendorEventRequest,
+    x_idempotency_key: Optional[str] = Header(default=None),
+    actor: Actor = Depends(get_current_actor),
+) -> Dict[str, Any]:
+    res = _INTEGRATION_SVC.process_inbound_event(
+        actor,
+        req.model_dump(),
+        idempotency_key=x_idempotency_key or req.idempotency_key,
+    )
+    return _with_metadata(res)
+
+
+@app.get("/api/v1/integration/vendors/{vendor_id}/status")
+def get_integration_vendor_status(
+    vendor_id: str,
+    actor: Actor = Depends(get_current_actor),
+) -> Dict[str, Any]:
+    return _with_metadata(_INTEGRATION_SVC.get_vendor_status(actor, vendor_id))
+
+
+@app.post("/api/v1/integration/payment-release")
+def integration_payment_release(
+    req: PaymentReleaseRequest,
+    actor: Actor = Depends(get_current_actor),
+) -> Dict[str, Any]:
+    return _with_metadata(
+        _INTEGRATION_SVC.check_payment_release(
+            actor,
+            vendor_id=req.vendor_id,
+            payment_id=req.payment_id,
+            amount=req.amount,
+            currency=req.currency,
+        )
+    )
+
+
+@app.get("/api/v1/integration/dlq")
+def list_integration_dlq(
+    status: Optional[str] = Query(default=None, max_length=32),
+    limit: int = Query(default=200, ge=1, le=500),
+    actor: Actor = Depends(get_current_actor),
+) -> Dict[str, Any]:
+    items = _INTEGRATION_SVC.list_dlq(actor, status=status, limit=limit)
+    return _with_metadata({"items": items, "count": len(items)})
+
+
+@app.post("/api/v1/integration/dlq/{dlq_id}/replay")
+def replay_integration_dlq(
+    dlq_id: str,
+    actor: Actor = Depends(get_current_actor),
+) -> Dict[str, Any]:
+    return _with_metadata(_INTEGRATION_SVC.replay_dlq(actor, dlq_id))
+
+
+@app.get("/api/v1/integration/reconciliation")
+def integration_reconciliation(
+    source_system: Optional[str] = Query(default=None, max_length=64),
+    actor: Actor = Depends(get_current_actor),
+) -> Dict[str, Any]:
+    return _with_metadata(_INTEGRATION_SVC.build_reconciliation_report(actor, source_system=source_system))
 
 
 @app.post("/api/v1/reports/pdf")

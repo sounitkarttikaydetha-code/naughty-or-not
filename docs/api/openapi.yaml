@@ -824,6 +824,189 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/integration/vendor-events:
+    post:
+      summary: Ingest Vendor Event
+      operationId: ingest_vendor_event_api_v1_integration_vendor_events_post
+      parameters:
+      - name: x-idempotency-key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InboundVendorEventRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Ingest Vendor Event Api V1 Integration Vendor Events
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/integration/vendors/{vendor_id}/status:
+    get:
+      summary: Get Integration Vendor Status
+      operationId: get_integration_vendor_status_api_v1_integration_vendors__vendor_id__status_get
+      parameters:
+      - name: vendor_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Vendor Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Integration Vendor Status Api V1 Integration Vendors  Vendor
+                  Id  Status Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/integration/payment-release:
+    post:
+      summary: Integration Payment Release
+      operationId: integration_payment_release_api_v1_integration_payment_release_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentReleaseRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Integration Payment Release Api V1 Integration Payment
+                  Release Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/integration/dlq:
+    get:
+      summary: List Integration Dlq
+      operationId: list_integration_dlq_api_v1_integration_dlq_get
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 32
+          - type: 'null'
+          title: Status
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 200
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response List Integration Dlq Api V1 Integration Dlq Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/integration/dlq/{dlq_id}/replay:
+    post:
+      summary: Replay Integration Dlq
+      operationId: replay_integration_dlq_api_v1_integration_dlq__dlq_id__replay_post
+      parameters:
+      - name: dlq_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Dlq Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Replay Integration Dlq Api V1 Integration Dlq  Dlq
+                  Id  Replay Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/integration/reconciliation:
+    get:
+      summary: Integration Reconciliation
+      operationId: integration_reconciliation_api_v1_integration_reconciliation_get
+      parameters:
+      - name: source_system
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Source System
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Integration Reconciliation Api V1 Integration Reconciliation
+                  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/reports/pdf:
     post:
       summary: Report Pdf
@@ -1238,6 +1421,81 @@ components:
       - entity_name
       - share_pct
       title: HoldingInput
+    InboundVendorEventRequest:
+      properties:
+        event_id:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Event Id
+        idempotency_key:
+          type: string
+          maxLength: 128
+          title: Idempotency Key
+          default: ''
+        source_system:
+          type: string
+          enum:
+          - SAP_S4HANA
+          - SAP_ARIBA
+          - GROUP_MIDDLEWARE
+          title: Source System
+        event_type:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Event Type
+        vendor_id:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Vendor Id
+        vendor_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Vendor Name
+        country:
+          type: string
+          maxLength: 100
+          title: Country
+          default: ''
+        address:
+          type: string
+          maxLength: 400
+          title: Address
+          default: ''
+        bank_account_iban:
+          type: string
+          maxLength: 64
+          title: Bank Account Iban
+          default: ''
+        identifiers:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          title: Identifiers
+        ownership_holdings:
+          items:
+            $ref: '#/components/schemas/HoldingInput'
+          type: array
+          maxItems: 200
+          title: Ownership Holdings
+        correlation_id:
+          type: string
+          maxLength: 128
+          title: Correlation Id
+          default: ''
+      additionalProperties: false
+      type: object
+      required:
+      - event_id
+      - source_system
+      - event_type
+      - vendor_id
+      - vendor_name
+      title: InboundVendorEventRequest
     ManualCheckCreateRequest:
       properties:
         entity_name:
@@ -1344,6 +1602,34 @@ components:
       required:
       - target_name
       title: OwnershipCreateRequest
+    PaymentReleaseRequest:
+      properties:
+        vendor_id:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Vendor Id
+        payment_id:
+          type: string
+          maxLength: 128
+          title: Payment Id
+          default: ''
+        amount:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: 'null'
+          title: Amount
+        currency:
+          type: string
+          maxLength: 12
+          title: Currency
+          default: INR
+      additionalProperties: false
+      type: object
+      required:
+      - vendor_id
+      title: PaymentReleaseRequest
     ReportRequest:
       properties:
         query:

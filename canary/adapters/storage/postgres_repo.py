@@ -428,7 +428,7 @@ class PostgresRepository:
     @staticmethod
     def _norm_row(row: Any) -> Dict[str, Any]:
         item = dict(row)
-        for key in ("created_at", "timestamp", "uploaded_at"):
+        for key in ("created_at", "timestamp", "uploaded_at", "updated_at"):
             val = item.get(key)
             if hasattr(val, "isoformat"):
                 item[key] = val.isoformat()
@@ -613,3 +613,179 @@ class PostgresRepository:
                 ),
             )
         return self._norm_row(row)
+
+    # --- SAP / Ariba Integration Store ---
+
+    def get_integration_idempotency(self, idempotency_key: str) -> Optional[Dict[str, Any]]:
+        with self.connection() as conn:
+            row = conn.execute(
+                "SELECT * FROM integration_idempotency WHERE idempotency_key = %s",
+                (idempotency_key,),
+            ).fetchone()
+        return self._norm_row(row) if row else None
+
+    def save_integration_idempotency(
+        self,
+        idempotency_key: str,
+        source_system: str,
+        event_type: str,
+        vendor_id: str,
+        payload_sha256: str,
+        response: Dict[str, Any],
+    ) -> None:
+        with self.connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO integration_idempotency
+                    (idempotency_key, source_system, event_type, vendor_id, payload_sha256, response_json)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                ON CONFLICT (idempotency_key) DO NOTHING
+                """,
+                (
+                    idempotency_key,
+                    source_system,
+                    event_type,
+                    vendor_id,
+                    payload_sha256,
+                    json.dumps(response, ensure_ascii=False),
+                ),
+            )
+
+    def upsert_vendor_status(self, entry: Dict[str, Any]) -> Dict[str, Any]:
+        with self.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO integration_vendor_status
+                    (vendor_id, vendor_name, source_system, last_event_id, last_event_type,
+                     screening_status, hit_tier, case_reference, reason, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+                ON CONFLICT (vendor_id) DO UPDATE SET
+                    vendor_name = EXCLUDED.vendor_name,
+                    source_system = EXCLUDED.source_system,
+                    last_event_id = EXCLUDED.last_event_id,
+                    last_event_type = EXCLUDED.last_event_type,
+                    screening_status = EXCLUDED.screening_status,
+                    hit_tier = EXCLUDED.hit_tier,
+                    case_reference = EXCLUDED.case_reference,
+                    reason = EXCLUDED.reason,
+                    updated_at = CURRENT_TIMESTAMP
+                RETURNING *
+                """,
+                (
+                    entry["vendor_id"],
+                    entry["vendor_name"],
+                    entry["source_system"],
+                    entry.get("last_event_id", ""),
+                    entry.get("last_event_type", ""),
+                    entry["screening_status"],
+                    entry.get("hit_tier", "NO_MATCH"),
+                    entry.get("case_reference"),
+                    entry.get("reason", ""),
+                ),
+            ).fetchone()
+        return self._norm_row(row)
+
+    def get_vendor_status(self, vendor_id: str) -> Optional[Dict[str, Any]]:
+        with self.connection() as conn:
+            row = conn.execute(
+                "SELECT * FROM integration_vendor_status WHERE vendor_id = %s",
+                (vendor_id,),
+            ).fetchone()
+        return self._norm_row(row) if row else None
+
+    def list_vendor_statuses(self, limit: int = 500) -> List[Dict[str, Any]]:
+        with self.connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM integration_vendor_status ORDER BY id DESC LIMIT %s",
+                (int(limit),),
+            ).fetchall()
+        return [self._norm_row(r) for r in rows]
+
+    def create_dlq_entry(self, entry: Dict[str, Any]) -> Dict[str, Any]:
+        with self.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO integration_dlq
+                    (dlq_id, source_system, event_id, idempotency_key, vendor_id,
+                     event_type, payload_json, attempts, last_error, status)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'DEAD_LETTER')
+                RETURNING *
+                """,
+                (
+                    entry["dlq_id"],
+                    entry["source_system"],
+                    entry["event_id"],
+                    entry["idempotency_key"],
+                    entry["vendor_id"],
+                    entry["event_type"],
+                    json.dumps(entry["payload"], ensure_ascii=False),
+                    int(entry.get("attempts") or 0),
+                    entry.get("last_error", ""),
+                ),
+            ).fetchone()
+        return self._norm_row(row)
+
+    def get_dlq_entry(self, dlq_id: str) -> Optional[Dict[str, Any]]:
+        with self.connection() as conn:
+            row = conn.execute("SELECT * FROM integration_dlq WHERE dlq_id = %s", (dlq_id,)).fetchone()
+        return self._norm_row(row) if row else None
+
+    def list_dlq_entries(self, status: Optional[str] = None, limit: int = 200) -> List[Dict[str, Any]]:
+        with self.connection() as conn:
+            if status:
+                rows = conn.execute(
+                    "SELECT * FROM integration_dlq WHERE status = %s ORDER BY id DESC LIMIT %s",
+                    (status, int(limit)),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM integration_dlq ORDER BY id DESC LIMIT %s",
+                    (int(limit),),
+                ).fetchall()
+        return [self._norm_row(r) for r in rows]
+
+    def mark_dlq_replayed(self, dlq_id: str, replayed_at: str) -> Optional[Dict[str, Any]]:
+        with self.connection() as conn:
+            row = conn.execute(
+                "UPDATE integration_dlq SET status = 'REPLAYED', replayed_at = %s WHERE dlq_id = %s RETURNING *",
+                (replayed_at, dlq_id),
+            ).fetchone()
+        return self._norm_row(row) if row else None
+
+    def append_integration_event_log(self, entry: Dict[str, Any]) -> int:
+        with self.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO integration_events_log
+                    (source_system, event_id, idempotency_key, vendor_id, event_type,
+                     delivery_status, attempts, case_reference, details_json)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id
+                """,
+                (
+                    entry["source_system"],
+                    entry["event_id"],
+                    entry["idempotency_key"],
+                    entry["vendor_id"],
+                    entry["event_type"],
+                    entry["delivery_status"],
+                    int(entry.get("attempts") or 1),
+                    entry.get("case_reference"),
+                    json.dumps(entry.get("details") or {}, ensure_ascii=False),
+                ),
+            ).fetchone()
+        return int(row["id"]) if row else 0
+
+    def list_integration_event_logs(self, source_system: Optional[str] = None, limit: int = 500) -> List[Dict[str, Any]]:
+        with self.connection() as conn:
+            if source_system:
+                rows = conn.execute(
+                    "SELECT * FROM integration_events_log WHERE source_system = %s ORDER BY id DESC LIMIT %s",
+                    (source_system, int(limit)),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM integration_events_log ORDER BY id DESC LIMIT %s",
+                    (int(limit),),
+                ).fetchall()
+        return [self._norm_row(r) for r in rows]

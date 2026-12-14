@@ -1,0 +1,63 @@
+openapi: 3.1.0
+info:
+  title: Payment Release Check API Contract
+  version: 1.0.0
+  description: >
+    Pre-payment / F110 / Ariba invoice release gate queried via the Group Integration
+    Middleware before releasing funds to a vendor.
+servers:
+  - url: https://middleware.group.example.invalid/sanctions-bridge/v1
+    description: Placeholder Group Integration Middleware endpoint
+paths:
+  /api/v1/integration/payment-release:
+    post:
+      summary: Check whether a payment to a vendor may be released
+      operationId: checkPaymentRelease
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentReleaseRequest'
+      responses:
+        '200':
+          description: Payment release decision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentReleaseDecision'
+components:
+  schemas:
+    PaymentReleaseRequest:
+      type: object
+      additionalProperties: false
+      required: [vendor_id]
+      properties:
+        vendor_id:
+          type: string
+          maxLength: 128
+        payment_id:
+          type: string
+          maxLength: 128
+        amount:
+          type: number
+          minimum: 0
+        currency:
+          type: string
+          maxLength: 12
+    PaymentReleaseDecision:
+      type: object
+      required:
+        - vendor_id
+        - status
+        - reason
+      properties:
+        vendor_id: { type: string }
+        payment_id: { type: string }
+        status:
+          type: string
+          enum: [cleared, pending, blocked]
+        case_reference: { type: [string, "null"] }
+        case_disposition: { type: [string, "null"] }
+        reason: { type: string }
+        checked_at: { type: string, format: date-time }

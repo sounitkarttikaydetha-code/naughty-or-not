@@ -351,3 +351,45 @@ class CaseDispositionRequest(BaseModel):
             raise ValueError("reason must not be blank")
         return s
 
+
+class InboundVendorEventRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: str = Field(..., min_length=1, max_length=128)
+    idempotency_key: str = Field(default="", max_length=128)
+    source_system: Literal["SAP_S4HANA", "SAP_ARIBA", "GROUP_MIDDLEWARE"]
+    event_type: str = Field(..., min_length=1, max_length=64)
+    vendor_id: str = Field(..., min_length=1, max_length=128)
+    vendor_name: str = Field(..., min_length=1, max_length=200)
+    country: str = Field(default="", max_length=100)
+    address: str = Field(default="", max_length=400)
+    bank_account_iban: str = Field(default="", max_length=64)
+    identifiers: List[str] = Field(default_factory=list, max_length=50)
+    ownership_holdings: List[HoldingInput] = Field(default_factory=list, max_length=200)
+    correlation_id: str = Field(default="", max_length=128)
+
+    @field_validator("event_id", "vendor_id", "vendor_name")
+    @classmethod
+    def non_blank_id(cls, v: str) -> str:
+        s = v.strip()
+        if not s:
+            raise ValueError("field must not be blank")
+        return s
+
+
+class PaymentReleaseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    vendor_id: str = Field(..., min_length=1, max_length=128)
+    payment_id: str = Field(default="", max_length=128)
+    amount: Optional[float] = Field(default=None, ge=0.0)
+    currency: str = Field(default="INR", max_length=12)
+
+    @field_validator("vendor_id")
+    @classmethod
+    def vendor_non_blank(cls, v: str) -> str:
+        s = v.strip()
+        if not s:
+            raise ValueError("vendor_id must not be blank")
+        return s
+

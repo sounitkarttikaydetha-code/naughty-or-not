@@ -1,0 +1,124 @@
+openapi: 3.1.0
+info:
+  title: Group Middleware Inbound Vendor Events Contract
+  version: 1.0.0
+  description: >
+    Contract for vendor / business-partner lifecycle events routed from SAP S/4HANA
+    and SAP Ariba through the Group Integration Middleware into Clearance Check.
+    Point-to-point ERP connections are not permitted.
+servers:
+  - url: https://middleware.group.example.invalid/sanctions-bridge/v1
+    description: Placeholder Group Integration Middleware endpoint
+paths:
+  /api/v1/integration/vendor-events:
+    post:
+      summary: Submit an inbound vendor lifecycle event for screening
+      operationId: ingestVendorEvent
+      parameters:
+        - name: X-Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+            maxLength: 128
+          description: Middleware-supplied idempotency key (also accepted in body.idempotency_key).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InboundVendorEvent'
+      responses:
+        '200':
+          description: Event screened and status recorded (or idempotently replayed)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InboundVendorEventResult'
+        '422':
+          description: Input validation error (RFC 7807 problem+json)
+components:
+  schemas:
+    InboundVendorEvent:
+      type: object
+      additionalProperties: false
+      required:
+        - event_id
+        - idempotency_key
+        - source_system
+        - event_type
+        - vendor_id
+        - vendor_name
+      properties:
+        event_id:
+          type: string
+          maxLength: 128
+        idempotency_key:
+          type: string
+          maxLength: 128
+        source_system:
+          type: string
+          enum: [SAP_S4HANA, SAP_ARIBA, GROUP_MIDDLEWARE]
+        event_type:
+          type: string
+          enum:
+            - vendor.created
+            - vendor.name_changed
+            - vendor.address_changed
+            - vendor.bank_changed
+            - vendor.ownership_changed
+        vendor_id:
+          type: string
+          maxLength: 128
+        vendor_name:
+          type: string
+          maxLength: 200
+        country:
+          type: string
+          maxLength: 100
+        address:
+          type: string
+          maxLength: 400
+        bank_account_iban:
+          type: string
+          maxLength: 64
+        identifiers:
+          type: array
+          items:
+            type: string
+            maxLength: 64
+        ownership_holdings:
+          type: array
+          items:
+            type: object
+            properties:
+              shareholder_name: { type: string }
+              entity_name: { type: string }
+              share_pct: { type: number, minimum: 0, maximum: 100 }
+        correlation_id:
+          type: string
+          maxLength: 128
+    InboundVendorEventResult:
+      type: object
+      required:
+        - event_id
+        - idempotency_key
+        - vendor_id
+        - screening_status
+        - delivery_status
+        - idempotent_replay
+      properties:
+        event_id: { type: string }
+        idempotency_key: { type: string }
+        vendor_id: { type: string }
+        screening_status:
+          type: string
+          enum: [cleared, pending, blocked]
+        hit_tier: { type: string }
+        case_reference: { type: [string, "null"] }
+        delivery_status:
+          type: string
+          enum: [DELIVERED, DELIVERED_AFTER_RETRY, DEAD_LETTERED, REPLAY]
+        attempts: { type: integer }
+        dlq_id: { type: [string, "null"] }
+        idempotent_replay: { type: boolean }
