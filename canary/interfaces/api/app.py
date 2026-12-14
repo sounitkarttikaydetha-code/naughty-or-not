@@ -2,7 +2,10 @@
 import json
 import logging
 import os
+import signal
 import tempfile
+import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -17,6 +20,7 @@ from canary.adapters.storage.factory import create_repository
 from canary.application.identity.roles import ADMIN_ROLES, COMPLIANCE_ROLES, READ_ROLES, require_any_role
 from canary.application.services import OwnershipService, ScreeningService
 from canary.domain.models import Actor, PermissionDeniedError
+from canary.interfaces.api.logging_utils import emit_json_log
 from canary.interfaces.api.middleware import (
     SlidingWindowRateLimiter,
     get_max_request_bytes,
@@ -48,9 +52,30 @@ _SCREENING_SVC = ScreeningService(_ENGINE, _REPO)
 _OWNERSHIP_SVC = OwnershipService(_REPO, _ENGINE)
 _OIDC = MockOIDCProvider()
 _RATE_LIMITER = SlidingWindowRateLimiter()
+_METRICS_LOCK = threading.Lock()
+_METRICS = {
+    "requests_total": 0,
+    "errors_total": 0,
+    "duration_seconds_sum": 0.0,
+    "index_reloads_total": 0,
+}
 
 app = FastAPI(title="Clearance Check Canary API", version=ENGINE_VERSION)
 app.state.rate_limiter = _RATE_LIMITER
+
+
+def _handle_sighup(*_args) -> None:
+    _ENGINE.reload_index()
+    with _METRICS_LOCK:
+        _METRICS["index_reloads_total"] += 1
+    emit_json_log("index_reloaded_sighup", extra={"generation": _ENGINE.current_generation})
+
+
+if hasattr(signal, "SIGHUP"):
+    try:
+        signal.signal(signal.SIGHUP, _handle_sighup)
+    except Exception:
+        pass
 
 
 def _list_dates_snapshot() -> Dict[str, str]:
@@ -125,10 +150,25 @@ async def security_and_metadata_middleware(request: Request, call_next):
                 extra_headers={"Retry-After": str(retry_after)},
             )
 
+    t0 = time.perf_counter()
+    req_id = str(uuid.uuid4())[:8]
     try:
         response = await call_next(request)
     except Exception:
-        logger.exception("Unhandled error on %s", path)
+        dur_ms = (time.perf_counter() - t0) * 1000.0
+        with _METRICS_LOCK:
+            _METRICS["requests_total"] += 1
+            _METRICS["errors_total"] += 1
+            _METRICS["duration_seconds_sum"] += dur_ms / 1000.0
+        emit_json_log(
+            "http_request_error",
+            level="ERROR",
+            request_id=req_id,
+            method=request.method,
+            path=path,
+            status=500,
+            duration_ms=dur_ms,
+        )
         return problem_response(
             status=500,
             title="Internal Server Error",
@@ -140,9 +180,26 @@ async def security_and_metadata_middleware(request: Request, call_next):
             list_dates_header=_list_dates_header(),
         )
 
+    dur_ms = (time.perf_counter() - t0) * 1000.0
+    with _METRICS_LOCK:
+        _METRICS["requests_total"] += 1
+        if response.status_code >= 500:
+            _METRICS["errors_total"] += 1
+        _METRICS["duration_seconds_sum"] += dur_ms / 1000.0
+    if os.environ.get("LOG_STRUCTURED_JSON") == "1" or os.environ.get("DEPLOYMENT_MODE", "").lower() == "server":
+        emit_json_log(
+            "http_request",
+            request_id=req_id,
+            method=request.method,
+            path=path,
+            status=response.status_code,
+            duration_ms=dur_ms,
+        )
+
     response.headers["x-engine-version"] = ENGINE_VERSION
     response.headers["x-list-dates"] = _list_dates_header()
     response.headers["x-canary-notice"] = CANARY_NOTICE_HEADER
+    response.headers["x-request-id"] = req_id
     return response
 
 
@@ -223,13 +280,47 @@ def health() -> Dict[str, Any]:
 
 @app.get("/ready")
 def ready() -> Dict[str, Any]:
-    return _with_metadata({"ready": True})
+    _ENGINE._sync_generation()
+    return _with_metadata({"ready": True, "generation": _ENGINE.current_generation, "worker_pid": os.getpid()})
 
 
 @app.get("/metrics")
 def metrics(actor: Actor = Depends(get_current_actor)) -> Response:
     require_any_role(actor.roles, READ_ROLES, "metrics")
-    return Response(content="clearance_check_canary_up 1\n", media_type="text/plain")
+    with _METRICS_LOCK:
+        req_total = _METRICS["requests_total"]
+        err_total = _METRICS["errors_total"]
+        dur_sum = _METRICS["duration_seconds_sum"]
+        reloads = _METRICS["index_reloads_total"]
+    body = (
+        "# HELP clearance_check_canary_up Service availability gauge\n"
+        "# TYPE clearance_check_canary_up gauge\n"
+        "clearance_check_canary_up 1\n"
+        "# HELP canary_requests_total Total HTTP requests processed by worker\n"
+        "# TYPE canary_requests_total counter\n"
+        f'canary_requests_total{{pid="{os.getpid()}"}} {req_total}\n'
+        "# HELP canary_errors_total Total 5xx errors processed by worker\n"
+        "# TYPE canary_errors_total counter\n"
+        f'canary_errors_total{{pid="{os.getpid()}"}} {err_total}\n'
+        "# HELP canary_request_duration_seconds_sum Cumulative HTTP request duration\n"
+        "# TYPE canary_request_duration_seconds_sum counter\n"
+        f'canary_request_duration_seconds_sum{{pid="{os.getpid()}"}} {dur_sum:.6f}\n'
+        "# HELP canary_index_reloads_total Total index reload operations\n"
+        "# TYPE canary_index_reloads_total counter\n"
+        f'canary_index_reloads_total{{pid="{os.getpid()}"}} {reloads}\n'
+    )
+    return Response(content=body, media_type="text/plain")
+
+
+@app.post("/api/v1/admin/reload-index")
+def reload_index(actor: Actor = Depends(get_current_actor)) -> Dict[str, Any]:
+    require_any_role(actor.roles, COMPLIANCE_ROLES | ADMIN_ROLES, "reload_index")
+    _ENGINE._sync_generation()
+    _ENGINE.reload_index()
+    with _METRICS_LOCK:
+        _METRICS["index_reloads_total"] += 1
+    emit_json_log("index_reloaded_http", actor_id=actor.user_id, extra={"generation": _ENGINE.current_generation})
+    return _with_metadata({"reloaded": True, "generation": _ENGINE.current_generation, "worker_pid": os.getpid()})
 
 
 @app.post("/api/v1/screen")

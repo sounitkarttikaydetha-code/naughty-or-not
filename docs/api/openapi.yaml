@@ -39,6 +39,19 @@ paths:
           content:
             application/json:
               schema: {}
+  /api/v1/admin/reload-index:
+    post:
+      summary: Reload Index
+      operationId: reload_index_api_v1_admin_reload_index_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Reload Index Api V1 Admin Reload Index Post
   /api/v1/screen:
     post:
       summary: Screen Entity

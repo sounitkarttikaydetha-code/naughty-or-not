@@ -1,6 +1,9 @@
 """Adapter wrapping the v1.2.12 screening, country, text search, ownership, source, and reporting modules."""
+import json
 import logging
+import os
 import re
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,6 +16,8 @@ class V1EngineAdapter:
     """Delegates screening and reporting to the proven v1.2.12 engine for 100% parity."""
 
     def __init__(self) -> None:
+        self._lock = threading.RLock()
+        self._active_generation: Optional[str] = None
         self._screening_client_inst = None
         self._india_client_inst = None
         self._aviation_client_inst = None
@@ -21,6 +26,39 @@ class V1EngineAdapter:
         self._raw_search_inst = None
         self._source_manager_inst = None
         self._ownership_engine_inst = None
+        self._sync_generation()
+
+    @property
+    def current_generation(self) -> str:
+        return self._active_generation or "default"
+
+    def _sync_generation(self) -> bool:
+        """Check CANARY_SHARED_INDEX_DIR/active_generation.json; reload engine atomically if swapped."""
+        shared_dir = os.environ.get("CANARY_SHARED_INDEX_DIR", "").strip()
+        if not shared_dir:
+            return False
+        pointer = Path(shared_dir) / "active_generation.json"
+        if not pointer.is_file():
+            return False
+        try:
+            data = json.loads(pointer.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return False
+        gen_id = str(data.get("generation") or "")
+        if not gen_id or gen_id == self._active_generation:
+            return False
+        with self._lock:
+            if gen_id == self._active_generation:
+                return False
+            if data.get("cache_dir"):
+                os.environ["NAUGHTY_CACHE_DIR"] = str(data["cache_dir"])
+            if data.get("raw_index_db") and Path(str(data["raw_index_db"])).is_file():
+                os.environ["NAUGHTY_INDEX_DB_PATH"] = str(data["raw_index_db"])
+            if data.get("index_dir"):
+                os.environ["CANARY_INDEX_DIR"] = str(data["index_dir"])
+            self.reload_index()
+            self._active_generation = gen_id
+            return True
 
     @property
     def _screening_client(self):
@@ -122,6 +160,7 @@ class V1EngineAdapter:
         )
         from scripts.run_query_set import _merge_india_results, _normalize_query_type, _summarize_list_results
 
+        self._sync_generation()
         t0 = time.perf_counter()
         st_low = (query_type or "").strip().lower()
         q_type = _normalize_query_type(query_type)

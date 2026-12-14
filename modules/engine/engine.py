@@ -250,7 +250,10 @@ class PythonEngine:
             cache_dir = get_cache_dir()
         except Exception:
             cache_dir = self.data_dir.parent / "cache"
-        cache_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            cache_dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
         cache_file = cache_dir / f"engine_index_{cache_key}.json.gz"
 
         # 2. Try loading pre-built index from non-executable JSON.GZ cache with SHA-256 integrity check

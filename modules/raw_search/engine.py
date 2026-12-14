@@ -52,7 +52,14 @@ def _resolve_sources_yaml_path() -> Path:
 
 SOURCES_YAML_PATH = _resolve_sources_yaml_path()
 
+import os
+
 def _get_connection(db_path: Path) -> sqlite3.Connection:
+    readonly = os.environ.get("CANARY_READONLY_INDEX") == "1" or not os.access(db_path.parent, os.W_OK)
+    if readonly and db_path.is_file():
+        con = sqlite3.connect(f"file:{db_path.resolve().as_posix()}?mode=ro", uri=True)
+        con.row_factory = sqlite3.Row
+        return con
     con = sqlite3.connect(str(db_path))
     con.row_factory = sqlite3.Row
     try:

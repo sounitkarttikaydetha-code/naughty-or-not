@@ -1,0 +1,60 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
+      POSTGRES_DB: canary
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  refresh-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.canary
+    command: ["python", "-m", "canary.workers.central_refresh", "--shared-dir", "/var/lib/clearance-check/shared"]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    environment:
+      - DEPLOYMENT_MODE=server
+      - CANARY_SHARED_INDEX_DIR=/var/lib/clearance-check/shared
+      - CANARY_WORKER_URLS=http://api:8000
+    volumes:
+      - shared_index:/var/lib/clearance-check/shared:rw
+      - seed_data:/var/lib/clearance-check/data:ro
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.canary
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    ports:
+      - "8000:8000"
+    environment:
+      - DEPLOYMENT_MODE=server
+      - CANARY_WORKERS=4
+      - CANARY_READONLY_INDEX=1
+      - CANARY_SHARED_INDEX_DIR=/var/lib/clearance-check/shared
+      - CANARY_DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/canary
+    volumes:
+      - shared_index:/var/lib/clearance-check/shared:ro
+      - worker_runtime:/var/lib/clearance-check:rw
+
+volumes:
+  pg_data:
+  shared_index:
+  seed_data:
+  worker_runtime:

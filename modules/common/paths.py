@@ -106,9 +106,14 @@ def get_app_data_dir() -> Path:
     Uses NAUGHTY_DATA_DIR environment variable if specified.
     """
     override = os.environ.get("NAUGHTY_DATA_DIR")
+    if not override and os.environ.get("DEPLOYMENT_MODE", "").lower() == "server":
+        override = os.environ.get("CANARY_DATA_DIR") or os.environ.get("CLEARANCE_CHECK_DATA_DIR")
     if override:
         p = Path(override)
-        p.mkdir(parents=True, exist_ok=True)
+        try:
+            p.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
         return p
 
     # If running in development without frozen flag and local data/ exists and no env override,
@@ -138,8 +143,15 @@ def get_app_data_dir() -> Path:
 
 def get_lists_dir() -> Path:
     """Directory holding downloaded or active sanction lists."""
-    p = get_app_data_dir() / "lists"
-    p.mkdir(parents=True, exist_ok=True)
+    override = os.environ.get("NAUGHTY_LISTS_DIR") or os.environ.get("CANARY_LISTS_DIR")
+    if override:
+        p = Path(override)
+    else:
+        p = get_app_data_dir() / "lists"
+    try:
+        p.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
     return p
 
 
@@ -203,7 +215,7 @@ def get_index_db_path() -> Path:
     if override:
         return Path(override)
     # In development mode, check repo data/raw_index.db first
-    if not getattr(sys, "frozen", False) and not os.environ.get("NAUGHTY_DESKTOP_MODE"):
+    if os.environ.get("DEPLOYMENT_MODE", "").lower() != "server" and not getattr(sys, "frozen", False) and not os.environ.get("NAUGHTY_DESKTOP_MODE"):
         repo_index = get_base_dir() / "data" / "raw_index.db"
         if repo_index.is_file():
             return repo_index
