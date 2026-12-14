@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: '3.12'
           cache: 'pip'
-      - run: pip install pytest fastapi pydantic httpx
+      - run: pip install -r requirements.txt -r requirements-canary.txt pytest fastapi pydantic httpx
       - name: Verify AST Layer Boundaries (Zero reverse imports)
         run: pytest tests/test_layered_architecture.py -v
 
@@ -53,7 +53,7 @@ jobs:
         with:
           python-version: '3.12'
           cache: 'pip'
-      - run: pip install -r requirements-canary.txt pytest fastapi pydantic httpx
+      - run: pip install -r requirements.txt -r requirements-canary.txt pytest fastapi pydantic httpx
       - name: Run Schema Up/Down & Trigger Tests
         run: pytest tests/test_db_migration.py -v
 
@@ -84,7 +84,7 @@ jobs:
         with:
           python-version: '3.12'
           cache: 'pip'
-      - run: pip install pytest pyyaml pillow
+      - run: pip install -r requirements.txt -r requirements-canary.txt pytest pyyaml pillow
       - name: Verify Isolated Folders, Icons & Read-Only Import
         run: pytest tests/test_side_by_side_isolation.py -v
 
@@ -194,6 +194,7 @@ jobs:
           python-version: '3.12'
       - run: |
           pip install -r requirements.txt
+          pip install -r requirements-canary.txt
           pip install pyinstaller pillow pyyaml
       - name: Build Canary Desktop Binary
         run: |
