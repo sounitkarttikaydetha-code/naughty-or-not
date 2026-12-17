@@ -618,9 +618,11 @@ def tier_single_entity(
             reason = "type_mismatch"
 
     # B2 & B3 caps on LIKELY (POTENTIAL_MATCH)
+    unicode_q_words = re.findall(r"[^\W_]+", query or "", re.UNICODE)
     if tier == TIER_POTENTIAL_MATCH:
-        # B3: Single generic word (e.g. "Bank", "Ltd", "Air", "International", "Airlines") never LIKELY
-        if len(q_words_norm) == 0 or (len(q_words_norm) == 1 and q_words_norm[0] in _EFFECTIVE_WEAK_ALL):
+        # B3: Single generic word (e.g. "Bank", "Ltd", "Air", "International", "Airlines") never LIKELY.
+        # Count Unicode words so multi-word non-Latin names are never treated as 1 generic word.
+        if (len(unicode_q_words) == 0) or (len(unicode_q_words) == 1 and len(q_words_norm) == 1 and q_words_norm[0] in _EFFECTIVE_WEAK_ALL):
             tier = TIER_POSSIBLE_MATCH
             reason = "generic_single_word"
         # B2: Short-name review cap (<= 3 chars single distinctive word after stripping legal suffix, e.g. "ITC Limited" -> "itc";
@@ -646,11 +648,22 @@ def tier_single_entity(
         ):
             tier = TIER_POSSIBLE_MATCH
             reason = "generic_word_overlap_only"
-        # B2: Person alias-only match where listed primary name has different word set (Abdul Rahman -> TANTOUSH, Wei Zhang -> WEI, Zhao)
+        # B2: Person alias-only match where listed primary name has different word set (Abdul Rahman -> TANTOUSH, Wei Zhang -> WEI, Zhao).
+        # Exception (A3): an exact full-name match (case/accent folded or original script) on a strong alias stays LIKELY;
+        # keep the cap for weak/low-quality aliases and partial matches.
         elif is_person and best_matched_name != primary_name:
             p_words_set = set(normalize_name(primary_name))
             q_set = set(q_words_norm)
-            if not (q_set & p_words_set) or (len(p_words_set) == len(q_set) and q_set != p_words_set):
+            raw_rf = entity.get("raw_fields") or {}
+            alias_qual = f"{raw_rf.get('alt_types', '')} {raw_rf.get('Alias strength', '')}".lower()
+            is_weak_alias = ("weak" in alias_qual) or ("low" in alias_qual)
+            is_exact_full_alias = (
+                len(q_words_norm) >= 3
+                and q_words_norm == normalize_name(best_matched_name)
+            ) or (
+                entity.get("score_source") == "orig_script" and score >= 0.99
+            )
+            if is_weak_alias or (not is_exact_full_alias and (not (q_set & p_words_set) or (len(p_words_set) == len(q_set) and q_set != p_words_set))):
                 tier = TIER_POSSIBLE_MATCH
                 reason = "alias_only_match"
         # B2: 1-word org query (>= 4 chars) matching multi-word alias where primary name lacks the query word (Safran -> SAFIRAN AIRPORT SERVICES)
@@ -660,37 +673,46 @@ def tier_single_entity(
                 tier = TIER_POSSIBLE_MATCH
                 reason = "alias_only_match"
 
-    # D1: Generic-only overlap on non-person queries is never POSSIBLE (must share at least one rare/distinctive word or near spelling)
+    # A4 / D1: Generic-only overlap on non-person queries is never above INFO (must share at least one rare/distinctive word or near spelling),
+    # unless the query matches the full listed name (or all words of a >=3-word listed name, allowing legal-form/typo variants).
+    _all_c_words_covered = (
+        len(c_words_matched) >= 3
+        and set(c_words_matched).issubset(set(q_words_norm))
+    ) or (bool(q_words_norm) and q_words_norm == c_words_matched)
     if (
         not is_person
-        and not core_pass
         and tier in (TIER_POTENTIAL_MATCH, TIER_POSSIBLE_MATCH)
-        and q_distinctive
+        and not any(ord(c) > 127 for c in (query or ""))
         and not entity.get("airline_alias_expansion")
         and not entity.get("expanded_from")
         and not entity.get("id_match")
         and entity.get("score_source") != "id_exact"
+        and not _all_c_words_covered
     ):
-        has_distinctive_overlap = bool(set(q_distinctive) & set(c_distinctive))
-        if not has_distinctive_overlap and entity.get("altNames"):
+        q_dist_check = q_distinctive if q_distinctive else (
+            [w for w in q_words_norm if w not in _EFFECTIVE_WEAK_ALL and len(w) >= 3] if len(q_words_norm) <= 2 else []
+        )
+        c_dist_check = c_distinctive if q_distinctive else [w for w in c_words if w not in _EFFECTIVE_WEAK_ALL]
+        has_non_weak_overlap = bool(set(q_dist_check) & set(c_dist_check)) if q_dist_check else False
+        if not has_non_weak_overlap and q_dist_check and entity.get("altNames"):
             alt_tokens_all = {
                 w
                 for an in (entity.get("altNames") or [])
                 for w in normalize_name(str(an))
-                if len(w) >= MIN_DISTINCTIVE_WORD_LEN and w not in _EFFECTIVE_WEAK
+                if (len(w) >= MIN_DISTINCTIVE_WORD_LEN or not q_distinctive) and w not in _EFFECTIVE_WEAK_ALL
             }
-            has_distinctive_overlap = bool(set(q_distinctive) & alt_tokens_all)
-        if not has_distinctive_overlap:
-            # Allow 5+ letter near-spelling (e.g. Nayra vs Nayara)
+            has_non_weak_overlap = bool(set(q_dist_check) & alt_tokens_all)
+        if not has_non_weak_overlap and q_dist_check:
             from modules.engine.scoring import _token_similarity_cached
-            has_near_distinctive = any(
+            c_fuzzy_pool = c_dist_check if c_dist_check else [w for w in c_words if len(w) >= 5]
+            has_non_weak_overlap = any(
                 len(qw) >= 5 and len(cw) >= 5 and _token_similarity_cached(qw, cw) >= 0.85
-                for qw in q_distinctive
-                for cw in c_distinctive
+                for qw in q_dist_check
+                for cw in c_fuzzy_pool
             )
-            if not has_near_distinctive:
-                tier = TIER_BELOW_THRESHOLD
-                reason = "generic_word_overlap_only"
+        if not has_non_weak_overlap:
+            tier = TIER_BELOW_THRESHOLD
+            reason = "generic_word_overlap_only"
 
     # Phonetic matching layer (capped at 🟠 with reason phonetic_match / phonetic_name_person)
     if PHONETIC_ENABLED and tier in [TIER_BELOW_THRESHOLD, TIER_NO_MATCH] and not (is_airline_or_org and (is_truly_person or is_truly_vessel or is_truly_aircraft)):
@@ -1377,7 +1399,9 @@ def tier_india_results(
         ent_type = "person" if is_ind else "organization"
         listed_name = str(m.get("listed_name") or "")
         matched_name = str(m.get("matched_name") or listed_name)
-        alt_names = [matched_name] if matched_name and matched_name != listed_name else []
+        alt_names = list(m.get("aliases") or [])
+        if matched_name and matched_name != listed_name and matched_name not in alt_names:
+            alt_names.append(matched_name)
         entity = {
             "name": listed_name,
             "match": float(m.get("score") or 0.0),
@@ -1389,8 +1413,19 @@ def tier_india_results(
             "business": {"name": listed_name, "altNames": alt_names} if not is_ind else None,
             "sourceData": {
                 "Programs": m.get("schedule") or "",
+                "authority_id": m.get("authority_id"),
+                "schedule": m.get("schedule"),
                 "parent_organization": m.get("parent_organization"),
                 "source_url": m.get("source_url"),
+                "publication_date": m.get("publication_date"),
+                "notification_no": m.get("notification_no"),
+                "notification_date": m.get("notification_date"),
+                "declaration_date": m.get("declaration_date"),
+                "extension_date": m.get("extension_date"),
+                "father_name": m.get("father_name"),
+                "address": m.get("address"),
+                "nationality": m.get("nationality"),
+                "dob": m.get("dob"),
             },
         }
         tiered = tier_single_entity(
@@ -1404,9 +1439,13 @@ def tier_india_results(
         )
         if tiered is None:
             continue
+        tiered["record_id"] = tiered.get("source_id") or str(m.get("id") or "")
+        tiered["aliases"] = alt_names
+        tiered["authority_id"] = m.get("authority_id")
         tiered["parent_organization"] = m.get("parent_organization")
         tiered["schedule"] = m.get("schedule")
         tiered["source_url"] = m.get("source_url")
+        tiered["publication_date"] = m.get("publication_date")
         tiered_hits.append(tiered)
         if tiered["tier"] == TIER_POTENTIAL_MATCH:
             red_hits.append(tiered)

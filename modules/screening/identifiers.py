@@ -149,12 +149,34 @@ def looks_like_imo_input(val: str) -> bool:
     return bool(re.match(r"^\s*IMO[\s\-:]*\d+\s*$", str(val or ""), re.IGNORECASE))
 
 
+def _imo_exists_on_loaded_lists(digits_7: str) -> bool:
+    """Return True if a 7-digit IMO appears in any loaded sanctions list."""
+    try:
+        from modules.engine_client.client import get_python_engine
+        eng = get_python_engine()
+        for id_map in (eng.id_index_by_source or {}).values():
+            if digits_7 in id_map or f"imo{digits_7}" in id_map or f"imo {digits_7}" in id_map:
+                return True
+    except Exception:
+        pass
+    return False
+
+
 def validate_and_normalize_imo(imo_input: str) -> Tuple[bool, Optional[str], Optional[str]]:
-    """Validate IMO via validate_imo and normalize to 7 digits, or return user-facing error."""
+    """
+    Validate IMO via validate_imo and normalize to 7 digits.
+    If check digit fails but the 7-digit number appears on a sanctions list, allow searching
+    with a warning message.
+    """
     ok, res = validate_imo(imo_input)
     if ok and res:
         digits_7 = re.sub(r"[^0-9]", "", res)
         return True, digits_7, None
+
+    cleaned = re.sub(r"(?i)^\s*IMO[\s\-:]*", "", str(imo_input or "").strip())
+    digits_only = re.sub(r"\s+", "", cleaned)
+    if re.fullmatch(r"\d{7}", digits_only) and _imo_exists_on_loaded_lists(digits_only):
+        return True, digits_only, "IMO check digit does not match; searching anyway because this number appears on a sanctions list"
     return False, None, IMO_INVALID_MSG
 
 
@@ -206,6 +228,15 @@ def extract_candidate_identifiers(entity: Dict[str, Any]) -> Set[str]:
                 ids.add(tail.lower().replace("-", ""))
         for msn in re.findall(r"(?i)\b(?:MSN|serial\s*(?:no|number)?)\s*[:#-]?\s*(\d+)\b", remarks):
             ids.add(msn.lower())
+        from modules.engine.loader import REMARKS_ID_REGEX
+        for seg in re.split(r"[;\n\r]+", remarks):
+            for raw_id in REMARKS_ID_REGEX.findall(seg):
+                val = raw_id.strip().lower()
+                if val and any(ch.isdigit() for ch in val):
+                    ids.add(val)
+                    alnum = re.sub(r"[^a-z0-9]", "", val)
+                    if len(alnum) >= 4:
+                        ids.add(alnum)
 
     # 5. Aircraft / Vessel direct fields
     for field in ["current_tail_number", "previous_tail_number", "msn", "aoc_number"]:

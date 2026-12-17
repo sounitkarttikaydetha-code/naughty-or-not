@@ -199,10 +199,20 @@ class IndiaClient:
                     "listed_name": ent.get("name"),
                     "matched_name": best_matched_name,
                     "matched_field": best_matched_field,
+                    "aliases": list(ent.get("aliases") or []),
                     "score": round(best_score, 4),
                     "parent_organization": ent.get("parent_organization"),
                     "schedule": ent.get("schedule"),
                     "source_url": ent.get("source_url"),
+                    "publication_date": ent.get("publication_date"),
+                    "notification_no": ent.get("notification_no"),
+                    "notification_date": ent.get("notification_date"),
+                    "declaration_date": ent.get("declaration_date"),
+                    "extension_date": ent.get("extension_date"),
+                    "father_name": ent.get("father_name"),
+                    "address": ent.get("address"),
+                    "nationality": ent.get("nationality"),
+                    "dob": ent.get("dob"),
                 }
                 matches.append(match_rec)
 

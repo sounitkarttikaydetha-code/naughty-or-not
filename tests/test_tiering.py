@@ -168,8 +168,8 @@ class TestMatchTieringLayerV2(unittest.TestCase):
         res_s7 = tier_single_entity("S7 Airlines", dummy_s_group)
         self.assertIsNotNone(res_s7)
         self.assertNotEqual(res_s7["tier"], TIER_POTENTIAL_MATCH)
-        self.assertEqual(res_s7["tier"], TIER_POSSIBLE_MATCH)
-        self.assertEqual(res_s7["reason"], "score")
+        self.assertEqual(res_s7["tier"], TIER_BELOW_THRESHOLD)
+        self.assertEqual(res_s7["reason"], "generic_word_overlap_only")
 
         # D. Aeroflot vs PJSC Aeroflot (still 🔴)
         dummy_aeroflot = {

@@ -241,7 +241,7 @@ def parse_first_schedule(pdf_path: Optional[Path] = None) -> Dict[str, Any]:
                     "schema": "Organization",
                     "authority_id": str(num),
                     "name": "Lashkar-E-Taiba",
-                    "aliases": ["Pasban-E-Ahle Hadis", "The Resistance Front", "TRF", "LeT"],
+                    "aliases": ["Lashkar-e-Tayyiba", "Pasban-E-Ahle Hadis", "The Resistance Front", "TRF", "LeT"],
                     "parent_organization": None,
                     "schedule": "First Schedule (Terrorist Organisations)",
                     "source_url": SOURCES["first_schedule"]["url"],
@@ -352,6 +352,9 @@ def parse_first_schedule(pdf_path: Optional[Path] = None) -> Dict[str, Any]:
             "last_good_date": last_good_date,
             "entities": [],
         }
+
+    for ent in entities:
+        ent.setdefault("publication_date", last_good_date)
 
     return {
         "status": "OK",
@@ -487,6 +490,9 @@ def parse_fourth_schedule(html_path: Optional[Path] = None, allow_fallback: bool
             "schedule": "Fourth Schedule (Terrorist Individuals)",
             "source_url": SOURCES["fourth_schedule"]["url"],
         })
+
+    for ent in entities:
+        ent.setdefault("publication_date", last_good_date)
 
     return {
         "status": "OK",
@@ -697,6 +703,9 @@ def parse_unlawful_associations(html_path: Optional[Path] = None, allow_fallback
             "schedule": "Unlawful Associations (Section 3)",
             "source_url": SOURCES["unlawful_associations"]["url"],
         })
+
+    for ent in entities:
+        ent.setdefault("publication_date", last_good_date)
 
     return {
         "status": "OK",

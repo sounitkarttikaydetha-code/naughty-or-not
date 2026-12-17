@@ -170,6 +170,7 @@ class PythonEngine:
         self.data_dir = data_dir or self._resolve_default_data_dir()
         self.records_by_source: Dict[str, List[EntityRecord]] = {s: [] for s in LIST_SOURCES}
         self.token_index_by_source: Dict[str, Dict[str, List[int]]] = {s: defaultdict(list) for s in LIST_SOURCES}
+        self.orig_token_index_by_source: Dict[str, Dict[str, List[int]]] = {s: defaultdict(list) for s in LIST_SOURCES}
         self.prefix_index_by_source: Dict[str, Dict[str, List[int]]] = {s: defaultdict(list) for s in LIST_SOURCES}
         self.phonetic_index_by_source: Dict[str, Dict[str, List[int]]] = {s: defaultdict(list) for s in LIST_SOURCES}
         self.phonetic_enabled: bool = PHONETIC_ENABLED
@@ -182,6 +183,7 @@ class PythonEngine:
     def _build_indexes_for_source(self, src: str) -> None:
         """Build token, prefix, and identifier inverted indices for fast candidate retrieval."""
         t_idx = defaultdict(list)
+        ot_idx = defaultdict(list)
         p_idx = defaultdict(list)
         ph_idx = defaultdict(list)
         id_idx = defaultdict(list)
@@ -207,7 +209,12 @@ class PythonEngine:
             for ident in rec.identifiers:
                 id_idx[ident].append(idx)
 
+            for oname in getattr(rec, "orig_script_names", []):
+                for ot in re.findall(r"[^\W_]{2,}", oname.lower(), re.UNICODE):
+                    ot_idx[ot].append(idx)
+
         self.token_index_by_source[src] = dict(t_idx)
+        self.orig_token_index_by_source[src] = dict(ot_idx)
         self.prefix_index_by_source[src] = dict(p_idx)
         self.phonetic_index_by_source[src] = dict(ph_idx)
         self.id_index_by_source[src] = dict(id_idx)
@@ -251,10 +258,10 @@ class PythonEngine:
         except Exception:
             cache_dir = self.data_dir.parent / "cache"
         cache_dir.mkdir(parents=True, exist_ok=True)
-        cache_file = cache_dir / f"engine_index_{cache_key}.json.gz"
+        cache_file = cache_dir / f"engine_index_v2_{cache_key}.json.gz"
 
         # 2. Try loading pre-built index from non-executable JSON.GZ cache with SHA-256 integrity check
-        hash_file = cache_dir / f"engine_index_{cache_key}.sha256"
+        hash_file = cache_dir / f"engine_index_v2_{cache_key}.sha256"
         if cache_file.is_file() and hash_file.is_file():
             try:
                 t0 = time.perf_counter()
@@ -283,6 +290,15 @@ class PythonEngine:
                     for s, recs in cached["records_by_source"].items()
                 }
                 self.token_index_by_source = cached["token_index_by_source"]
+                self.orig_token_index_by_source = cached.get("orig_token_index_by_source") or {}
+                if not self.orig_token_index_by_source:
+                    for s_k, recs in self.records_by_source.items():
+                        ot_m = defaultdict(list)
+                        for r_i, rec in enumerate(recs):
+                            for oname in getattr(rec, "orig_script_names", []):
+                                for ot in re.findall(r"[^\W_]{2,}", oname.lower(), re.UNICODE):
+                                    ot_m[ot].append(r_i)
+                        self.orig_token_index_by_source[s_k] = dict(ot_m)
                 self.prefix_index_by_source = cached["prefix_index_by_source"]
                 self.phonetic_index_by_source = cached.get("phonetic_index_by_source", {})
                 self.id_index_by_source = cached["id_index_by_source"]
@@ -339,6 +355,7 @@ class PythonEngine:
                 cache_payload = {
                     "records_by_source": serializable_records,
                     "token_index_by_source": self.token_index_by_source,
+                    "orig_token_index_by_source": self.orig_token_index_by_source,
                     "prefix_index_by_source": self.prefix_index_by_source,
                     "phonetic_index_by_source": self.phonetic_index_by_source,
                     "id_index_by_source": self.id_index_by_source,
@@ -350,7 +367,7 @@ class PythonEngine:
                 with open(tmp_cache, "wb") as f:
                     f.write(cache_bytes)
                 os.replace(tmp_cache, cache_file)
-                hash_file = cache_dir / f"engine_index_{cache_key}.sha256"
+                hash_file = cache_dir / f"engine_index_v2_{cache_key}.sha256"
                 hash_file.write_text(cache_sha, encoding="utf-8")
                 # Clean up older caches (including legacy .pkl)
                 for old_c in cache_dir.glob("engine_index_*.*"):
@@ -406,7 +423,9 @@ class PythonEngine:
 
         q_norm, _ = prepare_name(name, type or "")
         q_tokens = remove_stopwords(q_norm)
-        if not q_tokens:
+        is_non_latin = any(ord(c) > 127 for c in name)
+        orig_q_tokens = re.findall(r"[^\W_]{2,}", name.lower(), re.UNICODE) if is_non_latin else []
+        if not q_tokens and not orig_q_tokens:
             return {
                 "status": "ok",
                 "query": {"name": name, "minMatch": min_match, "limit": limit},
@@ -455,6 +474,39 @@ class PythonEngine:
             records = self.records_by_source.get(src, [])
             if not records:
                 continue
+
+            # Original-script direct matching for non-Latin queries
+            if orig_q_tokens:
+                orig_idx_map = self.orig_token_index_by_source.get(src, {})
+                orig_cands: Set[int] = set()
+                for ot in orig_q_tokens:
+                    orig_cands.update(orig_idx_map.get(ot, []))
+                q_orig_clean = " ".join(orig_q_tokens)
+                q_orig_set = set(orig_q_tokens)
+                for rec_idx in orig_cands:
+                    rec = records[rec_idx]
+                    if (rec.source, rec.source_id) in seen_cand_ids:
+                        continue
+                    if target_type and rec.entity_type != target_type:
+                        continue
+                    best_orig = 0.0
+                    for oname in getattr(rec, "orig_script_names", []):
+                        o_toks = re.findall(r"[^\W_]{2,}", oname.lower(), re.UNICODE)
+                        if not o_toks:
+                            continue
+                        o_clean = " ".join(o_toks)
+                        if q_orig_clean == o_clean:
+                            best_orig = 1.0
+                            break
+                        o_set = set(o_toks)
+                        inter = len(q_orig_set & o_set)
+                        if inter:
+                            sim = (2.0 * inter) / float(len(q_orig_set) + len(o_set))
+                            if sim > best_orig:
+                                best_orig = sim
+                    if best_orig >= min_match:
+                        candidates.append((round(best_orig, 4), rec, "orig_script"))
+                        seen_cand_ids.add((rec.source, rec.source_id))
 
             # Candidate selection via inverted token index
             cand_indices = select_candidates_for_query(

@@ -1083,6 +1083,8 @@ with tab_screened:
             imo_ok, imo_norm, imo_err = validate_and_normalize_imo(imo_input.strip())
             if imo_ok and imo_norm:
                 normalized_imo = imo_norm
+                if imo_err:
+                    st.warning(imo_err)
             else:
                 imo_validation_error = imo_err
                 if not (name_input and name_input.strip()):
@@ -1523,7 +1525,7 @@ with tab_screened:
             if is_soundalike:
                 chip_html = f"{chip_html} &nbsp;{render_status_chip('SOUNDS_LIKE')}"
 
-            primary_name = h.get("primary_name") or "—"
+            primary_name = h.get("primary_name") or h.get("name") or h.get("matched_name") or rec_id or "—"
             matched_name = h.get("matched_name") or primary_name
             exp_text = f" (via alias: {h.get('expanded_from')})" if h.get("expanded_from") else ""
             prog = format_programs(h.get("program"))
