@@ -1,44 +1,17 @@
-# Privacy Notice: Clearance Check
+# Privacy Notice — Registry Corroboration & Sanctions Screening (Clearance Check)
 
-**Document Version:** 1.2.7  
-**Last Updated:** 02 Dec 2026  
+## 1. Scope
+This notice describes how Clearance Check handles entity and personal data when performing sanctions screening and corporate ownership corroboration.
 
-This privacy notice describes how personal data is processed within Clearance Check. The application operates on a local-first architecture designed for employee use in regulatory compliance screening.
+## 2. Categories of Data Processed
+- **Indian Statutory Corporate Data (MCA Company Master Data, NSE/BSE Reg 31, SEBI Enforcement Orders):** Public statutory corporate disclosures published under Indian law (e.g., Companies Act, 2013; SEBI Regulations).
+- **Legal Entity Identifiers (GLEIF Level 1 / Level 2):** Public corporate reference data published under CC0.
+- **Foreign Beneficial Ownership & Regulatory Filings (Open Ownership BODS / UK PSC, US SEC EDGAR Schedule 13D/13G):** Contains natural-person beneficial owner names, partial dates of birth (month/year), nationality, and ownership/control stakes.
 
----
+## 3. Data Minimisation & Retention
+- Only fields strictly necessary for ownership corroboration (owner name, entity link, ownership/control percentage, country/jurisdiction, and dataset provenance) are stored in the local FollowTheMoney statement store.
+- Full-text non-essential foreign personal attributes are not fetched or retained outside active corroboration checks.
+- Local caches and audit logs are retained under the organisation's compliance retention schedule and purged when superseded or expired.
 
-### 1. Personal Data Processed
-Clearance Check processes identifying details of natural persons when entered by the operator for screening or imported as part of corporate shareholding hierarchies:
-- **Identifying Names:** Full legal names, alternative spellings, aliases, and former names.
-- **Biographical Attributes:** Dates of birth, places of birth, and nationalities.
-- **Identity Numbers:** Passport numbers, national identity document numbers, tax identifiers, and corporate registration numbers.
-- **Corporate Roles:** Designations as ultimate beneficial owners, shareholders, directors, or authorized signatories.
-
----
-
-### 2. Purpose of Processing
-Personal data is processed solely for regulatory compliance purposes:
-- Verifying counterparties against official government sanctions lists (US OFAC, UK FCDO, EU DG FISMA, UN Security Council, and India MHA).
-- Aggregating corporate beneficial ownership under international 50% rules and control guidelines.
-- Preventing transactions involving denied parties, banned air carriers, and export-controlled aircraft.
-- Maintaining an auditable compliance record of screening actions taken by authorized personnel.
-
----
-
-### 3. Location of Processing and Storage
-- **Local Storage:** All entered data, imported ownership files, screening results, and activity trails remain on this workstation.
-- **File System:** Stored in the local user profile (`%LOCALAPPDATA%\ClearanceCheck\`).
-- **No Inbound/Outbound Transmission:** Normal screening operates entirely in local memory and local SQLite databases. No counterparty personal data is transmitted across the local network or internet during standard searches.
-
----
-
-### 4. Data Retention
-- **Activity Logs:** Screening history is retained in the local database (`screening.db`).
-- **Retention Period:** To be confirmed by the owner in accordance with corporate records retention and data governance policies.
-- **List Backups:** Previous regulatory list downloads are retained locally (previous 3 versions archived in `lists/archive/`) to verify historical screening integrity.
-
----
-
-### 6. Access and Visibility
-- **Workstation Level:** Accessible only to the logged-in operating system user and authorized local workstation administrators.
-- **Central Infrastructure:** In the current standalone desktop version, records are not synchronized to a central cloud repository.
+## 4. Legal Basis (DPDP Act, 2023)
+- Processing of foreign registry personal data under the Digital Personal Data Protection Act, 2023 (DPDP): **to be confirmed by Legal/Privacy** (e.g., compliance with legal obligations / legitimate compliance screening purpose).
