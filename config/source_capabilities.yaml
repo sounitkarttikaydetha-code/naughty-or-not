@@ -279,3 +279,39 @@ sources:
       last_verified: "2026-12-17"
     change_detection: {url: "https://www.gov.uk/api/content/government/publications/money-laundering-advisory-notice-high-risk-third-countries--2", doc_url: "https://www.gov.uk/government/publications/money-laundering-advisory-notice-high-risk-third-countries--2", status: confirmed, always_on: true, last_verified: "2026-12-17"}
     live_test: {http_status: 200, content_type: text/xml, latest_item_date: "2026-12-17", items_change_over_time: true}
+
+  in_mca_master:
+    poll_interval_hours: 720
+    mode: bulk_offline
+    licence: "NDSAP / Government Open Data Licence - India"
+    api: {url: "https://www.data.gov.in/", doc_url: "https://www.mca.gov.in/mcafoportal/viewCompanyMasterData.do", status: confirmed, last_verified: "2026-12-17"}
+
+  gleif_golden_copy:
+    poll_interval_hours: 24
+    mode: bulk_offline
+    licence: "CC0 1.0 Universal"
+    api: {url: "https://www.gleif.org/en/lei-data/gleif-golden-copy/download-the-golden-copy", doc_url: "https://www.gleif.org/en/lei-data/gleif-golden-copy", status: confirmed, last_verified: "2026-12-17"}
+
+  open_ownership_bods:
+    poll_interval_hours: 168
+    mode: bulk_offline
+    licence: "Open-licensed BODS datasets only (OGL-UK, CC0, CC-BY-4.0)"
+    api: {url: "https://www.openownership.org/", doc_url: "https://standard.openownership.org/", status: confirmed, last_verified: "2026-12-17"}
+
+  us_sec_edgar:
+    poll_interval_hours: 0
+    mode: targeted_on_demand
+    licence: "SEC EDGAR Public Filings (Fair Access)"
+    api: {url: "https://data.sec.gov/submissions/", doc_url: "https://www.sec.gov/os/webmaster-faq#code-support", status: confirmed, last_verified: "2026-12-17"}
+
+  in_nse_bse_reg31:
+    poll_interval_hours: 0
+    mode: manual_import_only
+    licence: "NSE/BSE Portal Terms (Manual link + admin import)"
+    api: {url: "", doc_url: "https://www.nseindia.com/companies-listing/corporate-filings-shareholding-pattern", status: none, last_verified: "2026-12-17"}
+
+  in_sebi_debarred:
+    poll_interval_hours: 24
+    mode: watchlist_screening
+    licence: "SEBI Public Regulatory Orders"
+    api: {url: "https://www.sebi.gov.in/", doc_url: "https://www.sebi.gov.in/sebiweb/home/HomeAction.do?doListing=yes&sid=2&ssid=9&smid=0", status: confirmed, last_verified: "2026-12-17"}

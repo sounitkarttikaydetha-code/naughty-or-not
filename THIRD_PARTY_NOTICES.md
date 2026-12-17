@@ -170,3 +170,13 @@ Supporting dependencies incorporated with FollowTheMoney:
 - `jellyfish` 1.3.0 (BSD 2-Clause License)
 - `text-unidecode` 1.3 (Artistic License 1.0)
 - `Babel` 2.16.0 (BSD 3-Clause License)
+
+---
+
+## 18. Registry & Statutory Reference Data Sources
+
+- **MCA Company Master Data (data.gov.in / Ministry of Corporate Affairs, India):** Government Open Data Licence - India (NDSAP).
+- **GLEIF Level 1 & Level 2 Golden Copy:** Creative Commons Zero (CC0 1.0 Universal).
+- **Open Ownership BODS Bulk:** Open-licensed beneficial ownership datasets only (e.g., OGL-UK, CC0, CC-BY-4.0); non-open datasets are excluded.
+- **US SEC EDGAR Public Filings:** Public domain / SEC Fair Access (`data.sec.gov`).
+- **SEBI Enforcement Orders & NSE/BSE Regulation 31:** Public Indian regulatory disclosures (NSE/BSE via manual check & admin import).

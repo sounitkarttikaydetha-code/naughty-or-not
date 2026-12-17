@@ -1,5 +1,21 @@
 # Clearance Check — Release Notes
 
+## v1.2.15-rc2 (18 Dec 2026)
+Full release candidate adding reliable PDF exports, FollowTheMoney open-standard storage with full source history, MCA/GLEIF/BODS/SEC/NSE-BSE corroboration, SEBI debarred entities, improved matching, and measured profile quality.
+
+New & Improved
+- **Reliable PDF reports:** Atomic report generation with progress feedback, pre-rendered download bytes, Country sanctions PDF support, and clear error/IT-details fallback with Excel always available (all demo searches generate PDFs in under 5 seconds).
+- **Open-standard data layer (FollowTheMoney):** All sanctions lists, consolidated profiles, and ownership graphs are stored as FollowTheMoney entities and timestamped statements with full source provenance and listing history, plus admin-only JSON export.
+- **Indian company checks (MCA Master Data):** Automatic CIN verification for Indian entities and corporate shareholders from bulk MCA data, reporting status (active, struck off, under liquidation, dormant, amalgamated) and shell indicators.
+- **Parent & beneficial-owner corroboration:** Offline corroboration from GLEIF Level 1/2 (accounting parents and reporting exceptions) and Open Ownership BODS (natural-person beneficial owners), plus targeted on-demand SEC EDGAR (Exhibit 21, Schedule 13D/13G) and NSE/BSE shareholding links. Corroboration flags discrepancies without replacing KYC declarations.
+- **SEBI debarred entities & updated KYC form:** Added SEBI debarred-entity screening and updated the default KYC import mapping to the 04.11.2026 Annexure 1 draft (keeping the October 2026 mapping selectable).
+- **Improved matching:** Restored 296/296 variant recall, reduced generic sector-word false positives on clean Indian companies, flagged exact vessel names under other search types with a "type differs" note, and added MHA `"possibly the same as <profile>"` suggestions without merging on name alone.
+- **Measured profile quality:** Independent cross-list evaluation measured 97.18% recall, 100.0% precision, 0 same-name/different-DOB merges, and 100.0% ID stability across refreshes.
+
+Checksums: see SHA256.txt in the assets.
+
+---
+
 ## v1.2.14-rc2 (17 Dec 2026)
 Demo build adding consolidated entity profiles across lists, rule-based counterparty risk rating, and improved matching, identifier search, and Indian MHA details.
 

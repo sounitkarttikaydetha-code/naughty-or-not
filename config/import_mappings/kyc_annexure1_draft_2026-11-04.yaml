@@ -1,0 +1,102 @@
+# AAHL Sanctions Compliance SOP - Annexure 1 KYC Questionnaire Mapping (04.11.2026 draft)
+version: "draft_2026-11-04"
+name: "AAHL Sanctions Compliance SOP Annexure 1 (04.11.2026 Draft)"
+is_default: true
+format: "word_or_excel"
+chain_fallback: "Chain not specified"
+verification_default: "Self-declared"
+notes_status: "info_only"
+
+sections:
+  section_a_entity:
+    sheet_aliases: ["Section A", "Entity Details", "Annexure 1"]
+    fields:
+      legal_name: ["Legal Name", "Full Legal Name", "Registered Entity Name"]
+      trading_names: ["Trading Names", "Trade Names", "DBA", "Aliases"]
+      jurisdiction: ["Jurisdiction", "Country of Incorporation", "Country"]
+      date_of_incorporation: ["Date of Incorporation", "Incorporation Date"]
+      registration_number: ["Registration Number", "CIN", "Company Registration No", "Registration No"]
+      tax_id: ["Tax ID", "PAN", "TIN", "GSTIN"]
+      legal_form: ["Legal Form", "Entity Type", "Constitution"]
+      registered_address: ["Registered Address", "Registered Office Address"]
+      principal_address: ["Principal Address", "Principal Place of Business"]
+      business_activities: ["Business Activities", "Nature of Business"]
+      authorised_signatory: ["Authorised Signatory", "Authorized Signatory", "Signatory Name"]
+
+  ubo_control:
+    sheet_aliases: ["UBO & Control", "UBO", "Beneficial Owners"]
+    threshold_pct: 20.0
+    columns:
+      name: ["Name", "Full Legal Name", "UBO Name", "Controller Name"]
+      nationality: ["Nationality", "Citizenship"]
+      residence: ["Country of Residence", "Residence"]
+      ownership_pct: ["Ownership %", "% Ownership/Control", "Ownership / Control %", "Percentage"]
+      holding_mode: ["Direct / Indirect", "Direct/Indirect", "Mode"]
+      declared_sanctions_status: ["Declared Sanctions Status", "Sanctions Status (Info Only)"]
+
+  parent_shareholders:
+    sheet_aliases: ["Parent Entities", "Shareholders", "Significant Shareholders"]
+    threshold_pct: 20.0
+    columns:
+      name: ["Name", "Parent / Shareholder Name", "Legal Name"]
+      country_of_incorporation: ["Country of Incorporation", "Jurisdiction", "Country"]
+      ownership_pct: ["%", "Percentage", "Share %", "Ownership %"]
+      holding_mode: ["Direct / Indirect", "Chain", "Holding Mode"]
+
+  nexus_and_history:
+    sheet_aliases: ["Nexus & History", "Sanctions History", "Russia Iran Nexus"]
+    fields:
+      sanctions_enforcement_history: ["Sanctions / Enforcement History", "Prior Sanctions Enforcement", "Sanctions History"]
+      russia_nexus: ["Russia Nexus", "Russia / Belarus Nexus", "Russia Exposure"]
+      iran_nexus: ["Iran Nexus", "Iran Exposure"]
+
+  section_b_transaction:
+    sheet_aliases: ["Section B", "Transaction", "Transaction Details"]
+    fields:
+      aahl_entity: ["AAHL Entity", "Group Entity"]
+      airport: ["Airport", "Airport Code"]
+      reference: ["Reference", "Contract / Deal Reference"]
+      counterparty_role: ["Counterparty Role", "Role"]
+      goods_services: ["Goods / Services", "Goods and Services", "Scope"]
+      place_of_performance: ["Place of Performance", "Performance Country"]
+
+  aircraft:
+    sheet_aliases: ["Aircraft", "Aviation"]
+    fields:
+      operator: ["Operator", "Aircraft Operator"]
+      marketing_airline: ["Marketing Airline", "Airline"]
+      tail_number: ["Tail Number", "Registration Mark"]
+      lessor: ["Lessor"]
+      charterer: ["Charterer"]
+      handling_agent: ["Handling Agent", "Ground Handler"]
+      ownership_history_10yr: ["10-Year Ownership History", "Prior Owners (10 Years)"]
+      departure_airport: ["Departure Airport"]
+      destination_airport: ["Destination Airport"]
+      transit_airports: ["Transit Airports", "Transit Countries"]
+      route_countries: ["Route Countries", "Route"]
+
+  non_aeronautical:
+    sheet_aliases: ["Non-Aeronautical", "Concessions"]
+    fields:
+      sub_concessionaire: ["Sub-Concessionaire", "Subconcessionaire"]
+      franchisor_brand_owner: ["Franchisor / Brand Owner", "Franchisor", "Brand Owner"]
+      material_subcontractors: ["Material Subcontractors", "Subcontractors"]
+
+  cargo:
+    sheet_aliases: ["Cargo", "Freight"]
+    fields:
+      consignor: ["Consignor", "Shipper"]
+      consignee: ["Consignee"]
+      forwarder: ["Forwarder", "Freight Forwarder"]
+      carrier: ["Carrier"]
+      end_user: ["End User", "End-User"]
+      country_of_origin: ["Country of Origin", "Origin Country"]
+      transit_country: ["Transit Country", "Transit"]
+      re_export_destination: ["Re-Export Destination", "Destination Country"]
+
+  section_c_documents:
+    sheet_aliases: ["Section C", "Documents", "KYC Documents"]
+    fields:
+      ownership_chart: ["Ownership Chart", "UBO Chart"]
+      id_proof: ["ID Proof", "Passport / ID Proof"]
+      incorporation_cert: ["Certificate of Incorporation", "Incorporation Certificate"]
