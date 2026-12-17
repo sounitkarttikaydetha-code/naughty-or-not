@@ -600,3 +600,25 @@ class PythonEngine:
                 "entities": entities_out,
             },
         }
+
+    def emit_ftm_statements(self, store: Optional[Any] = None, replace: bool = False) -> int:
+        """Persist all loaded engine records as FollowTheMoney statements with source provenance."""
+        from modules.ftm.bridge import emit_records_to_ftm_store
+
+        total = 0
+        for src in LIST_SOURCES:
+            recs = self.records_by_source.get(src) or []
+            if recs:
+                total += emit_records_to_ftm_store(recs, dataset=src, store=store, replace_dataset=replace)
+        return total
+
+    def export_ftm_json(
+        self,
+        query: str,
+        results_by_source: Dict[str, Any],
+        is_admin: Optional[bool] = None,
+    ) -> str:
+        """Export screening results as FollowTheMoney JSON (admin-only, logged)."""
+        from modules.ftm.exporter import export_screening_ftm_json
+
+        return export_screening_ftm_json(query, results_by_source, is_admin=is_admin)

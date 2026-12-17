@@ -700,6 +700,11 @@ def build_consolidated_profiles(
         con.close()
 
     profiles.sort(key=lambda p: (_TIER_RANK.get(p["highest_tier"], 0), p["top_score"]), reverse=True)
+    try:
+        from modules.ftm.bridge import sync_consolidated_profiles_to_ftm
+        sync_consolidated_profiles_to_ftm(profiles)
+    except Exception as exc:
+        logger.debug("Skipping FtM profile sync: %s", exc)
     return profiles
 
 

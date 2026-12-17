@@ -143,3 +143,30 @@ Portions Copyright (C) 2000-2024 Martijn Laan. All rights reserved.
 PyInstaller is licensed under the GNU General Public License v2 (GPLv2) with a special Bootloader Exception:
 Copyright (c) 2010-2024, PyInstaller Development Team.
 Binary distribution is permitted under the terms of the PyInstaller Bootloader Exception.
+
+---
+
+## 17. FollowTheMoney (Library & Schema Only)
+
+FollowTheMoney (`followthemoney` 3.5.9) is licensed under the MIT License:
+Copyright (c) 2018-2024 Organized Crime and Corruption Reporting Project (OCCRP) and contributors.
+Clearance Check uses the `followthemoney` library and data schema only.
+
+Supporting dependencies incorporated with FollowTheMoney:
+- `normality` 2.6.1 (MIT License)
+- `banal` 1.0.6 (MIT License)
+- `countrynames` 1.15.2 (MIT License)
+- `languagecodes` 1.1.1 (MIT License)
+- `fingerprints` 1.2.3 (MIT License)
+- `prefixdate` 0.5.0 (MIT License)
+- `pantomime` 0.6.1 (MIT License)
+- `stringcase` 1.2.0 (MIT License)
+- `phonenumbers` 8.13.50 (Apache License 2.0)
+- `python-stdnum` 1.20 (LGPL-2.1-or-later)
+- `rdflib` 7.0.0 (BSD 3-Clause License)
+- `networkx` 3.2.1 (BSD 3-Clause License)
+- `orjson` 3.13.0 (Apache License 2.0 / MIT License)
+- `SQLAlchemy` 2.1.10 (MIT License)
+- `jellyfish` 1.3.0 (BSD 2-Clause License)
+- `text-unidecode` 1.3 (Artistic License 1.0)
+- `Babel` 2.16.0 (BSD 3-Clause License)
