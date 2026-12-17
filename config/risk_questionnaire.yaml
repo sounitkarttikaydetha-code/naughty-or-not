@@ -1,0 +1,58 @@
+# Inherent Risk Questionnaire Configuration
+version: "1.0"
+
+questions:
+  - id: relationship_type
+    label: "Relationship type"
+    type: select
+    options:
+      - label: "Vendor / Supplier"
+        points: 0
+      - label: "Customer"
+        points: 0
+      - label: "Concessionaire"
+        points: 0
+      - label: "Airline / Operator"
+        points: 5
+  - id: sector
+    label: "Counterparty sector"
+    type: select
+    options:
+      - label: "General / Other"
+        points: 0
+      - label: "Energy"
+        points: 5
+      - label: "Defence"
+        points: 5
+      - label: "Dual-use"
+        points: 5
+      - label: "Shipping"
+        points: 5
+      - label: "Aviation"
+        points: 5
+  - id: product_service
+    label: "Product or service"
+    type: select
+    options:
+      - label: "Standard goods / services"
+        points: 0
+      - label: "Aviation parts / fuel"
+        points: 5
+      - label: "Dual-use goods / technology"
+        points: 5
+      - label: "IT / Software"
+        points: 0
+  - id: payment_route
+    label: "Payment route"
+    type: select
+    options:
+      - label: "Domestic direct bank transfer"
+        points: 0
+      - label: "Cross-border payment"
+        points: 10
+      - label: "Third-party payment"
+        points: 10
+  - id: exposure_countries
+    label: "Country exposures (incorporation, nationality, bank, delivery, ownership)"
+    type: text
+    help: "Comma-separated countries"

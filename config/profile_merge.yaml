@@ -1,0 +1,47 @@
+# Consolidated Entity Profile Merge & Display Configuration
+version: "1.0"
+address_match_enabled: true
+
+merge_rules:
+  never_merge_on_name_alone: true
+  split_on_conflicting_dob: true
+  split_on_conflicting_exclusive_ids: true
+
+  # Exclusive ID types that must match (when both records carry one) to stay merged
+  exclusive_id_types:
+    - imo
+    - passport
+    - national_id
+    - cin
+    - registration_no
+
+  # Strong shared identifiers that merge records across lists
+  strong_shared_identifiers:
+    - un_reference_no
+    - passport
+    - national_id
+    - registration_no
+    - cin
+    - tax_id
+    - imo
+    - tail_number
+    - msn
+    - call_sign
+
+  # Composite evidence rules: exact normalised name + matching secondary field
+  composite_rules:
+    person:
+      require_exact_normalized_name: true
+      require_matching_field: dob
+    organisation:
+      require_exact_normalized_name: true
+      require_matching_field: registration_no
+
+alias_quality_markers:
+  weak:
+    - "weak aka"
+    - "weak"
+  low:
+    - "low"
+    - "low quality"
+    - "fka"

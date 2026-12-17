@@ -1,0 +1,10 @@
+# Placeholder mapping to the organisation's Sanctions Risk Assessment Form
+# Owner to complete field mappings when aligning with the official form.
+version: "1.0"
+form_name: "Sanctions Risk Assessment Form (Placeholder)"
+mappings:
+  relationship_type: "SRAF_Section1_RelationshipType"
+  sector: "SRAF_Section2_IndustrySector"
+  product_service: "SRAF_Section2_ProductOrService"
+  payment_route: "SRAF_Section3_PaymentRoute"
+  exposure_countries: "SRAF_Section4_JurisdictionExposure"

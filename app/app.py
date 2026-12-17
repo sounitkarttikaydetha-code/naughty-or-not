@@ -921,12 +921,14 @@ with tab_screened:
         operator_input = ""
         imo_input = ""
         flag_input = ""
+        address_input = ""
 
         if search_type == "Person":
             c_a, c_b = st.columns(2)
             with c_a:
                 name_input = st.text_input("Full Name*", value=qp_q if search_type == "Person" else "", placeholder="e.g. Mohammed Khan")
                 nat_input = st.text_input("Nationality (optional)", value=qp_nat if search_type == "Person" else "", placeholder="e.g. Afghanistan")
+                address_input = st.text_input("Address (optional)", placeholder="e.g. Street, City, Country")
             with c_b:
                 dob_input = st.text_input("Date of Birth / YOB (optional)", value=qp_dob if search_type == "Person" else "", placeholder="e.g. 1980 or 1980-01-01")
                 id_input = st.text_input("ID / Passport Number (optional)")
@@ -935,6 +937,7 @@ with tab_screened:
             c_a, c_b = st.columns(2)
             with c_a:
                 name_input = st.text_input("Organisation Name*", value=qp_q if search_type == "Organisation" else "", placeholder="e.g. Sberbank of Russia")
+                address_input = st.text_input("Address (optional)", placeholder="e.g. Street, City, Country")
             with c_b:
                 country_input = st.text_input("Country of Incorporation (optional)", placeholder="e.g. Russia")
                 id_input = st.text_input("Registration Number (optional)")
@@ -990,6 +993,14 @@ with tab_screened:
             use_aviation = st.checkbox("Aviation", value=(search_type in ["Airline", "Aircraft"]))
 
         use_country_risk = st.checkbox("Country risk (FATF)", value=True)
+        with st.expander("Counterparty Risk Questionnaire (optional)", expanded=False):
+            rq_c1, rq_c2, rq_c3 = st.columns(3)
+            with rq_c1:
+                rq_sector = st.selectbox("Sector", ["General / Other", "Energy", "Defence", "Dual-use", "Shipping", "Aviation"], key="rq_sector")
+            with rq_c2:
+                rq_payment = st.selectbox("Payment route", ["Domestic direct bank transfer", "Cross-border payment", "Third-party payment"], key="rq_payment")
+            with rq_c3:
+                rq_countries = st.text_input("Exposure countries (optional)", placeholder="e.g. UAE, India", key="rq_countries")
 
         submitted = st.form_submit_button("🔍 Screen Entity", type="primary")
 
@@ -1350,6 +1361,45 @@ with tab_screened:
                     "is_top_hit": 1,
                 })
 
+        # Build consolidated entity profiles & optional address flags (Part C)
+        from modules.screening.profiles import build_consolidated_profiles, check_address_matches
+        consolidated_profiles = build_consolidated_profiles(
+            per_list_data,
+            entered_identifiers={
+                "dob": dob_input,
+                "nationality": nat_input,
+                "id": id_input or imo_input,
+                "country": country_input or flag_input or aoc_input,
+            },
+        )
+        _eng_records = getattr(getattr(w_client, "_engine", w_client), "records_by_source", {}) if "w_client" in locals() else {}
+        address_flags = check_address_matches(address_input, _eng_records) if address_input.strip() else []
+
+        # Compute indicative counterparty risk rating (Part D)
+        from modules.screening.risk_rating import compute_counterparty_risk_rating
+        _has_likely = any(h.get("tier") == "POTENTIAL_MATCH" for h in sanctions_hits)
+        _has_possible = any(h.get("tier") == "POSSIBLE_MATCH_REVIEW" for h in sanctions_hits)
+        _exp_countries = [c.strip() for c in (rq_countries or "").split(",") if c.strip()]
+        for _c_val in (country_input, nat_input, flag_input, aoc_input):
+            if _c_val and _c_val.strip() and _c_val.strip() not in _exp_countries:
+                _exp_countries.append(_c_val.strip())
+        risk_rating = compute_counterparty_risk_rating(
+            counterparty_name=primary_query,
+            screening_findings={
+                "unresolved_likely_hit": _has_likely,
+                "unresolved_possible_hit": _has_possible and not _has_likely,
+                "aircraft_bis_list": any(av.get("result_type") == "EAR_RESTRICTION" for av in aviation_hits),
+                "airline_eu_safety_ban": any("EU" in str(av.get("result_type") or "") for av in aviation_hits),
+                "faa_category_2_state": any("FAA" in str(av.get("result_type") or "") for av in aviation_hits),
+            },
+            inherent_inputs={
+                "sector": rq_sector,
+                "payment_route": rq_payment,
+                "exposure_countries": _exp_countries,
+                "incorporation_country": country_input,
+            },
+        )
+
         # Generate Reports & Log
         session_manual_checks = st.session_state.manual_checks_saved.get(primary_query, [])
         pdf_path = None
@@ -1367,6 +1417,8 @@ with tab_screened:
                 all_candidates=all_screening_candidates,
                 manual_checks=session_manual_checks,
                 phonetic_enabled=PHONETIC_ENABLED,
+                profiles=consolidated_profiles,
+                risk_rating=risk_rating,
             )
         except ReportGenerationError as rge:
             excel_path = rge.excel_path
@@ -1410,6 +1462,9 @@ with tab_screened:
             "excel_path": str(excel_path) if excel_path else None,
             "pdf_error": pdf_error,
             "imo_validation_error": imo_validation_error,
+            "consolidated_profiles": consolidated_profiles,
+            "address_flags": address_flags,
+            "risk_rating": risk_rating,
         }
 
     # Render Results in Tab 1
@@ -1611,8 +1666,68 @@ with tab_screened:
                     else:
                         st.info("Full record details not available locally; verify on official portal.")
 
-        # Render Flagged Hits as 3-Line Cards with Sound-alike grouping
-        if res["sanctions_hits"]:
+        # Render Flagged Hits grouped by Consolidated Entity Profile (Part C)
+        profiles_list = res.get("consolidated_profiles") or []
+        if profiles_list:
+            for prof in profiles_list:
+                highest_tier = prof.get("highest_tier", "POTENTIAL_MATCH")
+                chip_html = render_status_chip(highest_tier)
+                p_box = st.container(border=True)
+                with p_box:
+                    pl1, pl2 = st.columns([2, 5])
+                    with pl1:
+                        st.markdown(chip_html, unsafe_allow_html=True)
+                    with pl2:
+                        st.markdown(
+                            f"**{prof.get('primary_name')}** &nbsp;|&nbsp; "
+                            f"**{prof.get('listed_on_display')}** &nbsp;|&nbsp; "
+                            f"Strength: **{prof.get('match_strength')}** ({prof.get('matched_name_type')})"
+                        )
+                    per_grades_str = " · ".join(
+                        f"{src}: {format_chip_text(t)}" if "format_chip_text" in globals() else f"{src}: {t}"
+                        for src, t in (prof.get("per_list_grades") or {}).items()
+                    )
+                    st.caption(f"Profile `{prof.get('profile_id')}` | Per-list grades: {per_grades_str}")
+                    if prof.get("updated_since_last_screening"):
+                        st.info("Updated since your last screening")
+                    for rem_msg in prof.get("removed_notices", []):
+                        st.info(rem_msg)
+                    id_sup = prof.get("identifier_support") or {}
+                    if id_sup.get("suggested_label"):
+                        st.warning(id_sup["suggested_label"])
+                    sup_fields = id_sup.get("fields") or {}
+                    active_sup = [f"**{k.upper()}**: {v}" for k, v in sup_fields.items() if v != "Not available"]
+                    if active_sup:
+                        st.markdown("Secondary identifiers: " + " | ".join(active_sup))
+
+                    with st.expander("Show full record", expanded=False):
+                        st.markdown(f"**Primary Name:** {prof.get('primary_name')} (`{prof.get('profile_id')}`)")
+                        if prof.get("native_script_names"):
+                            st.markdown("**Native-script names:** " + "; ".join(f"{n['name']} ({n['source']})" for n in prof["native_script_names"]))
+                        al = prof.get("aliases") or {}
+                        for qk, qlbl in (("strong", "Strong aliases"), ("weak", "Weak aliases"), ("low_quality", "Low-quality aliases")):
+                            if al.get(qk):
+                                st.markdown(f"**{qlbl}:** " + "; ".join(f"{a['name']} ({a['source']})" for a in al[qk][:15]))
+                        if prof.get("identifiers"):
+                            st.markdown("**Identifiers:** " + "; ".join(f"{i['type']}: `{i['value']}` ({i['source']})" for i in prof["identifiers"][:15]))
+                        if prof.get("programmes"):
+                            st.markdown("**Programmes & Listing Dates:** " + "; ".join(f"{p['source']}: {p['program']} ({p['listing_date'] or 'n/a'})" for p in prof["programmes"]))
+                        if prof.get("linked_parties"):
+                            st.markdown("**Linked Parties:** " + "; ".join(f"{lp['name']} [{lp['relationship']}, {lp['source']}]" for lp in prof["linked_parties"]))
+                        if prof.get("ownership_links"):
+                            st.markdown("**Ownership / Control Links:** " + "; ".join(f"{ol['category']} — {ol['label']}" for ol in prof["ownership_links"]))
+                        if prof.get("history"):
+                            st.markdown("**Listing History:** " + "; ".join(f"{ev['change_date']} {ev['change_type']} ({ev['source_label']}): {ev['summary']}" for ev in prof["history"][:10]))
+                        for h in prof.get("records", []):
+                            src_id = h.get("source_list", "")
+                            rec_id = h.get("source_id", "")
+                            rec = get_record(src_id, rec_id)
+                            if rec:
+                                src_info = source_dict.get(src_id, {})
+                                auth_name = FRIENDLY_AUTHORITIES.get(src_id, src_info.get("authority", "Official Portal"))
+                                verify_url = src_info.get("verify_url") or src_info.get("landing_page") or "https://sanctionssearch.ofac.treas.gov/"
+                                render_full_record_details(src_id, rec_id, rec, h, auth_name, verify_url, key_prefix=f"prof_{prof.get('profile_id')}_{src_id}")
+        elif res["sanctions_hits"]:
             standard_hits = [h for h in res["sanctions_hits"] if not (h.get("tier") == "POSSIBLE_MATCH_REVIEW" and str(h.get("reason") or "").startswith("phonetic"))]
             soundalike_hits = [h for h in res["sanctions_hits"] if (h.get("tier") == "POSSIBLE_MATCH_REVIEW" and str(h.get("reason") or "").startswith("phonetic"))]
 
@@ -1626,6 +1741,27 @@ with tab_screened:
                         render_sanctions_hit_card(h, is_soundalike=True)
         else:
             st.markdown(f"{render_status_chip('CLEAR')} No flagged sanctions records identified.", unsafe_allow_html=True)
+
+        for af in res.get("address_flags") or []:
+            st.info(f"INFORMATION — {af.get('message')} (matched address: {af.get('matched_address')})")
+
+        rr = res.get("risk_rating")
+        if rr:
+            with st.expander(f"Counterparty risk rating: {rr.get('overall_band')} (Inherent: {rr.get('inherent_band')}, Findings: {rr.get('findings_band')})", expanded=True):
+                st.caption(rr.get("notice", "Indicative risk rating for prioritising review; not a clearance."))
+                if rr.get("band_changed"):
+                    st.warning(f"Risk band changed from {rr.get('previous_band')} to {rr.get('overall_band')}.")
+                st.markdown(
+                    f"**Overall Band:** {rr.get('overall_band')} | **Inherent:** {rr.get('inherent_band')} ({rr.get('inherent_score')} pts) | "
+                    f"**Findings:** {rr.get('findings_band')} ({rr.get('findings_score')} pts) | **Total:** {rr.get('total_score')} pts | "
+                    f"**Config:** v{rr.get('config_version')}"
+                )
+                if rr.get("overrides"):
+                    st.warning("Overrides: " + "; ".join(rr["overrides"]))
+                pol = rr.get("policy") or {}
+                st.caption(f"Review: {pol.get('review', 'Standard')} · Re-screening: {pol.get('rescreening_frequency', '12 months')} · Policy: {pol.get('screening_policy', 'Default')}")
+                if rr.get("factors"):
+                    st.markdown("**Contributing factors:** " + "; ".join(f"[{f['layer']}] {f['factor']} (+{f['points']}){' (' + f['detail'] + ')' if f.get('detail') else ''}" for f in rr["factors"]))
 
         # Show Candidates Below Threshold Toggle per list
         per_list = res.get("per_list_data", {})

@@ -327,6 +327,31 @@ def render_ownership_tab():
                 + ("**CRITICAL: Result depends on undisclosed ownership.**" if last_res.depends_on_undisclosed else "")
             )
 
+        # Counterparty Risk Rating Panel (Part D)
+        try:
+            from modules.screening.risk_rating import compute_counterparty_risk_rating
+            _own_threshold_met = any(
+                str(v.get("status") or "").upper() in ("SANCTIONED", "BLOCKED", "THRESHOLD_MET", "RED")
+                for v in (last_res.ofac_verdict, last_res.eu_verdict, last_res.uk_verdict)
+                if isinstance(v, dict)
+            )
+            _own_rr = compute_counterparty_risk_rating(
+                counterparty_name=getattr(last_res, "target_name", "Ownership Counterparty"),
+                ownership_findings={
+                    "ownership_threshold_met": _own_threshold_met,
+                    "undisclosed_ownership_pct": float(getattr(last_res, "undisclosed_ownership_pct", 0.0) or 0.0),
+                    "kyc_incomplete_20pct_holder": any(dt.get("kyc_incomplete") for dt in (getattr(last_res, "diligence_triggers", []) or [])),
+                },
+            )
+            with st.expander(f"Counterparty risk rating: {_own_rr['overall_band']} (Inherent: {_own_rr['inherent_band']}, Findings: {_own_rr['findings_band']})", expanded=True):
+                st.caption(_own_rr["notice"])
+                st.markdown(
+                    f"**Overall Band:** {_own_rr['overall_band']} | **Inherent:** {_own_rr['inherent_band']} ({_own_rr['inherent_score']} pts) | "
+                    f"**Findings:** {_own_rr['findings_band']} ({_own_rr['findings_score']} pts) | **Config:** v{_own_rr['config_version']}"
+                )
+        except Exception:
+            pass
+
         # Company SOP 20% Diligence Triggers & Indian 10% BO Markers
         if last_res.diligence_triggers or last_res.india_bo_markers:
             st.markdown("#### Compliance Triggers & Markers")
