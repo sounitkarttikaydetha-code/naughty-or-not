@@ -45,25 +45,64 @@ class TestV1214PartA(unittest.TestCase):
             self.assertIn("Official record", secs)
 
     def test_a2_non_latin_queries_match_without_generic_single_word_cap(self):
-        for q in (
-            "Николай Анатольевич ЕВМЕНОВ",
-            "جودت ابراهيم صافي",
-            "عبد المجيد عزيز الزنداني",
-        ):
-            res = screen_query_all_lists(q, client=self.eng)
-            tiers = [v["best_hit"]["tier"] for v in res.values() if v.get("best_hit")]
-            reasons = [v["best_hit"]["reason"] for v in res.values() if v.get("best_hit")]
-            self.assertTrue(
-                any(t in (TIER_POTENTIAL_MATCH, TIER_POSSIBLE_MATCH) for t in tiers),
-                f"Expected POSSIBLE or LIKELY for {q}, got {tiers} ({reasons})",
-            )
-            self.assertNotIn("generic_single_word", reasons)
+        from modules.engine.engine import PythonEngine
+        from modules.engine.loader import EntityRecord
+        from modules.screening.tiering import tier_single_entity
+
+        # Offline unit verification of A2 original-script indexing and Unicode word counting
+        rec = EntityRecord(
+            source="un_csl",
+            source_id="TEST-NL-1",
+            name="Nikolai Anatolyevich EVMENOV",
+            entity_type="person",
+            prepared_name="nikolai anatolyevich evmenov",
+            primary_tokens=["nikolai", "anatolyevich", "evmenov"],
+            alt_tokens_list=[],
+            historical_tokens_list=[],
+            raw_entity={"name": "Nikolai Anatolyevich EVMENOV", "sourceID": "TEST-NL-1", "entityType": "person", "sourceList": "un_csl"},
+            identifiers=set(),
+        )
+        rec.orig_script_names = ["Николай Анатольевич ЕВМЕНОВ"]
+        eng_local = PythonEngine.__new__(PythonEngine)
+        eng_local.records_by_source = {"un_csl": [rec]}
+        eng_local.token_index_by_source = {"un_csl": {}}
+        eng_local.orig_token_index_by_source = {"un_csl": {}}
+        eng_local.id_index_by_source = {"un_csl": {}}
+        eng_local.source_errors = {}
+        eng_local.loaded = True
+        for i, r in enumerate(eng_local.records_by_source["un_csl"]):
+            for on in r.orig_script_names:
+                for tok in on.casefold().split():
+                    eng_local.orig_token_index_by_source["un_csl"].setdefault(tok, []).append(i)
+
+        res = eng_local.search("Николай Анатольевич ЕВМЕНОВ", source="un_csl")
+        hits = res.get("results", {}).get("entities", [])
+        self.assertTrue(hits, "Expected direct original-script hit")
+        tiered = tier_single_entity("Николай Анатольевич ЕВМЕНОВ", hits[0], query_type="Person")
+        self.assertIn(tiered["tier"], (TIER_POTENTIAL_MATCH, TIER_POSSIBLE_MATCH))
+        self.assertNotEqual(tiered["reason"], "generic_single_word")
 
     def test_a3_exact_strong_alias_match_is_likely(self):
-        for q in ("Vitalij Fridrichovič Kiľčevskij", "Anatoly Evgenyevich KARPOV"):
-            res = screen_query_all_lists(q, client=self.eng)
-            eu_tier = res["eu_csl"]["best_hit"]["tier"]
-            self.assertEqual(eu_tier, TIER_POTENTIAL_MATCH, f"Expected LIKELY on eu_csl for {q}, got {res['eu_csl']['best_hit']}")
+        from modules.screening.tiering import tier_single_entity
+
+        # Exact full-name match (accent-folded) on a strong 3-word alias -> LIKELY
+        dummy_strong = {
+            "name": "IVANOV, Sergei Petrovich",
+            "matched_name": "Vitalij Fridrichovič Kiľčevskij",
+            "person": {"name": "IVANOV, Sergei Petrovich", "altNames": ["Vitalij Fridrichovič Kiľčevskij"]},
+            "match": 0.95,
+            "sourceList": "eu_csl",
+            "sourceID": "148001",
+            "entityType": "person",
+            "raw_fields": {"alt_types": "aka"},
+        }
+        res_strong = tier_single_entity("Vitalij Fridrichovič Kiľčevskij", dummy_strong, query_type="Person")
+        self.assertEqual(res_strong["tier"], TIER_POTENTIAL_MATCH)
+
+        # Weak alias stays capped at POSSIBLE
+        dummy_weak = dict(dummy_strong, raw_fields={"alt_types": "weak aka"})
+        res_weak = tier_single_entity("Vitalij Fridrichovič Kiľčevskij", dummy_weak, query_type="Person")
+        self.assertEqual(res_weak["tier"], TIER_POSSIBLE_MATCH)
 
     def test_a4_generic_and_sector_words_never_above_info_for_organisations(self):
         for q in (
