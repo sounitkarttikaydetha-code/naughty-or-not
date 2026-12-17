@@ -282,34 +282,34 @@ def get_record(source_id: str, record_id: str, db_path: Optional[Path] = None) -
 
     norm_id = _normalize_records_source_id(source_id)
     candidate_sources = [source_id] if norm_id == source_id else [source_id, norm_id]
-    placeholders = ",".join("?" for _ in candidate_sources)
-
     conn = get_connection(db_path)
     try:
         init_records_table(conn)
         cur = conn.cursor()
-        cur.execute(
-            f"SELECT payload_json FROM records WHERE source_id IN ({placeholders}) AND record_id = ?",
-            (*candidate_sources, str(record_id)),
-        )
-        row = cur.fetchone()
-        if row:
-            try:
-                return json.loads(row[0])
-            except (ValueError, TypeError) as exc:
-                logger.warning("Corrupt cached record JSON for %s/%s: %s", source_id, record_id, exc)
+        for cand_src in candidate_sources:
+            cur.execute(
+                "SELECT payload_json FROM records WHERE source_id = ? AND record_id = ?",
+                (cand_src, str(record_id)),
+            )
+            row = cur.fetchone()
+            if row:
+                try:
+                    return json.loads(row[0])
+                except (ValueError, TypeError) as exc:
+                    logger.warning("Corrupt cached record JSON for %s/%s: %s", source_id, record_id, exc)
 
         # Try case-insensitive or stripped lookup
-        cur.execute(
-            f"SELECT payload_json FROM records WHERE source_id IN ({placeholders}) AND LOWER(record_id) = LOWER(?)",
-            (*candidate_sources, str(record_id).strip()),
-        )
-        row = cur.fetchone()
-        if row:
-            try:
-                return json.loads(row[0])
-            except (ValueError, TypeError) as exc:
-                logger.warning("Corrupt cached record JSON (case-insensitive) for %s/%s: %s", source_id, record_id, exc)
+        for cand_src in candidate_sources:
+            cur.execute(
+                "SELECT payload_json FROM records WHERE source_id = ? AND LOWER(record_id) = LOWER(?)",
+                (cand_src, str(record_id).strip()),
+            )
+            row = cur.fetchone()
+            if row:
+                try:
+                    return json.loads(row[0])
+                except (ValueError, TypeError) as exc:
+                    logger.warning("Corrupt cached record JSON (case-insensitive) for %s/%s: %s", source_id, record_id, exc)
     finally:
         conn.close()
 

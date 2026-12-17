@@ -73,9 +73,9 @@ def download_official_sanctions_lists(force: bool = False):
                 try:
                     for ua in (honest_ua, browser_ua):
                         try:
-                            req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept": "*/*"})
-                            with urllib.request.urlopen(req, timeout=90) as resp:
-                                data = resp.read()
+                            from modules.common.http_client import safe_http_get
+                            resp = safe_http_get(url, headers={"User-Agent": ua}, timeout=90)
+                            data = resp.content
                             if len(data) > 1000:
                                 with open(tmp_dest, "wb") as out:
                                     out.write(data)

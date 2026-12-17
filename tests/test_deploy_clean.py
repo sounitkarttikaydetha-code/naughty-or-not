@@ -75,7 +75,7 @@ def test_clean_process_tree_termination():
     assert proc.poll() is None  # Running
 
     # Run tree kill
-    subprocess.run(f"taskkill /F /T /PID {pid}", shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.5)
 
     # Confirm process terminated

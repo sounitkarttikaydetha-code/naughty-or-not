@@ -834,7 +834,7 @@ with st.sidebar:
         st.markdown(
             f"**{APP_NAME}** {VERSION_LABEL}\n\n"
             f"**Internal codename:** Naughty or not\n\n"
-            f"**Build date:** 03 Dec 2026  \n"
+            f"**Build date:** 17 Dec 2026  \n"
             f"**Regulatory lists date:** {l_dates}  \n"
             f"**FATF cross-check:** {_about_fatf.get('cross_check_note') or 'Pending'}  \n"
             f"**e-Gazette UAPA tracker:** {_about_eg.get('message') or 'Not yet run'}\n\n"

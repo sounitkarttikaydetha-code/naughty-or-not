@@ -15,6 +15,9 @@ New & Improved
 Fixed
 - **Start-up self-test and launcher:** Verified `canary_02_exact_alias` and `<2s` self-test execution; removed legacy container compose files from the root and cleaned the launcher script.
 
+Security and code clean-up
+- Eliminated remaining `B608` parameterized SQL pattern in `records_store.py`, enforced allow-listed HTTPS/redirect validation across helper scripts (`init_data.py`, `source_update_check.py`, `source_watch.py`), removed `shell=True` in deployment cleanup tests, and removed residual dead OpenSanctions scripts and attribution text outside `THIRD_PARTY_NOTICES.md`.
+
 Checksums: see SHA256.txt in the assets.
 
 ---
