@@ -105,7 +105,7 @@ def _extract_strong_ids(hit: Dict[str, Any]) -> Dict[str, Set[str]]:
         str(hit.get("matched_id") or ""),
         str(sdata.get("remarks") or ""),
         str(rf.get("remarks") or ""),
-        str(rf.get("UN Reference Number") or rf.get("un_ref") or ""),
+        str(rf.get("UN Reference Number") or rf.get("un_ref") or rf.get("REFERENCE_NUMBER") or rf.get("unitedNationId") or ""),
         str(rf.get("Other Information") or ""),
         str(rf.get("Group ID") or ""),
         str(rf.get("id_numbers") or ""),
@@ -139,7 +139,7 @@ def _extract_strong_ids(hit: Dict[str, Any]) -> Dict[str, Set[str]]:
         (("passport", "Passport", "passport_no"), "passport"),
         (("national_id", "National ID"), "national_id"),
         (("registration_no", "cin", "CIN", "Registration Number"), "registration_no"),
-        (("un_reference_no", "UN Reference Number", "un_ref"), "un_reference_no"),
+        (("un_reference_no", "UN Reference Number", "un_ref", "REFERENCE_NUMBER", "unitedNationId"), "un_reference_no"),
         (("tail_number", "registration"), "tail_number"),
         (("msn", "MSN"), "msn"),
     ):
@@ -259,6 +259,10 @@ def _records_can_merge(a: Dict[str, Any], b: Dict[str, Any], cfg: Dict[str, Any]
     """Return merge evidence dict if a and b share strong evidence without conflict, else None."""
     if a["source"] == b["source"] and a["source_id"] == b["source_id"]:
         return {"evidence_type": "same_record", "value": f"{a['source']}:{a['source_id']}"}
+
+    # MHA: never merge with other lists; exact-name matches are surfaced via possibly_same_as
+    if (a["source"].startswith("mha") or b["source"].startswith("mha")) and a["source"] != b["source"]:
+        return None
 
     rules = cfg.get("merge_rules") or {}
     # Conflict check first: never merge if DOBs conflict or exclusive IDs conflict
@@ -536,6 +540,9 @@ def build_consolidated_profiles(
     if not features:
         return []
 
+    # Sort deterministically so clustering and profile_id are 100% stable across refreshes
+    features.sort(key=lambda f: (f["source"], f["source_id"]))
+
     # Connected-component clustering using strict merge rules
     n = len(features)
     parent = list(range(n))
@@ -695,9 +702,51 @@ def build_consolidated_profiles(
                 "updated_since_last_screening": hist["updated_since_last_screening"],
                 "removed_notices": hist["removed_notices"],
                 "identifier_support": id_support,
+                "possibly_same_as": [],
+                "mha_possible_matches": [],
             })
     finally:
         con.close()
+
+    # MHA: never merge on name; attach "possibly the same as <profile>" where exact name matches
+    non_mha_by_norm: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for p in profiles:
+        is_mha = any(str(s).lower().startswith("mha") for s, _ in p["record_keys"])
+        if not is_mha:
+            nn = _norm_name(p["primary_name"])
+            if nn:
+                non_mha_by_norm[nn].append(p)
+            for ak in ("strong", "weak"):
+                for a in p["aliases"].get(ak, []):
+                    an = _norm_name(a.get("name") or "")
+                    if an:
+                        non_mha_by_norm[an].append(p)
+
+    for p in profiles:
+        is_mha = any(str(s).lower().startswith("mha") for s, _ in p["record_keys"])
+        if not is_mha:
+            continue
+        p_norm = _norm_name(p["primary_name"])
+        if not p_norm:
+            continue
+        seen_pids: Set[str] = set()
+        for other in non_mha_by_norm.get(p_norm, []):
+            opid = other["profile_id"]
+            if opid == p["profile_id"] or opid in seen_pids:
+                continue
+            seen_pids.add(opid)
+            p["possibly_same_as"].append({
+                "profile_id": opid,
+                "primary_name": other["primary_name"],
+                "listed_on": other["listed_on"],
+                "label": f"possibly the same as {opid} ({other['primary_name']})",
+            })
+            other["mha_possible_matches"].append({
+                "profile_id": p["profile_id"],
+                "primary_name": p["primary_name"],
+                "listed_on": p["listed_on"],
+                "label": f"possibly the same as {p['profile_id']} ({p['primary_name']})",
+            })
 
     profiles.sort(key=lambda p: (_TIER_RANK.get(p["highest_tier"], 0), p["top_score"]), reverse=True)
     try:

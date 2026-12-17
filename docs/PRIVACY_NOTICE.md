@@ -1,4 +1,4 @@
-# Privacy Notice — Registry Corroboration & Sanctions Screening (Clearance Check)
+# Privacy Notice: Registry Corroboration & Sanctions Screening (Clearance Check)
 
 ## 1. Scope
 This notice describes how Clearance Check handles entity and personal data when performing sanctions screening and corporate ownership corroboration.
