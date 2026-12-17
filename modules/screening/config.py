@@ -33,6 +33,7 @@ POTENTIAL_MATCH_THRESHOLD: float = float(_config.get("potential_match_threshold"
 MIN_DISTINCTIVE_WORD_LEN: int = int(_config.get("min_distinctive_word_len", 4))
 
 WEAK_WORDS: List[str] = _config.get("weak_words", [])
+SECTOR_WORDS: List[str] = _config.get("sector_words", [])
 ALIAS_SPLIT_DELIMITERS: List[str] = _config.get("alias_split_delimiters", [])
 COMPANY_TYPE_WORDS: List[str] = _config.get("company_type_words", [])
 

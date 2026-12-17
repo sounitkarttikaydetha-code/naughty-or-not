@@ -34,6 +34,7 @@ from modules.screening.config import (
     PHONETIC_ENABLED,
     POSSIBLE_MATCH_THRESHOLD,
     POTENTIAL_MATCH_THRESHOLD,
+    SECTOR_WORDS,
     WEAK_WORDS,
     KNOWN_CITIES as CONFIG_KNOWN_CITIES,
 )
@@ -118,12 +119,26 @@ def extract_all_aliases(entity: Dict[str, Any]) -> List[str]:
 
 
 
+def _is_adjacent_transposition(w1: str, w2: str) -> bool:
+    """Return True if w1 and w2 (>= 5 chars) differ solely by one adjacent letter swap."""
+    l1, l2 = len(w1), len(w2)
+    if l1 != l2 or l1 < FUZZY_WORD_MIN_LEN or w1 == w2:
+        return False
+    diffs = [i for i in range(l1) if w1[i] != w2[i]]
+    if len(diffs) == 2 and diffs[1] == diffs[0] + 1:
+        i, j = diffs
+        return w1[i] == w2[j] and w1[j] == w2[i]
+    return False
+
+
 @lru_cache(maxsize=32768)
 def is_fuzzy_word_pair(w1: str, w2: str) -> bool:
-    """Check if two words are a fuzzy match: >= 5 chars each and >= 90% similarity."""
+    """Check if two words are a fuzzy match: >= 5 chars each and >= 90% similarity (or 1 adjacent transposition)."""
     l1, l2 = len(w1), len(w2)
     if l1 < FUZZY_WORD_MIN_LEN or l2 < FUZZY_WORD_MIN_LEN:
         return False
+    if _is_adjacent_transposition(w1, w2):
+        return True
     # Exact mathematical upper bound on SequenceMatcher.ratio: 2*min/(l1+l2) < threshold
     if 2 * min(l1, l2) < FUZZY_WORD_MIN_SIMILARITY * (l1 + l2):
         return False
@@ -137,10 +152,11 @@ def is_fuzzy_word_pair(w1: str, w2: str) -> bool:
 
 
 _WEAK_SET: Set[str] = {w.lower() for w in WEAK_WORDS}
+_SECTOR_SET: Set[str] = {w.lower() for w in SECTOR_WORDS}
 _COUNTRY_SET: Set[str] = {w.lower() for w in COUNTRY_WORDS}
 _EFFECTIVE_WEAK: Set[str] = _WEAK_SET | _COUNTRY_SET
 _COMPANY_WORDS_NORM: Set[str] = {w.lower() for phrase in COMPANY_TYPE_WORDS for w in re.findall(r"\w+", phrase)}
-_EFFECTIVE_WEAK_ALL: Set[str] = _EFFECTIVE_WEAK | _COMPANY_WORDS_NORM
+_EFFECTIVE_WEAK_ALL: Set[str] = _EFFECTIVE_WEAK | _COMPANY_WORDS_NORM | _SECTOR_SET
 _WORD_RE = re.compile(r"\w+")
 _ALNUM_RE = re.compile(r"\b[A-Za-z0-9]+\b")
 
@@ -506,7 +522,7 @@ def tier_single_entity(
         # Person searches: candidates below 0.60 are shown as ℹ️ and can never become 🟠 or 🔴
         tier = TIER_BELOW_THRESHOLD
         reason = "below_threshold"
-    elif best_match_type == "core_name_fuzzy":
+    elif best_match_type == "core_name_fuzzy" and score < POTENTIAL_MATCH_THRESHOLD:
         # A pass that relies on a fuzzy word gives 🟠 with reason core_name_fuzzy, NEVER 🔴
         tier = TIER_POSSIBLE_MATCH
         reason = "core_name_fuzzy_person" if is_person else "core_name_fuzzy"
@@ -612,8 +628,17 @@ def tier_single_entity(
 
     is_mismatched_type = is_truly_vessel or is_truly_aircraft or is_truly_person
 
+    is_exact_vessel_match = (
+        is_truly_vessel
+        and best_match_type == "core_name_equal"
+        and len(q_words_norm) >= 2
+        and score >= POTENTIAL_MATCH_THRESHOLD
+    )
     if is_airline_or_org and is_mismatched_type:
-        if tier in [TIER_POTENTIAL_MATCH, TIER_POSSIBLE_MATCH]:
+        if is_exact_vessel_match:
+            tier = TIER_POTENTIAL_MATCH
+            reason = "vessel_type_differs"
+        elif tier in [TIER_POTENTIAL_MATCH, TIER_POSSIBLE_MATCH]:
             tier = TIER_POSSIBLE_MATCH
             reason = "type_mismatch"
 
@@ -675,10 +700,21 @@ def tier_single_entity(
 
     # A4 / D1: Generic-only overlap on non-person queries is never above INFO (must share at least one rare/distinctive word or near spelling),
     # unless the query matches the full listed name (or all words of a >=3-word listed name, allowing legal-form/typo variants).
+    from modules.engine.scoring import _token_similarity_cached
     _all_c_words_covered = (
+        bool(q_words_norm) and set(q_words_norm) == set(c_words_matched)
+    ) or (
         len(c_words_matched) >= 3
-        and set(c_words_matched).issubset(set(q_words_norm))
-    ) or (bool(q_words_norm) and q_words_norm == c_words_matched)
+        and all(
+            cw in q_words_norm
+            or any(
+                is_fuzzy_word_pair(qw, cw)
+                or (len(qw) >= 5 and len(cw) >= 5 and _token_similarity_cached(qw, cw) >= 0.90)
+                for qw in q_words_norm
+            )
+            for cw in c_words_matched
+        )
+    )
     if (
         not is_person
         and tier in (TIER_POTENTIAL_MATCH, TIER_POSSIBLE_MATCH)
@@ -689,30 +725,78 @@ def tier_single_entity(
         and entity.get("score_source") != "id_exact"
         and not _all_c_words_covered
     ):
-        q_dist_check = q_distinctive if q_distinctive else (
-            [w for w in q_words_norm if w not in _EFFECTIVE_WEAK_ALL and len(w) >= 3] if len(q_words_norm) <= 2 else []
+        short_non_weak = (
+            [w for w in q_words_norm if w not in _EFFECTIVE_WEAK_ALL and 3 <= len(w) < MIN_DISTINCTIVE_WORD_LEN]
+            if len(q_words_norm) <= 2
+            else []
         )
-        c_dist_check = c_distinctive if q_distinctive else [w for w in c_words if w not in _EFFECTIVE_WEAK_ALL]
+        q_dist_check = list(dict.fromkeys(q_distinctive + short_non_weak))
+        c_dist_check = (
+            [w for w in c_words_matched if w not in _EFFECTIVE_WEAK_ALL and (len(w) >= MIN_DISTINCTIVE_WORD_LEN or bool(short_non_weak))]
+            if (not q_distinctive or short_non_weak)
+            else c_distinctive
+        )
         has_non_weak_overlap = bool(set(q_dist_check) & set(c_dist_check)) if q_dist_check else False
         if not has_non_weak_overlap and q_dist_check and entity.get("altNames"):
             alt_tokens_all = {
                 w
                 for an in (entity.get("altNames") or [])
                 for w in normalize_name(str(an))
-                if (len(w) >= MIN_DISTINCTIVE_WORD_LEN or not q_distinctive) and w not in _EFFECTIVE_WEAK_ALL
+                if (len(w) >= MIN_DISTINCTIVE_WORD_LEN or short_non_weak) and w not in _EFFECTIVE_WEAK_ALL
             }
             has_non_weak_overlap = bool(set(q_dist_check) & alt_tokens_all)
         if not has_non_weak_overlap and q_dist_check:
-            from modules.engine.scoring import _token_similarity_cached
-            c_fuzzy_pool = c_dist_check if c_dist_check else [w for w in c_words if len(w) >= 5]
+            c_fuzzy_pool = c_dist_check if c_dist_check else [w for w in c_words_matched if len(w) >= 5]
             has_non_weak_overlap = any(
-                len(qw) >= 5 and len(cw) >= 5 and _token_similarity_cached(qw, cw) >= 0.85
+                is_fuzzy_word_pair(qw, cw)
+                or (len(qw) >= 5 and len(cw) >= 5 and _token_similarity_cached(qw, cw) >= 0.85)
+                or (
+                    min(len(qw), len(cw)) == 4
+                    and max(len(qw), len(cw)) == 5
+                    and _token_similarity_cached(qw, cw) >= 0.85
+                    and (qw in cw or cw in qw or sum(1 for a, b in zip(qw, cw) if a != b) <= 1 or difflib.SequenceMatcher(None, qw, cw).ratio() >= 0.88)
+                )
                 for qw in q_dist_check
                 for cw in c_fuzzy_pool
             )
         if not has_non_weak_overlap:
             tier = TIER_BELOW_THRESHOLD
             reason = "generic_word_overlap_only"
+
+    # Single-surname transliteration/phonetic support for Person searches (score >= 0.60)
+    # e.g. Deripasca vs DERIPASKA Oleg Vladimirovich when full name has multiple tokens.
+    if (
+        PHONETIC_ENABLED
+        and is_person
+        and tier in [TIER_BELOW_THRESHOLD, TIER_NO_MATCH]
+        and score >= 0.60
+        and len(q_words_norm) == 1
+        and len(q_words_norm[0]) >= 8
+        and q_words_norm[0] not in _EFFECTIVE_WEAK_ALL
+    ):
+        qw_s = q_words_norm[0]
+        pq_s, sq_s = metaphone.doublemetaphone(qw_s)
+        q_codes_s = {c for c in (pq_s, sq_s) if c}
+        if q_codes_s:
+            for cand_name in [best_matched_name] + all_aliases:
+                for cw_s in normalize_name(cand_name):
+                    if len(cw_s) < 6 or cw_s in _EFFECTIVE_WEAK_ALL or qw_s == cw_s:
+                        continue
+                    pc_s, sc_s = metaphone.doublemetaphone(cw_s)
+                    c_codes_s = {c for c in (pc_s, sc_s) if c}
+                    if (q_codes_s & c_codes_s) and _token_similarity_cached(qw_s, cw_s) >= 0.87:
+                        sec_conflict = check_secondary_identifier_conflict(entity, dob=dob, yob=yob, nationality=nationality)
+                        if sec_conflict:
+                            tier = TIER_BELOW_THRESHOLD
+                            reason = "secondary_identifier_conflict"
+                        else:
+                            tier = TIER_POSSIBLE_MATCH
+                            reason = "phonetic_name_person"
+                            best_matched_name = cand_name
+                            entity["phonetic_matched"] = True
+                        break
+                if tier == TIER_POSSIBLE_MATCH:
+                    break
 
     # Phonetic matching layer (capped at 🟠 with reason phonetic_match / phonetic_name_person)
     if PHONETIC_ENABLED and tier in [TIER_BELOW_THRESHOLD, TIER_NO_MATCH] and not (is_airline_or_org and (is_truly_person or is_truly_vessel or is_truly_aircraft)):
@@ -932,7 +1016,7 @@ def _screen_direct_all_lists(
             country_set = {w.lower() for w in COUNTRY_WORDS}
             company_words = {w.lower() for phrase in COMPANY_TYPE_WORDS for w in re.findall(r"\w+", phrase)}
             company_words.update({"joint", "stock", "commercial", "enterprise", "industrial"})
-            effective_weak = weak_set | country_set | company_words
+            effective_weak = weak_set | country_set | company_words | _SECTOR_SET
             distinctive_tokens = [w for w in q_tokens if w not in effective_weak and len(w) >= 4]
 
             for token in distinctive_tokens:
@@ -1317,6 +1401,57 @@ def screen_query_all_lists(
                 if tl_copy not in direct_results[src]["orange_hits"]:
                     direct_results[src]["orange_hits"].append(tl_copy)
                 direct_results[src]["best_hit"]["orange_count"] = len(direct_results[src]["orange_hits"])
+
+    # Targeted Person transliteration / concatenated-word fallback (strictly capped at POSSIBLE)
+    if (
+        not is_nl
+        and (query_type or "").lower() == "person"
+        and not any(direct_results[s]["best_hit"]["tier"] in (TIER_POTENTIAL_MATCH, TIER_POSSIBLE_MATCH) for s in SOURCE_LISTS)
+    ):
+        q_stripped = (query or "").strip()
+        p_norm = normalize_name(q_stripped)
+        alt_query: Optional[str] = None
+        if len(p_norm) == 1:
+            camel_split = re.sub(r"([a-z])([A-Z])", r"\1 \2", q_stripped)
+            if camel_split != q_stripped and len(normalize_name(camel_split)) >= 2:
+                alt_query = camel_split
+            else:
+                tok = p_norm[0]
+                t_alt = tok
+                if len(t_alt) >= 6 and t_alt.endswith("off"):
+                    t_alt = t_alt[:-3] + "ov"
+                elif len(t_alt) >= 6 and t_alt.endswith("eff"):
+                    t_alt = t_alt[:-3] + "ev"
+                if "tch" in t_alt:
+                    t_alt = t_alt.replace("tch", "ch")
+                if t_alt != tok:
+                    alt_query = t_alt
+        if alt_query:
+            tl_res = _screen_direct_all_lists(
+                query=alt_query,
+                client=client,
+                query_type=query_type,
+                dob=dob,
+                yob=yob,
+                nationality=nationality,
+                identifiers=identifiers,
+            )
+            for src in SOURCE_LISTS:
+                cur_best = direct_results[src]["best_hit"]
+                tl_best = tl_res[src]["best_hit"]
+                if tl_best["tier"] in (TIER_POTENTIAL_MATCH, TIER_POSSIBLE_MATCH):
+                    tl_copy = dict(tl_best)
+                    tl_copy["transliterated_from"] = query
+                    if tl_copy["tier"] == TIER_POTENTIAL_MATCH:
+                        tl_copy["tier"] = TIER_POSSIBLE_MATCH
+                        tl_copy["tier_icon"] = "🟠"
+                        tl_copy["reason"] = "transliteration_match"
+                        tl_copy["tier_reason"] = "transliteration_match"
+                    if cur_best["tier"] in (TIER_NO_MATCH, TIER_BELOW_THRESHOLD):
+                        direct_results[src]["best_hit"] = tl_copy
+                    if tl_copy not in direct_results[src]["orange_hits"]:
+                        direct_results[src]["orange_hits"].append(tl_copy)
+                    direct_results[src]["best_hit"]["orange_count"] = len(direct_results[src]["orange_hits"])
 
     return direct_results
 

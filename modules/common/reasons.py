@@ -14,6 +14,7 @@ PLAIN_REASONS = {
     "score_and_core_name_reverse": "High similarity score and matching core business name",
     "score": "High name similarity score",
     "type_mismatch": "Similar name, but this is a vessel/person, not an airline",
+    "vessel_type_differs": "Exact match to a listed vessel (search type differs)",
     "partial_name_person": "Part of the name matches — check date of birth / nationality",
     "below_threshold": "Low similarity score — below match review threshold",
     "secondary_identifier_conflict": "Different country, city or identifier",

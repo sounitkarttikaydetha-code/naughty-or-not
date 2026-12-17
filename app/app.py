@@ -430,6 +430,7 @@ def render_full_record_details(
             file_name=f"record_{src_id}_{rec_id}.json",
             mime="application/json",
             key=f"dl_rec_json_{key_tag}",
+            on_click="ignore",
         )
 
 
@@ -1032,443 +1033,562 @@ with tab_screened:
         if search_type == "Country":
             from modules.screening.country import CountryEngine, log_country_search
             c_eng = CountryEngine()
-            c_res = c_eng.screen_country((country_input or primary_query).strip())
-            log_country_search(
-                country_query=(country_input or primary_query).strip(),
-                finding=c_res["overall_tier"],
-                banner_text=c_res["banner_text"],
-                execution_time_ms=c_res["execution_time_ms"],
-            )
-            st.markdown(f"## {c_res['flag']} {c_res['country']} ({c_res['iso2']})")
-            if c_res["overall_tier"] == "POTENTIAL_MATCH":
-                st.error(c_res["banner_text"])
-            elif c_res["overall_tier"] == "POSSIBLE_MATCH_REVIEW":
-                st.warning(c_res["banner_text"])
-            else:
-                st.success(c_res["banner_text"])
+            c_query = (country_input or primary_query).strip()
+            with st.spinner("Preparing report…"):
+                c_res = c_eng.screen_country(c_query)
+                c_country_hits: List[Dict[str, Any]] = []
+                if c_res.get("fatf_finding") in ("FATF_HIGH_RISK", "FATF_INCREASED_MONITORING"):
+                    is_blk = c_res.get("fatf_finding") == "FATF_HIGH_RISK"
+                    c_country_hits.append({
+                        "country": c_res.get("country") or c_query,
+                        "list_type": "High-Risk (Black list)" if is_blk else "Increased Monitoring (Grey list)",
+                        "summary": c_res.get("fatf_note", ""),
+                        "advisory": c_res.get("banner_text", ""),
+                    })
+                if c_res.get("eu_high_risk"):
+                    c_country_hits.append({
+                        "country": c_res.get("country") or c_query,
+                        "list_type": "EU High-Risk Third Country (AML)",
+                        "summary": c_res.get("eu_high_risk_line", ""),
+                        "advisory": "EU AML High-Risk Third Country",
+                    })
+                c_src_statuses = [{
+                    "id": "fatf_jurisdictions",
+                    "authority": "FATF / Country Regimes",
+                    "date": "current",
+                    "status": "OK",
+                    "tier": c_res.get("overall_tier", "NO_MATCH"),
+                    "below_count": 0,
+                }]
+                c_inputs = {"country": c_res.get("country") or c_query, "query": c_query, "country_details": c_res}
+                c_pdf_path = None
+                c_excel_path = None
+                c_pdf_error = None
+                try:
+                    c_pdf_path, c_excel_path = generate_reports(
+                        search_type="Country",
+                        inputs=c_inputs,
+                        overall_banner=c_res.get("banner_text", "COUNTRY CHECK"),
+                        source_statuses=c_src_statuses,
+                        sanctions_hits=[],
+                        aviation_hits=[],
+                        country_risk_hits=c_country_hits,
+                        phonetic_enabled=PHONETIC_ENABLED,
+                    )
+                except ReportGenerationError as rge:
+                    c_excel_path = rge.excel_path
+                    c_pdf_error = {
+                        "message": rge.message,
+                        "traceback": rge.details,
+                        "inputs": {"country": c_query},
+                    }
+                    _logger.error("Country PDF generation failed: %s", rge.message)
 
-            reg_data = c_res.get("regimes_data", {})
-            c_col1, c_col2 = st.columns(2)
-            with c_col1:
-                st.markdown("#### Sanctions Regimes")
-                us_s = reg_data.get("us_sanctions", {})
-                st.markdown(f"**US OFAC:** {us_s.get('type', 'None')}")
-                if us_s.get("summary"):
-                    st.caption(f"{us_s.get('authority', '')}: {us_s.get('summary')}")
+                c_rep_name = c_pdf_path.name if c_pdf_path else (c_excel_path.name if c_excel_path else "FAILED")
+                log_country_search(
+                    country_query=c_query,
+                    finding=c_res["overall_tier"],
+                    banner_text=c_res["banner_text"],
+                    report_file_name=c_rep_name,
+                    execution_time_ms=c_res["execution_time_ms"],
+                )
+                c_pdf_bytes = Path(c_pdf_path).read_bytes() if (c_pdf_path and Path(c_pdf_path).is_file()) else None
+                c_excel_bytes = Path(c_excel_path).read_bytes() if (c_excel_path and Path(c_excel_path).is_file()) else None
+                st.session_state.last_results = {
+                    "search_type": "Country",
+                    "primary_query": c_query,
+                    "country_res": c_res,
+                    "pdf_path": str(c_pdf_path) if c_pdf_path else None,
+                    "excel_path": str(c_excel_path) if c_excel_path else None,
+                    "pdf_bytes": c_pdf_bytes,
+                    "excel_bytes": c_excel_bytes,
+                    "pdf_error": c_pdf_error,
+                    "report_uid": str(time.time_ns()),
+                }
 
-                uk_s = reg_data.get("uk_sanctions", {})
-                st.markdown(f"**UK FCDO:** {uk_s.get('type', 'None')}")
-                if uk_s.get("summary"):
-                    st.caption(uk_s.get("summary"))
+        else:
 
-                eu_s = reg_data.get("eu_sanctions", {})
-                st.markdown(f"**EU Restrictive Measures:** {eu_s.get('type', 'None')}")
-                if eu_s.get("summary"):
-                    st.caption(eu_s.get("summary"))
+            imo_validation_error = None
+            normalized_imo = None
+            if imo_input and imo_input.strip():
+                from modules.screening.identifiers import IMO_LOG_NOTE, validate_and_normalize_imo
+                imo_ok, imo_norm, imo_err = validate_and_normalize_imo(imo_input.strip())
+                if imo_ok and imo_norm:
+                    normalized_imo = imo_norm
+                    if imo_err:
+                        st.warning(imo_err)
+                else:
+                    imo_validation_error = imo_err
+                    if not (name_input and name_input.strip()):
+                        st.error(imo_validation_error)
+                        st.stop()
 
-                un_s = reg_data.get("un_sanctions", {})
-                st.markdown(f"**UN Security Council:** {un_s.get('type', 'None')}")
-                if un_s.get("summary"):
-                    st.caption(un_s.get("summary"))
+            inputs_dict = {
+                "search_type": search_type,
+                "name": name_input,
+                "tail": tail_input,
+                "dob": dob_input,
+                "nationality": nat_input,
+                "country": country_input or aoc_input or flag_input,
+                "id_number": IMO_LOG_NOTE if imo_validation_error else (normalized_imo or id_input or msn_input),
+                "imo_status": IMO_LOG_NOTE if imo_validation_error else (normalized_imo or ""),
+                "aircraft_type": aircraft_type_input,
+                "operator": operator_input,
+            }
 
-            with c_col2:
-                st.markdown("#### Export Controls & Regulatory Status")
-                exp = reg_data.get("export_controls", {})
-                st.markdown(f"**US EAR:** {exp.get('us_ear', 'Standard')}")
-                st.markdown(f"**US ITAR 126.1:** {exp.get('us_itar', 'Standard')}")
-                st.markdown(f"**FATF Status:** {c_res['fatf_finding']}")
-                if c_res["fatf_note"]:
-                    st.caption(c_res["fatf_note"])
-                st.markdown(f"**{c_res.get('eu_high_risk_line', '')}**")
-                if c_res.get("eu_high_risk_stale"):
-                    st.warning("EU high-risk list: update due")
-                st.markdown(f"**EU Air Safety Banned Airlines:** {c_res['eu_banned_airlines_count']}")
-                if c_res["eu_banned_airlines"]:
-                    st.caption(", ".join(c_res["eu_banned_airlines"][:10]))
-            st.stop()
+            screening_engine = ScreeningClient()
+            india_client = IndiaClient()
+            aviation_client = AviationClient()
+            fatf_client = FATFClient()
 
-        imo_validation_error = None
-        normalized_imo = None
-        if imo_input and imo_input.strip():
-            from modules.screening.identifiers import IMO_LOG_NOTE, validate_and_normalize_imo
-            imo_ok, imo_norm, imo_err = validate_and_normalize_imo(imo_input.strip())
-            if imo_ok and imo_norm:
-                normalized_imo = imo_norm
-                if imo_err:
-                    st.warning(imo_err)
-            else:
-                imo_validation_error = imo_err
-                if not (name_input and name_input.strip()):
-                    st.error(imo_validation_error)
-                    st.stop()
+            overall_tier = "NO_MATCH"
+            is_incomplete = False
 
-        inputs_dict = {
-            "search_type": search_type,
-            "name": name_input,
-            "tail": tail_input,
-            "dob": dob_input,
-            "nationality": nat_input,
-            "country": country_input or aoc_input or flag_input,
-            "id_number": IMO_LOG_NOTE if imo_validation_error else (normalized_imo or id_input or msn_input),
-            "imo_status": IMO_LOG_NOTE if imo_validation_error else (normalized_imo or ""),
-            "aircraft_type": aircraft_type_input,
-            "operator": operator_input,
-        }
+            sanctions_hits: List[Dict[str, Any]] = []
+            source_statuses: List[Dict[str, Any]] = []
+            aviation_hits: List[Dict[str, Any]] = []
+            country_risk_hits: List[Dict[str, Any]] = []
+            per_list_data: Dict[str, Any] = {}
 
-        screening_engine = ScreeningClient()
-        india_client = IndiaClient()
-        aviation_client = AviationClient()
-        fatf_client = FATFClient()
+            # 1. Sanctions Screening (Screening Engine 5 lists)
+            search_t0 = time.time()
+            w_query_type = "person" if search_type == "Person" else ("airline" if search_type == "Airline" else "organisation")
+            active_identifiers = []
+            if id_input and id_input.strip():
+                active_identifiers.append(id_input.strip())
+            if msn_input and msn_input.strip():
+                active_identifiers.append(msn_input.strip())
+            if normalized_imo:
+                active_identifiers.append(normalized_imo)
 
-        overall_tier = "NO_MATCH"
-        is_incomplete = False
-
-        sanctions_hits: List[Dict[str, Any]] = []
-        source_statuses: List[Dict[str, Any]] = []
-        aviation_hits: List[Dict[str, Any]] = []
-        country_risk_hits: List[Dict[str, Any]] = []
-        per_list_data: Dict[str, Any] = {}
-
-        # 1. Sanctions Screening (Screening Engine 5 lists)
-        search_t0 = time.time()
-        w_query_type = "person" if search_type == "Person" else ("airline" if search_type == "Airline" else "organisation")
-        active_identifiers = []
-        if id_input and id_input.strip():
-            active_identifiers.append(id_input.strip())
-        if msn_input and msn_input.strip():
-            active_identifiers.append(msn_input.strip())
-        if normalized_imo:
-            active_identifiers.append(normalized_imo)
-
-        w_results = screen_query_all_lists(
-            query=primary_query,
-            client=screening_engine,
-            query_type=w_query_type,
-            dob=dob_input or None,
-            nationality=nat_input or None,
-            enable_transliteration=True,
-            identifiers=active_identifiers or None,
-        )
-
-        for src_id in ["us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl"]:
-            src_meta = source_dict.get(src_id, {})
-            res_data = w_results.get(src_id, {})
-            per_list_data[src_id] = res_data
-            best = res_data.get("best_hit", {})
-            tier = best.get("tier", "NO_MATCH")
-            below_count = res_data.get("below_threshold_count", 0)
-
-            if tier == "NOT_CHECKED":
-                is_incomplete = True
-
-            source_statuses.append({
-                "id": src_id,
-                "authority": src_meta.get("authority", src_id.upper()),
-                "date": src_meta.get("publication_date", "current"),
-                "status": "FAILED" if tier == "NOT_CHECKED" else "OK",
-                "tier": tier,
-                "below_count": below_count,
-            })
-
-            if tier == "POTENTIAL_MATCH":
-                overall_tier = "POTENTIAL_MATCH"
-                sanctions_hits.append(best)
-                for rh in res_data.get("red_hits", [])[1:]:
-                    sanctions_hits.append(rh)
-            elif tier == "POSSIBLE_MATCH_REVIEW":
-                if overall_tier != "POTENTIAL_MATCH":
-                    overall_tier = "POSSIBLE_MATCH_REVIEW"
-                sanctions_hits.append(best)
-
-        # 2. India (MHA / UAPA) — routed through tiering.py
-        if use_india:
-            from modules.screening.tiering import tier_india_results
-            in_type = "INDIVIDUAL" if search_type == "Person" else "ORGANIZATION"
-            in_res = india_client.screen(primary_query, search_type=in_type)
-            tiered_in = tier_india_results(
+            w_results = screen_query_all_lists(
                 query=primary_query,
-                india_res=in_res,
+                client=screening_engine,
                 query_type=w_query_type,
                 dob=dob_input or None,
                 nationality=nat_input or None,
+                enable_transliteration=True,
                 identifiers=active_identifiers or None,
             )
-            in_tier = tiered_in.get("tier", "NO_MATCH")
-            in_status = "FAILED" if (in_tier == "NOT_CHECKED" or in_res.get("status") == "FAILED" or in_res.get("finding") == "SOURCE_UNAVAILABLE") else "OK"
-            if in_status == "FAILED":
-                is_incomplete = True
 
-            source_statuses.append({
-                "id": "in_mha",
-                "authority": "MHA (India UAPA)",
-                "date": in_res.get("last_good_date") or "Not stated by publisher",
-                "status": in_status,
-                "tier": in_tier,
-                "below_count": len(tiered_in.get("info_hits", [])),
-            })
+            for src_id in ["us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl"]:
+                src_meta = source_dict.get(src_id, {})
+                res_data = w_results.get(src_id, {})
+                per_list_data[src_id] = res_data
+                best = res_data.get("best_hit", {})
+                tier = best.get("tier", "NO_MATCH")
+                below_count = res_data.get("below_threshold_count", 0)
 
-            if in_tier == "POTENTIAL_MATCH":
-                overall_tier = "POTENTIAL_MATCH"
-                sanctions_hits.extend(tiered_in.get("red_hits", []))
-            elif in_tier == "POSSIBLE_MATCH_REVIEW":
-                if overall_tier != "POTENTIAL_MATCH":
-                    overall_tier = "POSSIBLE_MATCH_REVIEW"
-                sanctions_hits.extend(tiered_in.get("orange_hits", []))
-        else:
-            source_statuses.append({
-                "id": "in_mha",
-                "authority": "MHA (India UAPA)",
-                "date": "—",
-                "status": "NOT_RUN",
-                "tier": "NOT_RUN",
-                "below_count": 0,
-            })
-
-        # 3. Aviation Screening
-        if use_aviation and search_type in ["Airline", "Aircraft"]:
-            if search_type == "Airline":
-                av_res = aviation_client.screen_airline(
-                    name=primary_query,
-                    aoc_state=aoc_input or country_input or None,
-                    icao=id_input or None,
-                )
-                av_status = "FAILED" if (av_res.get("tier") == "NOT_CHECKED" or av_res.get("finding") == "SOURCE_UNAVAILABLE" or av_res.get("status") == "FAILED") else "OK"
-                if av_status == "FAILED":
+                if tier == "NOT_CHECKED":
                     is_incomplete = True
+
                 source_statuses.append({
-                    "id": "eu_air_safety",
-                    "authority": "EU Air Safety (EC)",
-                    "date": av_res.get("last_good_date", "current"),
-                    "status": av_status,
-                    "tier": av_res.get("tier", "NO_MATCH"),
-                    "below_count": 0,
+                    "id": src_id,
+                    "authority": src_meta.get("authority", src_id.upper()),
+                    "date": src_meta.get("publication_date", "current"),
+                    "status": "FAILED" if tier == "NOT_CHECKED" else "OK",
+                    "tier": tier,
+                    "below_count": below_count,
                 })
-                for hit in av_res.get("findings", []):
-                    aviation_hits.append(hit)
+
+                if tier == "POTENTIAL_MATCH":
+                    overall_tier = "POTENTIAL_MATCH"
+                    sanctions_hits.append(best)
+                    for rh in res_data.get("red_hits", [])[1:]:
+                        sanctions_hits.append(rh)
+                elif tier == "POSSIBLE_MATCH_REVIEW":
                     if overall_tier != "POTENTIAL_MATCH":
                         overall_tier = "POSSIBLE_MATCH_REVIEW"
-            elif search_type == "Aircraft":
-                av_res = aviation_client.screen_aircraft(
-                    tail_number=primary_query,
-                    msn=msn_input or None,
-                    operator=operator_input or None,
+                    sanctions_hits.append(best)
+
+            # 2. India (MHA / UAPA) — routed through tiering.py
+            if use_india:
+                from modules.screening.tiering import tier_india_results
+                in_type = "INDIVIDUAL" if search_type == "Person" else "ORGANIZATION"
+                in_res = india_client.screen(primary_query, search_type=in_type)
+                tiered_in = tier_india_results(
+                    query=primary_query,
+                    india_res=in_res,
+                    query_type=w_query_type,
+                    dob=dob_input or None,
+                    nationality=nat_input or None,
+                    identifiers=active_identifiers or None,
                 )
-                av_status = "FAILED" if (av_res.get("tier") == "NOT_CHECKED" or av_res.get("finding") == "SOURCE_UNAVAILABLE" or av_res.get("status") == "FAILED") else "OK"
-                if av_status == "FAILED":
+                in_tier = tiered_in.get("tier", "NO_MATCH")
+                in_status = "FAILED" if (in_tier == "NOT_CHECKED" or in_res.get("status") == "FAILED" or in_res.get("finding") == "SOURCE_UNAVAILABLE") else "OK"
+                if in_status == "FAILED":
                     is_incomplete = True
+
                 source_statuses.append({
-                    "id": "bis_aircraft",
-                    "authority": "US BIS (Export Admin)",
-                    "date": av_res.get("last_good_date", "current"),
-                    "status": av_status,
-                    "tier": av_res.get("tier", "NO_MATCH"),
+                    "id": "in_mha",
+                    "authority": "MHA (India UAPA)",
+                    "date": in_res.get("last_good_date") or "Not stated by publisher",
+                    "status": in_status,
+                    "tier": in_tier,
+                    "below_count": len(tiered_in.get("info_hits", [])),
+                })
+
+                if in_tier == "POTENTIAL_MATCH":
+                    overall_tier = "POTENTIAL_MATCH"
+                    sanctions_hits.extend(tiered_in.get("red_hits", []))
+                elif in_tier == "POSSIBLE_MATCH_REVIEW":
+                    if overall_tier != "POTENTIAL_MATCH":
+                        overall_tier = "POSSIBLE_MATCH_REVIEW"
+                    sanctions_hits.extend(tiered_in.get("orange_hits", []))
+            else:
+                source_statuses.append({
+                    "id": "in_mha",
+                    "authority": "MHA (India UAPA)",
+                    "date": "—",
+                    "status": "NOT_RUN",
+                    "tier": "NOT_RUN",
                     "below_count": 0,
                 })
-                for hit in av_res.get("findings", []):
-                    aviation_hits.append(hit)
-                    if hit.get("result_type") == "EAR_RESTRICTION":
-                        overall_tier = "POTENTIAL_MATCH"
-                    elif overall_tier != "POTENTIAL_MATCH":
+
+            # 3. Aviation Screening
+            if use_aviation and search_type in ["Airline", "Aircraft"]:
+                if search_type == "Airline":
+                    av_res = aviation_client.screen_airline(
+                        name=primary_query,
+                        aoc_state=aoc_input or country_input or None,
+                        icao=id_input or None,
+                    )
+                    av_status = "FAILED" if (av_res.get("tier") == "NOT_CHECKED" or av_res.get("finding") == "SOURCE_UNAVAILABLE" or av_res.get("status") == "FAILED") else "OK"
+                    if av_status == "FAILED":
+                        is_incomplete = True
+                    source_statuses.append({
+                        "id": "eu_air_safety",
+                        "authority": "EU Air Safety (EC)",
+                        "date": av_res.get("last_good_date", "current"),
+                        "status": av_status,
+                        "tier": av_res.get("tier", "NO_MATCH"),
+                        "below_count": 0,
+                    })
+                    for hit in av_res.get("findings", []):
+                        aviation_hits.append(hit)
+                        if overall_tier != "POTENTIAL_MATCH":
+                            overall_tier = "POSSIBLE_MATCH_REVIEW"
+                elif search_type == "Aircraft":
+                    av_res = aviation_client.screen_aircraft(
+                        tail_number=primary_query,
+                        msn=msn_input or None,
+                        operator=operator_input or None,
+                    )
+                    av_status = "FAILED" if (av_res.get("tier") == "NOT_CHECKED" or av_res.get("finding") == "SOURCE_UNAVAILABLE" or av_res.get("status") == "FAILED") else "OK"
+                    if av_status == "FAILED":
+                        is_incomplete = True
+                    source_statuses.append({
+                        "id": "bis_aircraft",
+                        "authority": "US BIS (Export Admin)",
+                        "date": av_res.get("last_good_date", "current"),
+                        "status": av_status,
+                        "tier": av_res.get("tier", "NO_MATCH"),
+                        "below_count": 0,
+                    })
+                    for hit in av_res.get("findings", []):
+                        aviation_hits.append(hit)
+                        if hit.get("result_type") == "EAR_RESTRICTION":
+                            overall_tier = "POTENTIAL_MATCH"
+                        elif overall_tier != "POTENTIAL_MATCH":
+                            overall_tier = "POSSIBLE_MATCH_REVIEW"
+
+            # 5. Country Risk (FATF)
+            country_to_check = nat_input or country_input or aoc_input or flag_input
+            if use_country_risk and country_to_check:
+                fatf_res = fatf_client.screen_country(country_to_check)
+                fatf_status = "FAILED" if (fatf_res.get("tier") == "NOT_CHECKED" or fatf_res.get("status") == "FAILED" or fatf_res.get("finding") == "SOURCE_UNAVAILABLE") else "OK"
+                if fatf_status == "FAILED":
+                    is_incomplete = True
+                source_statuses.append({
+                    "id": "fatf",
+                    "authority": "FATF High-Risk & Monitored",
+                    "date": fatf_res.get("statement_date") or "Not stated by publisher",
+                    "status": fatf_status,
+                    "tier": fatf_res.get("tier", "NO_MATCH"),
+                    "below_count": 0,
+                })
+                finding = fatf_res.get("finding")
+                if finding in ["FATF_HIGH_RISK", "FATF_INCREASED_MONITORING"]:
+                    is_black = (finding == "FATF_HIGH_RISK")
+                    country_risk_hits.append({
+                        "country": fatf_res.get("standardized_country") or country_to_check,
+                        "list_type": "High-Risk (Black list)" if is_black else "Increased Monitoring (Grey list)",
+                        "call_to_action": fatf_res.get("action", ""),
+                        "risk_label": fatf_res.get("risk_label", "Country risk flag — not a sanctions finding"),
+                    })
+                    if overall_tier != "POTENTIAL_MATCH":
                         overall_tier = "POSSIBLE_MATCH_REVIEW"
 
-        # 5. Country Risk (FATF)
-        country_to_check = nat_input or country_input or aoc_input or flag_input
-        if use_country_risk and country_to_check:
-            fatf_res = fatf_client.screen_country(country_to_check)
-            fatf_status = "FAILED" if (fatf_res.get("tier") == "NOT_CHECKED" or fatf_res.get("status") == "FAILED" or fatf_res.get("finding") == "SOURCE_UNAVAILABLE") else "OK"
-            if fatf_status == "FAILED":
-                is_incomplete = True
-            source_statuses.append({
-                "id": "fatf",
-                "authority": "FATF High-Risk & Monitored",
-                "date": fatf_res.get("statement_date") or "Not stated by publisher",
-                "status": fatf_status,
-                "tier": fatf_res.get("tier", "NO_MATCH"),
-                "below_count": 0,
-            })
-            finding = fatf_res.get("finding")
-            if finding in ["FATF_HIGH_RISK", "FATF_INCREASED_MONITORING"]:
-                is_black = (finding == "FATF_HIGH_RISK")
-                country_risk_hits.append({
-                    "country": fatf_res.get("standardized_country") or country_to_check,
-                    "list_type": "High-Risk (Black list)" if is_black else "Increased Monitoring (Grey list)",
-                    "call_to_action": fatf_res.get("action", ""),
-                    "risk_label": fatf_res.get("risk_label", "Country risk flag — not a sanctions finding"),
-                })
-                if overall_tier != "POTENTIAL_MATCH":
-                    overall_tier = "POSSIBLE_MATCH_REVIEW"
-
-            # EU High-Risk Third Countries (AML) — separate from FATF, never changes name-screening tier
-            try:
-                from modules.screening.country import CountryEngine
-                eu_hr = CountryEngine().check_eu_high_risk(country_to_check)
-                if eu_hr.get("eu_high_risk"):
-                    country_risk_hits.append({
-                        "country": country_to_check,
-                        "list_type": "EU High-Risk Third Country (AML)",
-                        "call_to_action": eu_hr["eu_high_risk_line"],
-                        "risk_label": "Country risk flag (manually verified list) — separate from FATF",
-                    })
-            except (ImportError, OSError, ValueError, KeyError) as exc:
-                _logger.warning("EU high-risk country check failed: %s", exc)
+                # EU High-Risk Third Countries (AML) — separate from FATF, never changes name-screening tier
+                try:
+                    from modules.screening.country import CountryEngine
+                    eu_hr = CountryEngine().check_eu_high_risk(country_to_check)
+                    if eu_hr.get("eu_high_risk"):
+                        country_risk_hits.append({
+                            "country": country_to_check,
+                            "list_type": "EU High-Risk Third Country (AML)",
+                            "call_to_action": eu_hr["eu_high_risk_line"],
+                            "risk_label": "Country risk flag (manually verified list) — separate from FATF",
+                        })
+                except (ImportError, OSError, ValueError, KeyError) as exc:
+                    _logger.warning("EU high-risk country check failed: %s", exc)
 
 
-        # Non-Latin check
-        is_non_latin = any(w_results.get(s, {}).get("is_non_latin") for s in ["us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl"])
-        non_latin_warning = "This name contains non-Latin characters. Automatic matching is limited — also use Text search and Manual check." if is_non_latin else None
-        searched_as_text = next((w_results.get(s, {}).get("searched_as") for s in ["us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl"] if w_results.get(s, {}).get("searched_as")), None)
+            # Non-Latin check
+            is_non_latin = any(w_results.get(s, {}).get("is_non_latin") for s in ["us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl"])
+            non_latin_warning = "This name contains non-Latin characters. Automatic matching is limited — also use Text search and Manual check." if is_non_latin else None
+            searched_as_text = next((w_results.get(s, {}).get("searched_as") for s in ["us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl"] if w_results.get(s, {}).get("searched_as")), None)
 
-        # Overall banner calculation (drawn markers / plain text, no emojis)
-        if is_incomplete:
-            banner_text = "INCOMPLETE — One or more sources were unavailable"
-            banner_type = "info"
-        elif overall_tier == "POTENTIAL_MATCH":
-            banner_text = "POTENTIAL MATCH — Match identified on official list"
-            banner_type = "error"
-        elif overall_tier == "POSSIBLE_MATCH_REVIEW":
-            banner_text = "POSSIBLE MATCH / RISK FLAG — Review and verification required"
-            banner_type = "warning"
-        else:
-            if is_non_latin:
-                banner_text = "INFO — Non-Latin characters detected. Automatic matching is limited — also use Text search and Manual check."
+            # Overall banner calculation (drawn markers / plain text, no emojis)
+            if is_incomplete:
+                banner_text = "INCOMPLETE — One or more sources were unavailable"
+                banner_type = "info"
+            elif overall_tier == "POTENTIAL_MATCH":
+                banner_text = "POTENTIAL MATCH — Match identified on official list"
+                banner_type = "error"
+            elif overall_tier == "POSSIBLE_MATCH_REVIEW":
+                banner_text = "POSSIBLE MATCH / RISK FLAG — Review and verification required"
                 banner_type = "warning"
             else:
-                banner_text = "NO MATCH — Clean on all checked sources"
-                banner_type = "success"
+                if is_non_latin:
+                    banner_text = "INFO — Non-Latin characters detected. Automatic matching is limited — also use Text search and Manual check."
+                    banner_type = "warning"
+                else:
+                    banner_text = "NO MATCH — Clean on all checked sources"
+                    banner_type = "success"
 
-        duration_ms = int((time.time() - search_t0) * 1000)
+            duration_ms = int((time.time() - search_t0) * 1000)
 
-        # Collect all candidates across all lists for complete audit trail and reports
-        all_screening_candidates: List[Dict[str, Any]] = []
-        for src_id in ["us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl"]:
-            res_data = per_list_data.get(src_id, {})
-            best_id = str(res_data.get("best_hit", {}).get("source_id") or "")
-            for c in res_data.get("all_candidates", []):
-                cand_copy = dict(c)
-                cand_copy["is_top_hit"] = 1 if (cand_copy.get("source_id") and str(cand_copy.get("source_id")) == best_id) else 0
-                all_screening_candidates.append(cand_copy)
+            # Collect all candidates across all lists for complete audit trail and reports
+            all_screening_candidates: List[Dict[str, Any]] = []
+            for src_id in ["us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl"]:
+                res_data = per_list_data.get(src_id, {})
+                best_id = str(res_data.get("best_hit", {}).get("source_id") or "")
+                for c in res_data.get("all_candidates", []):
+                    cand_copy = dict(c)
+                    cand_copy["is_top_hit"] = 1 if (cand_copy.get("source_id") and str(cand_copy.get("source_id")) == best_id) else 0
+                    all_screening_candidates.append(cand_copy)
 
-        if use_india:
-            for m in in_res.get("matches", []):
-                all_screening_candidates.append({
-                    "source_list": "in_mha",
-                    "tier": in_tier,
-                    "primary_name": m.get("listed_name"),
-                    "matched_name": m.get("matched_name"),
-                    "source_id": m.get("id"),
-                    "score": float(m.get("score") or 0.0),
-                    "reason": "mha_core_match" if in_tier == "POTENTIAL_MATCH" else "mha_partial",
-                    "is_top_hit": 1,
-                })
+            if use_india:
+                for m in in_res.get("matches", []):
+                    all_screening_candidates.append({
+                        "source_list": "in_mha",
+                        "tier": in_tier,
+                        "primary_name": m.get("listed_name"),
+                        "matched_name": m.get("matched_name"),
+                        "source_id": m.get("id"),
+                        "score": float(m.get("score") or 0.0),
+                        "reason": "mha_core_match" if in_tier == "POTENTIAL_MATCH" else "mha_partial",
+                        "is_top_hit": 1,
+                    })
 
-        # Build consolidated entity profiles & optional address flags (Part C)
-        from modules.screening.profiles import build_consolidated_profiles, check_address_matches
-        consolidated_profiles = build_consolidated_profiles(
-            per_list_data,
-            entered_identifiers={
-                "dob": dob_input,
-                "nationality": nat_input,
-                "id": id_input or imo_input,
-                "country": country_input or flag_input or aoc_input,
-            },
-        )
-        _eng_records = getattr(getattr(w_client, "_engine", w_client), "records_by_source", {}) if "w_client" in locals() else {}
-        address_flags = check_address_matches(address_input, _eng_records) if address_input.strip() else []
+            # Build consolidated entity profiles & optional address flags (Part C)
+            from modules.screening.profiles import build_consolidated_profiles, check_address_matches
+            consolidated_profiles = build_consolidated_profiles(
+                per_list_data,
+                entered_identifiers={
+                    "dob": dob_input,
+                    "nationality": nat_input,
+                    "id": id_input or imo_input,
+                    "country": country_input or flag_input or aoc_input,
+                },
+            )
+            _eng_records = getattr(getattr(w_client, "_engine", w_client), "records_by_source", {}) if "w_client" in locals() else {}
+            address_flags = check_address_matches(address_input, _eng_records) if address_input.strip() else []
 
-        # Compute indicative counterparty risk rating (Part D)
-        from modules.screening.risk_rating import compute_counterparty_risk_rating
-        _has_likely = any(h.get("tier") == "POTENTIAL_MATCH" for h in sanctions_hits)
-        _has_possible = any(h.get("tier") == "POSSIBLE_MATCH_REVIEW" for h in sanctions_hits)
-        _exp_countries = [c.strip() for c in (rq_countries or "").split(",") if c.strip()]
-        for _c_val in (country_input, nat_input, flag_input, aoc_input):
-            if _c_val and _c_val.strip() and _c_val.strip() not in _exp_countries:
-                _exp_countries.append(_c_val.strip())
-        risk_rating = compute_counterparty_risk_rating(
-            counterparty_name=primary_query,
-            screening_findings={
-                "unresolved_likely_hit": _has_likely,
-                "unresolved_possible_hit": _has_possible and not _has_likely,
-                "aircraft_bis_list": any(av.get("result_type") == "EAR_RESTRICTION" for av in aviation_hits),
-                "airline_eu_safety_ban": any("EU" in str(av.get("result_type") or "") for av in aviation_hits),
-                "faa_category_2_state": any("FAA" in str(av.get("result_type") or "") for av in aviation_hits),
-            },
-            inherent_inputs={
-                "sector": rq_sector,
-                "payment_route": rq_payment,
-                "exposure_countries": _exp_countries,
-                "incorporation_country": country_input,
-            },
-        )
+            # Compute indicative counterparty risk rating (Part D)
+            from modules.screening.risk_rating import compute_counterparty_risk_rating
+            _has_likely = any(h.get("tier") == "POTENTIAL_MATCH" for h in sanctions_hits)
+            _has_possible = any(h.get("tier") == "POSSIBLE_MATCH_REVIEW" for h in sanctions_hits)
+            _exp_countries = [c.strip() for c in (rq_countries or "").split(",") if c.strip()]
+            for _c_val in (country_input, nat_input, flag_input, aoc_input):
+                if _c_val and _c_val.strip() and _c_val.strip() not in _exp_countries:
+                    _exp_countries.append(_c_val.strip())
+            risk_rating = compute_counterparty_risk_rating(
+                counterparty_name=primary_query,
+                screening_findings={
+                    "unresolved_likely_hit": _has_likely,
+                    "unresolved_possible_hit": _has_possible and not _has_likely,
+                    "aircraft_bis_list": any(av.get("result_type") == "EAR_RESTRICTION" for av in aviation_hits),
+                    "airline_eu_safety_ban": any("EU" in str(av.get("result_type") or "") for av in aviation_hits),
+                    "faa_category_2_state": any("FAA" in str(av.get("result_type") or "") for av in aviation_hits),
+                },
+                inherent_inputs={
+                    "sector": rq_sector,
+                    "payment_route": rq_payment,
+                    "exposure_countries": _exp_countries,
+                    "incorporation_country": country_input,
+                },
+            )
 
-        # Generate Reports & Log
-        session_manual_checks = st.session_state.manual_checks_saved.get(primary_query, [])
-        pdf_path = None
-        excel_path = None
-        pdf_error = None
-        try:
-            pdf_path, excel_path = generate_reports(
+            # Generate Reports & Log
+            session_manual_checks = st.session_state.manual_checks_saved.get(primary_query, [])
+            pdf_path = None
+            excel_path = None
+            pdf_error = None
+            with st.spinner("Preparing report…"):
+                try:
+                    pdf_path, excel_path = generate_reports(
+                        search_type=search_type,
+                        inputs=inputs_dict,
+                        overall_banner=banner_text,
+                        source_statuses=source_statuses,
+                        sanctions_hits=sanctions_hits,
+                        aviation_hits=aviation_hits,
+                        country_risk_hits=country_risk_hits,
+                        all_candidates=all_screening_candidates,
+                        manual_checks=session_manual_checks,
+                        phonetic_enabled=PHONETIC_ENABLED,
+                        profiles=consolidated_profiles,
+                        risk_rating=risk_rating,
+                    )
+                except ReportGenerationError as rge:
+                    excel_path = rge.excel_path
+                    pdf_error = {
+                        "message": rge.message,
+                        "traceback": rge.details,
+                        "inputs": inputs_dict,
+                    }
+                    _logger.error("PDF generation failed: %s", rge.message)
+
+            report_file_name = pdf_path.name if pdf_path else (excel_path.name if excel_path else "FAILED")
+            log_search(
                 search_type=search_type,
                 inputs=inputs_dict,
-                overall_banner=banner_text,
-                source_statuses=source_statuses,
-                sanctions_hits=sanctions_hits,
-                aviation_hits=aviation_hits,
-                country_risk_hits=country_risk_hits,
+                source_results=source_statuses,
+                report_file_name=report_file_name,
+                query_type=w_query_type,
+                sources_checked=[s["id"] for s in source_statuses if s.get("status") != "NOT_RUN"],
+                duration_ms=duration_ms,
                 all_candidates=all_screening_candidates,
-                manual_checks=session_manual_checks,
+                overall_tier=overall_tier,
                 phonetic_enabled=PHONETIC_ENABLED,
-                profiles=consolidated_profiles,
-                risk_rating=risk_rating,
             )
-        except ReportGenerationError as rge:
-            excel_path = rge.excel_path
-            pdf_error = {
-                "message": rge.message,
-                "traceback": rge.details,
-                "inputs": inputs_dict,
+
+            pdf_bytes_cached = Path(pdf_path).read_bytes() if (pdf_path and Path(pdf_path).is_file()) else None
+            excel_bytes_cached = Path(excel_path).read_bytes() if (excel_path and Path(excel_path).is_file()) else None
+
+            st.session_state.last_results = {
+                "banner_text": banner_text,
+                "banner_type": banner_type,
+                "is_non_latin": is_non_latin,
+                "non_latin_warning": non_latin_warning,
+                "searched_as": searched_as_text,
+                "search_type": search_type,
+                "primary_query": primary_query,
+                "dob_entered": bool(dob_input),
+                "nat_entered": bool(nat_input),
+                "sanctions_hits": sanctions_hits,
+                "source_statuses": source_statuses,
+                "per_list_data": per_list_data,
+                "aviation_hits": aviation_hits,
+                "country_risk_hits": country_risk_hits,
+                "pdf_path": str(pdf_path) if pdf_path else None,
+                "excel_path": str(excel_path) if excel_path else None,
+                "pdf_bytes": pdf_bytes_cached,
+                "excel_bytes": excel_bytes_cached,
+                "pdf_error": pdf_error,
+                "imo_validation_error": imo_validation_error,
+                "consolidated_profiles": consolidated_profiles,
+                "address_flags": address_flags,
+                "risk_rating": risk_rating,
+                "report_uid": str(time.time_ns()),
             }
-            logger.error("PDF generation failed: %s", rge.message)
-
-        report_file_name = pdf_path.name if pdf_path else (excel_path.name if excel_path else "FAILED")
-        log_search(
-            search_type=search_type,
-            inputs=inputs_dict,
-            source_results=source_statuses,
-            report_file_name=report_file_name,
-            query_type=w_query_type,
-            sources_checked=[s["id"] for s in source_statuses if s.get("status") != "NOT_RUN"],
-            duration_ms=duration_ms,
-            all_candidates=all_screening_candidates,
-            overall_tier=overall_tier,
-            phonetic_enabled=PHONETIC_ENABLED,
-        )
-
-        st.session_state.last_results = {
-            "banner_text": banner_text,
-            "banner_type": banner_type,
-            "is_non_latin": is_non_latin,
-            "non_latin_warning": non_latin_warning,
-            "searched_as": searched_as_text,
-            "search_type": search_type,
-            "primary_query": primary_query,
-            "dob_entered": bool(dob_input),
-            "nat_entered": bool(nat_input),
-            "sanctions_hits": sanctions_hits,
-            "source_statuses": source_statuses,
-            "per_list_data": per_list_data,
-            "aviation_hits": aviation_hits,
-            "country_risk_hits": country_risk_hits,
-            "pdf_path": str(pdf_path) if pdf_path else None,
-            "excel_path": str(excel_path) if excel_path else None,
-            "pdf_error": pdf_error,
-            "imo_validation_error": imo_validation_error,
-            "consolidated_profiles": consolidated_profiles,
-            "address_flags": address_flags,
-            "risk_rating": risk_rating,
-        }
 
     # Render Results in Tab 1
-    if st.session_state.last_results:
+    if st.session_state.last_results and st.session_state.last_results.get("search_type") == "Country":
+        res = st.session_state.last_results
+        c_res = res["country_res"]
+        st.markdown("---")
+        st.markdown(f"## {c_res['flag']} {c_res['country']} ({c_res['iso2']})")
+        if c_res["overall_tier"] == "POTENTIAL_MATCH":
+            st.error(c_res["banner_text"])
+        elif c_res["overall_tier"] == "POSSIBLE_MATCH_REVIEW":
+            st.warning(c_res["banner_text"])
+        else:
+            st.success(c_res["banner_text"])
+
+        if res.get("pdf_error"):
+            st.error("PDF report generation failed. An Excel report is available below.")
+            with st.expander("Copy details for IT", expanded=False):
+                err_data = res["pdf_error"]
+                diag_txt = (
+                    f"Product: {APP_NAME} {VERSION_LABEL}\n"
+                    f"Timestamp: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}\n"
+                    f"Inputs: {json.dumps(err_data.get('inputs', {}))}\n"
+                    f"Diagnostic: {err_data.get('message', '')}"
+                )
+                st.code(diag_txt, language="")
+
+        uid = res.get("report_uid", "country")
+        col_cd1, col_cd2, _ = st.columns([1, 1, 3])
+        with col_cd1:
+            c_pdf_b = res.get("pdf_bytes")
+            if c_pdf_b is None and res.get("pdf_path") and os.path.isfile(res["pdf_path"]):
+                c_pdf_b = Path(res["pdf_path"]).read_bytes()
+            if c_pdf_b:
+                st.download_button(
+                    "Download PDF Report",
+                    data=c_pdf_b,
+                    file_name=Path(res["pdf_path"]).name if res.get("pdf_path") else "Country_Report.pdf",
+                    mime="application/pdf",
+                    key=f"dl_pdf_{uid}",
+                    on_click="ignore",
+                )
+        with col_cd2:
+            c_xl_b = res.get("excel_bytes")
+            if c_xl_b is None and res.get("excel_path") and os.path.isfile(res["excel_path"]):
+                c_xl_b = Path(res["excel_path"]).read_bytes()
+            if c_xl_b:
+                st.download_button(
+                    "Download Excel Report",
+                    data=c_xl_b,
+                    file_name=Path(res["excel_path"]).name if res.get("excel_path") else "Country_Report.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    key=f"dl_xl_{uid}",
+                    on_click="ignore",
+                )
+
+        reg_data = c_res.get("regimes_data", {})
+        c_col1, c_col2 = st.columns(2)
+        with c_col1:
+            st.markdown("#### Sanctions Regimes")
+            us_s = reg_data.get("us_sanctions", {})
+            st.markdown(f"**US OFAC:** {us_s.get('type', 'None')}")
+            if us_s.get("summary"):
+                st.caption(f"{us_s.get('authority', '')}: {us_s.get('summary')}")
+
+            uk_s = reg_data.get("uk_sanctions", {})
+            st.markdown(f"**UK FCDO:** {uk_s.get('type', 'None')}")
+            if uk_s.get("summary"):
+                st.caption(uk_s.get("summary"))
+
+            eu_s = reg_data.get("eu_sanctions", {})
+            st.markdown(f"**EU Restrictive Measures:** {eu_s.get('type', 'None')}")
+            if eu_s.get("summary"):
+                st.caption(eu_s.get("summary"))
+
+            un_s = reg_data.get("un_sanctions", {})
+            st.markdown(f"**UN Security Council:** {un_s.get('type', 'None')}")
+            if un_s.get("summary"):
+                st.caption(un_s.get("summary"))
+
+        with c_col2:
+            st.markdown("#### Export Controls & Regulatory Status")
+            exp = reg_data.get("export_controls", {})
+            st.markdown(f"**US EAR:** {exp.get('us_ear', 'Standard')}")
+            st.markdown(f"**US ITAR 126.1:** {exp.get('us_itar', 'Standard')}")
+            st.markdown(f"**FATF Status:** {c_res['fatf_finding']}")
+            if c_res["fatf_note"]:
+                st.caption(c_res["fatf_note"])
+            st.markdown(f"**{c_res.get('eu_high_risk_line', '')}**")
+            if c_res.get("eu_high_risk_stale"):
+                st.warning("EU high-risk list: update due")
+            st.markdown(f"**EU Air Safety Banned Airlines:** {c_res['eu_banned_airlines_count']}")
+            if c_res["eu_banned_airlines"]:
+                st.caption(", ".join(c_res["eu_banned_airlines"][:10]))
+
+    elif st.session_state.last_results:
         res = st.session_state.last_results
 
         st.markdown("---")
@@ -1509,25 +1629,34 @@ with tab_screened:
                 st.code(diag_txt, language="")
 
         # Download Reports Row
+        uid = res.get("report_uid", "rep")
         col_d1, col_d2, _ = st.columns([1, 1, 3])
         with col_d1:
-            if res.get("pdf_path") and os.path.isfile(res["pdf_path"]):
-                with open(res["pdf_path"], "rb") as f:
-                    st.download_button(
-                        "Download PDF Report",
-                        data=f.read(),
-                        file_name=Path(res["pdf_path"]).name,
-                        mime="application/pdf",
-                    )
+            pdf_b = res.get("pdf_bytes")
+            if pdf_b is None and res.get("pdf_path") and os.path.isfile(res["pdf_path"]):
+                pdf_b = Path(res["pdf_path"]).read_bytes()
+            if pdf_b:
+                st.download_button(
+                    "Download PDF Report",
+                    data=pdf_b,
+                    file_name=Path(res["pdf_path"]).name if res.get("pdf_path") else "Screening_Report.pdf",
+                    mime="application/pdf",
+                    key=f"dl_pdf_{uid}",
+                    on_click="ignore",
+                )
         with col_d2:
-            if res.get("excel_path") and os.path.isfile(res["excel_path"]):
-                with open(res["excel_path"], "rb") as f:
-                    st.download_button(
-                        "Download Excel Report",
-                        data=f.read(),
-                        file_name=Path(res["excel_path"]).name,
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    )
+            xl_b = res.get("excel_bytes")
+            if xl_b is None and res.get("excel_path") and os.path.isfile(res["excel_path"]):
+                xl_b = Path(res["excel_path"]).read_bytes()
+            if xl_b:
+                st.download_button(
+                    "Download Excel Report",
+                    data=xl_b,
+                    file_name=Path(res["excel_path"]).name if res.get("excel_path") else "Screening_Report.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    key=f"dl_xl_{uid}",
+                    on_click="ignore",
+                )
 
         # Section A — Sanctions
         st.subheader("Section A — Sanctions Findings")
@@ -1951,15 +2080,29 @@ with tab_raw:
                     st.error(raw_res["message"])
                 else:
                     # Generate report and log
-                    raw_pdf, raw_excel = generate_raw_reports(
-                        query=raw_q.strip(),
-                        options={
-                            "match_option": match_opt,
-                            "search_field": search_fields,
-                            "fold_accents": fold_accents,
-                        },
-                        results=raw_res.get("results", []),
-                    )
+                    raw_pdf = None
+                    raw_excel = None
+                    raw_pdf_err = None
+                    with st.spinner("Preparing report…"):
+                        try:
+                            raw_pdf, raw_excel = generate_raw_reports(
+                                query=raw_q.strip(),
+                                options={
+                                    "match_option": match_opt,
+                                    "search_field": search_fields,
+                                    "fold_accents": fold_accents,
+                                },
+                                results=raw_res.get("results", []),
+                            )
+                        except ReportGenerationError as rge:
+                            raw_excel = rge.excel_path
+                            raw_pdf_err = {
+                                "message": rge.message,
+                                "traceback": rge.details,
+                                "query": raw_q.strip(),
+                            }
+                            _logger.error("Text search PDF generation failed: %s", rge.message)
+                    raw_rep_name = raw_pdf.name if raw_pdf else (raw_excel.name if raw_excel else "FAILED")
                     log_raw_search(
                         query=raw_q.strip(),
                         options={
@@ -1969,10 +2112,14 @@ with tab_raw:
                             "sources": selected_raw_sources,
                         },
                         result_count=raw_res.get("total_matches", 0),
-                        report_file_name=raw_pdf.name,
+                        report_file_name=raw_rep_name,
                     )
-                    raw_res["pdf_path"] = str(raw_pdf)
-                    raw_res["excel_path"] = str(raw_excel)
+                    raw_res["pdf_path"] = str(raw_pdf) if raw_pdf else None
+                    raw_res["excel_path"] = str(raw_excel) if raw_excel else None
+                    raw_res["pdf_bytes"] = Path(raw_pdf).read_bytes() if (raw_pdf and Path(raw_pdf).is_file()) else None
+                    raw_res["excel_bytes"] = Path(raw_excel).read_bytes() if (raw_excel and Path(raw_excel).is_file()) else None
+                    raw_res["pdf_error"] = raw_pdf_err
+                    raw_res["report_uid"] = str(time.time_ns())
                     st.session_state.raw_search_results = raw_res
 
     # Render Raw Search Results
@@ -1998,27 +2145,34 @@ with tab_raw:
                 st.code(diag_txt, language="")
 
         # Download Report Buttons
+        raw_uid = rr.get("report_uid", "raw")
         r_d1, r_d2, _ = st.columns([1, 1, 3])
         with r_d1:
-            if rr.get("pdf_path") and os.path.isfile(rr["pdf_path"]):
-                with open(rr["pdf_path"], "rb") as f:
-                    st.download_button(
-                        "Download Text Search PDF",
-                        data=f.read(),
-                        file_name=Path(rr["pdf_path"]).name,
-                        mime="application/pdf",
-                        key="raw_pdf_dl",
-                    )
+            r_pdf_b = rr.get("pdf_bytes")
+            if r_pdf_b is None and rr.get("pdf_path") and os.path.isfile(rr["pdf_path"]):
+                r_pdf_b = Path(rr["pdf_path"]).read_bytes()
+            if r_pdf_b:
+                st.download_button(
+                    "Download Text Search PDF",
+                    data=r_pdf_b,
+                    file_name=Path(rr["pdf_path"]).name if rr.get("pdf_path") else "TextSearch.pdf",
+                    mime="application/pdf",
+                    key=f"raw_pdf_dl_{raw_uid}",
+                    on_click="ignore",
+                )
         with r_d2:
-            if rr.get("excel_path") and os.path.isfile(rr["excel_path"]):
-                with open(rr["excel_path"], "rb") as f:
-                    st.download_button(
-                        "Download Text Search Excel",
-                        data=f.read(),
-                        file_name=Path(rr["excel_path"]).name,
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        key="raw_excel_dl",
-                    )
+            r_xl_b = rr.get("excel_bytes")
+            if r_xl_b is None and rr.get("excel_path") and os.path.isfile(rr["excel_path"]):
+                r_xl_b = Path(rr["excel_path"]).read_bytes()
+            if r_xl_b:
+                st.download_button(
+                    "Download Text Search Excel",
+                    data=r_xl_b,
+                    file_name=Path(rr["excel_path"]).name if rr.get("excel_path") else "TextSearch.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    key=f"raw_excel_dl_{raw_uid}",
+                    on_click="ignore",
+                )
 
         if rr["results"]:
             for idx, item in enumerate(rr["results"]):
@@ -2206,9 +2360,15 @@ with tab_manual:
                     )
                     res["pdf_path"] = str(pdf_p)
                     res["excel_path"] = str(excel_p)
+                    res["pdf_bytes"] = pdf_p.read_bytes() if pdf_p.is_file() else None
+                    res["excel_bytes"] = excel_p.read_bytes() if excel_p.is_file() else None
+                    res["report_uid"] = str(time.time_ns())
                 except ReportGenerationError as rge:
                     res["pdf_path"] = None
-                    res["excel_path"] = str(rge.excel_path)
+                    res["excel_path"] = str(rge.excel_path) if rge.excel_path else None
+                    res["pdf_bytes"] = None
+                    res["excel_bytes"] = Path(rge.excel_path).read_bytes() if (rge.excel_path and Path(rge.excel_path).is_file()) else None
+                    res["report_uid"] = str(time.time_ns())
                     res["pdf_error"] = {
                         "message": str(rge),
                         "inputs": {"name": clean_subj},
