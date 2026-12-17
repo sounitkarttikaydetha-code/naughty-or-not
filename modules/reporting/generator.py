@@ -263,6 +263,46 @@ def _self_check_pdf(
                 raise ReportSelfCheckError(f"PDF validation failed: Matching record ID '{rid_raw}' not found in report text")
 
 
+def _atomic_write_file(target_path: Path, write_fn: Any) -> None:
+    """Write output to a temporary sibling file and atomically replace target_path."""
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{target_path.stem}_",
+        suffix=f"{target_path.suffix}.tmp",
+        dir=str(target_path.parent),
+    )
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    try:
+        write_fn(tmp_path)
+        os.replace(str(tmp_path), str(target_path))
+    except Exception:
+        try:
+            if tmp_path.exists():
+                tmp_path.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def _prepare_structured_records_cache(
+    priority_hits: List[Dict[str, Any]],
+) -> Dict[Tuple[str, str], Tuple[Dict[str, Any], Dict[str, Any]]]:
+    """Fetch full record payloads and structured sections once per hit for both Excel and PDF."""
+    cache: Dict[Tuple[str, str], Tuple[Dict[str, Any], Dict[str, Any]]] = {}
+    for h in priority_hits:
+        src_list = str(h.get("source_list") or h.get("source") or "regulatory_source")
+        rec_id = str(h.get("source_id") or "")
+        key = (src_list, rec_id)
+        if key not in cache:
+            rec_payload = get_record(src_list, rec_id) or h
+            sections = build_structured_record_sections(
+                rec_payload, src_list, copy_date=str(h.get("publication_date") or "")
+            )
+            cache[key] = (rec_payload, sections)
+    return cache
+
+
 def generate_reports(
     search_type: str,
     inputs: Dict[str, Any],
@@ -321,32 +361,17 @@ def generate_reports(
     machine = platform.node()
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
-    # 1. Build Excel Report first (ensures Excel is always available if PDF fails)
-    _build_excel(
-        excel_path=excel_path,
-        search_type=search_type,
-        inputs=inputs,
-        overall_banner=overall_banner,
-        source_statuses=source_statuses,
-        sanctions_hits=sanctions_hits,
-        aviation_hits=aviation_hits,
-        country_risk_hits=country_risk_hits,
-        threshold=threshold,
-        user=user,
-        machine=machine,
-        timestamp_str=now_str,
-        manual_checks=manual_checks,
-        all_candidates=all_candidates,
-        phonetic_enabled=phonetic_enabled,
-        include_full_records=include_full_records,
-        profiles=profiles,
-        risk_rating=risk_rating,
-    )
+    hits_for_sections = all_candidates if (all_candidates is not None and len(all_candidates) > 0) else sanctions_hits
+    priority_for_cache = [
+        h for h in hits_for_sections if h.get("tier") in ("POTENTIAL_MATCH", "POSSIBLE_MATCH_REVIEW")
+    ] or hits_for_sections[:3]
+    sections_cache = _prepare_structured_records_cache(priority_for_cache[:25]) if include_full_records and hits_for_sections else {}
 
-    # 2. Build PDF Report & Self-Check
-    try:
-        _build_pdf(
-            pdf_path=pdf_path,
+    # 1. Build Excel Report first (ensures Excel is always available if PDF fails)
+    _atomic_write_file(
+        excel_path,
+        lambda tmp_xl: _build_excel(
+            excel_path=tmp_xl,
             search_type=search_type,
             inputs=inputs,
             overall_banner=overall_banner,
@@ -364,11 +389,39 @@ def generate_reports(
             include_full_records=include_full_records,
             profiles=profiles,
             risk_rating=risk_rating,
-        )
+            sections_cache=sections_cache,
+        ),
+    )
 
-        if not skip_self_check:
-            hits_to_check = all_candidates if (all_candidates is not None and len(all_candidates) > 0) else sanctions_hits
-            _self_check_pdf(pdf_path, entity_key, hits_to_check)
+    # 2. Build PDF Report & Self-Check
+    try:
+        def _write_and_check_pdf(tmp_pdf: Path) -> None:
+            _build_pdf(
+                pdf_path=tmp_pdf,
+                search_type=search_type,
+                inputs=inputs,
+                overall_banner=overall_banner,
+                source_statuses=source_statuses,
+                sanctions_hits=sanctions_hits,
+                aviation_hits=aviation_hits,
+                country_risk_hits=country_risk_hits,
+                threshold=threshold,
+                user=user,
+                machine=machine,
+                timestamp_str=now_str,
+                manual_checks=manual_checks,
+                all_candidates=all_candidates,
+                phonetic_enabled=phonetic_enabled,
+                include_full_records=include_full_records,
+                profiles=profiles,
+                risk_rating=risk_rating,
+                sections_cache=sections_cache,
+            )
+            if not skip_self_check:
+                hits_to_check = all_candidates if (all_candidates is not None and len(all_candidates) > 0) else sanctions_hits
+                _self_check_pdf(tmp_pdf, entity_key, hits_to_check)
+
+        _atomic_write_file(pdf_path, _write_and_check_pdf)
 
     except Exception as e:
         tb = traceback.format_exc()
@@ -396,6 +449,7 @@ def _build_pdf(
     include_full_records: bool = True,
     profiles: Optional[List[Dict[str, Any]]] = None,
     risk_rating: Optional[Dict[str, Any]] = None,
+    sections_cache: Optional[Dict[Tuple[str, str], Tuple[Dict[str, Any], Dict[str, Any]]]] = None,
 ) -> None:
     doc = SimpleDocTemplate(
         str(pdf_path),
@@ -633,7 +687,34 @@ def _build_pdf(
         story.append(t_av)
         story.append(Spacer(1, 10))
 
-    # Section C: Country Risk (FATF)
+    # Section C: Country Risk (FATF & Sanctions Regimes)
+    country_details = inputs.get("country_details") if isinstance(inputs, dict) else None
+    if isinstance(country_details, dict) and country_details:
+        story.append(Paragraph(sanitize_for_pdf("<b>Section C - Country Sanctions Regimes &amp; Export Controls</b>"), styles["Heading3"]))
+        reg_d = country_details.get("regimes_data") or {}
+        exp_d = reg_d.get("export_controls") or {}
+        c_rows = [
+            [Paragraph("<b>Country / ISO</b>", cell_style_bold), Paragraph(sanitize_for_pdf(f"{country_details.get('country', '—')} ({country_details.get('iso2', '—')})"), cell_style)],
+            [Paragraph("<b>US OFAC</b>", cell_style_bold), Paragraph(sanitize_for_pdf(f"{(reg_d.get('us_sanctions') or {}).get('type', 'None')} — {(reg_d.get('us_sanctions') or {}).get('summary', '')}"), cell_style)],
+            [Paragraph("<b>UK FCDO</b>", cell_style_bold), Paragraph(sanitize_for_pdf(f"{(reg_d.get('uk_sanctions') or {}).get('type', 'None')} — {(reg_d.get('uk_sanctions') or {}).get('summary', '')}"), cell_style)],
+            [Paragraph("<b>EU Restrictive Measures</b>", cell_style_bold), Paragraph(sanitize_for_pdf(f"{(reg_d.get('eu_sanctions') or {}).get('type', 'None')} — {(reg_d.get('eu_sanctions') or {}).get('summary', '')}"), cell_style)],
+            [Paragraph("<b>UN Security Council</b>", cell_style_bold), Paragraph(sanitize_for_pdf(f"{(reg_d.get('un_sanctions') or {}).get('type', 'None')} — {(reg_d.get('un_sanctions') or {}).get('summary', '')}"), cell_style)],
+            [Paragraph("<b>US EAR / ITAR 126.1</b>", cell_style_bold), Paragraph(sanitize_for_pdf(f"EAR: {exp_d.get('us_ear', 'Standard')} | ITAR: {exp_d.get('us_itar', 'Standard')}"), cell_style)],
+            [Paragraph("<b>FATF Status</b>", cell_style_bold), Paragraph(sanitize_for_pdf(f"{country_details.get('fatf_finding', 'CLEAR')} {country_details.get('fatf_note', '')}"), cell_style)],
+            [Paragraph("<b>EU High-Risk (AML)</b>", cell_style_bold), Paragraph(sanitize_for_pdf(str(country_details.get("eu_high_risk_line", "—"))), cell_style)],
+            [Paragraph("<b>EU Air Safety Banned Airlines</b>", cell_style_bold), Paragraph(sanitize_for_pdf(f"{country_details.get('eu_banned_airlines_count', 0)}: {', '.join((country_details.get('eu_banned_airlines') or [])[:15]) or 'None'}"), cell_style)],
+        ]
+        t_cd = Table(c_rows, colWidths=[150, 373])
+        t_cd.setStyle(TableStyle([
+            ('BACKGROUND', (0,0), (0,-1), colors.HexColor("#ECEFF1")),
+            ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor("#CFD8DC")),
+            ('TOPPADDING', (0,0), (-1,-1), 2.5),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 2.5),
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),
+        ]))
+        story.append(t_cd)
+        story.append(Spacer(1, 10))
+
     if country_risk_hits:
         story.append(Paragraph(sanitize_for_pdf("<b>Section C - Country Risk (FATF Jurisdictions)</b>"), styles["Heading3"]))
         cr_data = [[
@@ -747,6 +828,7 @@ def _build_pdf(
             priority_hits = hits_to_show[:3] # Show up to top 3 hits if only info/weak hits
 
         if priority_hits:
+            priority_hits = priority_hits[:25]
             story.append(Spacer(1, 6))
             story.append(Paragraph(sanitize_for_pdf("<b>Section F - Full Regulatory Records Appendix</b>"), appendix_header_style))
             story.append(Paragraph(sanitize_for_pdf("<i>Structured official publisher disclosures for matching regulatory entries.</i>"), meta_style))
@@ -756,8 +838,12 @@ def _build_pdf(
                 src_list = str(h.get("source_list") or h.get("source") or "regulatory_source")
                 friendly_src = _FRIENDLY_SOURCES.get(src_list.lower(), src_list)
                 rec_id = str(h.get("source_id") or "")
-                rec_payload = get_record(src_list, rec_id) or h
-                sections = build_structured_record_sections(rec_payload, src_list, copy_date=str(h.get("publication_date") or ""))
+                cached_entry = (sections_cache or {}).get((src_list, rec_id))
+                if cached_entry is not None:
+                    rec_payload, sections = cached_entry
+                else:
+                    rec_payload = get_record(src_list, rec_id) or h
+                    sections = build_structured_record_sections(rec_payload, src_list, copy_date=str(h.get("publication_date") or ""))
 
                 pname = format_name_with_translit(h.get("primary_name") or rec_payload.get("name") or "—")
                 mname = format_name_with_translit(h.get("matched_name") or pname)
@@ -870,6 +956,7 @@ def _build_excel(
     include_full_records: bool = True,
     profiles: Optional[List[Dict[str, Any]]] = None,
     risk_rating: Optional[Dict[str, Any]] = None,
+    sections_cache: Optional[Dict[Tuple[str, str], Tuple[Dict[str, Any], Dict[str, Any]]]] = None,
 ) -> None:
     wb = openpyxl.Workbook()
 
@@ -975,6 +1062,25 @@ def _build_excel(
                 c.get("advisory", "—"),
             ])
 
+    # Sheet 5b: Country Regimes Details (for Country checks)
+    country_details = inputs.get("country_details") if isinstance(inputs, dict) else None
+    if isinstance(country_details, dict) and country_details:
+        ws_cd = wb.create_sheet(title="Country Regimes")
+        ws_cd.append(["Domain / Authority", "Status / Type", "Summary / Details"])
+        for cell in ws_cd[1]:
+            cell.font = Font(bold=True)
+            cell.fill = PatternFill(start_color="ECEFF1", end_color="ECEFF1", fill_type="solid")
+        reg_d = country_details.get("regimes_data") or {}
+        exp_d = reg_d.get("export_controls") or {}
+        for lbl, key in (("US OFAC", "us_sanctions"), ("UK FCDO", "uk_sanctions"), ("EU Restrictive Measures", "eu_sanctions"), ("UN Security Council", "un_sanctions")):
+            item = reg_d.get(key) or {}
+            ws_cd.append([lbl, item.get("type", "None"), item.get("summary", "")])
+        ws_cd.append(["US EAR", exp_d.get("us_ear", "Standard"), ""])
+        ws_cd.append(["US ITAR 126.1", exp_d.get("us_itar", "Standard"), ""])
+        ws_cd.append(["FATF", country_details.get("fatf_finding", "CLEAR"), country_details.get("fatf_note", "")])
+        ws_cd.append(["EU High-Risk (AML)", "Yes" if country_details.get("eu_high_risk") else "No", country_details.get("eu_high_risk_line", "")])
+        ws_cd.append(["EU Air Safety Banned Airlines", str(country_details.get("eu_banned_airlines_count", 0)), ", ".join(country_details.get("eu_banned_airlines") or [])])
+
     # Sheet 6: Manual Official Checks
     if manual_checks:
         ws_man = wb.create_sheet(title="Manual Official Checks")
@@ -1004,13 +1110,18 @@ def _build_excel(
         priority_hits = [h for h in hits_to_show if h.get("tier") in ("POTENTIAL_MATCH", "POSSIBLE_MATCH_REVIEW")]
         if not priority_hits:
             priority_hits = hits_to_show[:3]
+        priority_hits = priority_hits[:25]
 
         for h in priority_hits:
             src_list = str(h.get("source_list") or h.get("source") or "regulatory_source")
             friendly_src = _FRIENDLY_SOURCES.get(src_list.lower(), src_list)
             rec_id = str(h.get("source_id") or "")
-            rec_payload = get_record(src_list, rec_id) or h
-            sections = build_structured_record_sections(rec_payload, src_list, copy_date=str(h.get("publication_date") or ""))
+            cached_entry = (sections_cache or {}).get((src_list, rec_id))
+            if cached_entry is not None:
+                _, sections = cached_entry
+            else:
+                rec_payload = get_record(src_list, rec_id) or h
+                sections = build_structured_record_sections(rec_payload, src_list, copy_date=str(h.get("publication_date") or ""))
             for sec_title, items in sections.items():
                 for label, val in items:
                     ws_full.append([friendly_src, rec_id, sec_title, label, val])
@@ -1049,23 +1160,28 @@ def _build_excel(
         for f in risk_rating.get("factors", []):
             ws_rr.append([f.get("layer", ""), f.get("factor", ""), f.get("points", 0), f.get("detail", ""), "", "", "", ""])
 
-    # Column autofit and wrapping on all sheets
+    # Column autofit and wrapping on all sheets (single pass)
+    _wrap_align = Alignment(wrap_text=True, vertical="top")
     for ws in wb.worksheets:
-        for row in ws.iter_rows(min_row=2):
+        col_max_lens: Dict[int, int] = {}
+        for row_idx, row in enumerate(ws.iter_rows(), start=1):
             max_lines = 1
             for cell in row:
-                cell.alignment = Alignment(wrap_text=True, vertical="top")
-                val = str(cell.value or "")
-                lines = val.count("\n") + 1
-                col_letter = openpyxl.utils.get_column_letter(cell.column)
-                col_w = ws.column_dimensions[col_letter].width or 20
-                est = max(lines, int(len(val) / max(col_w, 10)) + 1)
-                if est > max_lines:
-                    max_lines = min(est, 8)
-            ws.row_dimensions[row[0].row].height = max(18, max_lines * 14)
-        for col in ws.columns:
-            max_len = max([len(str(cell.value or '')) for cell in col], default=0)
-            col_letter = openpyxl.utils.get_column_letter(col[0].column)
+                v_str = str(cell.value or "")
+                v_len = len(v_str)
+                c_idx = cell.column
+                if v_len > col_max_lens.get(c_idx, 0):
+                    col_max_lens[c_idx] = v_len
+                if row_idx >= 2:
+                    cell.alignment = _wrap_align
+                    lines = v_str.count("\n") + 1
+                    est = max(lines, int(v_len / 28) + 1)
+                    if est > max_lines:
+                        max_lines = min(est, 8)
+            if row_idx >= 2:
+                ws.row_dimensions[row_idx].height = max(18, max_lines * 14)
+        for c_idx, max_len in col_max_lens.items():
+            col_letter = openpyxl.utils.get_column_letter(c_idx)
             ws.column_dimensions[col_letter].width = min(max(max_len + 2, 12), 45)
 
     wb.save(str(excel_path))
@@ -1086,59 +1202,65 @@ def generate_raw_reports(
     excel_path = reports_dir / f"{base_name}.xlsx"
 
     # 1. Excel Report first (ensures Excel is always available if PDF fails)
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "Raw Search Matches"
-    ws.append(["Source", "Source ID", "Field", "Matched Term", "Snippet / Details"])
-    for cell in ws[1]:
-        cell.font = Font(bold=True)
-        cell.fill = PatternFill(start_color="ECEFF1", end_color="ECEFF1", fill_type="solid")
-    for r in results:
-        ws.append([
-            r.get("source_id", "—"),
-            r.get("entity_id", "—"),
-            r.get("field", "—"),
-            r.get("term", "—"),
-            r.get("snippet", "—"),
-        ])
-    wb.save(str(excel_path))
-
-    # 2. PDF Report & Self-Check
-    try:
-        doc = SimpleDocTemplate(str(pdf_path), pagesize=A4, leftMargin=36, rightMargin=36, topMargin=36, bottomMargin=36)
-        styles = getSampleStyleSheet()
-        raw_title_style = ParagraphStyle('RawH1', parent=styles['Heading1'], fontName='NotoSans', fontSize=15, leading=18, textColor=colors.HexColor("#0F52BA"))
-        raw_notice_style = ParagraphStyle('RawN', parent=styles['Normal'], fontName='NotoSans', fontSize=7, leading=9, textColor=colors.HexColor("#B71C1C"))
-        raw_body_style = ParagraphStyle('RawB', parent=styles['Normal'], fontName='NotoSans', fontSize=8.5, leading=11)
-        story = [
-            Paragraph(sanitize_for_pdf(f"<b>{APP_NAME} — {MAIN_TITLE} Raw Search Audit Report</b>"), raw_title_style),
-            Spacer(1, 4),
-            Paragraph(sanitize_for_pdf(NOTICE_TEXT), raw_notice_style),
-            Spacer(1, 10),
-            Paragraph(sanitize_for_pdf(f"<b>Query:</b> {format_name_with_translit(query)} | <b>Total Matches:</b> {len(results)} | <b>Options:</b> {options}"), raw_body_style),
-            Spacer(1, 10),
-        ]
-        t_data = [["Source", "Source ID", "Field", "Matched Term", "Snippet / Details"]]
-        for r in results[:100]:
-            t_data.append([
+    def _write_raw_excel(tmp_xl: Path) -> None:
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Raw Search Matches"
+        ws.append(["Source", "Source ID", "Field", "Matched Term", "Snippet / Details"])
+        for cell in ws[1]:
+            cell.font = Font(bold=True)
+            cell.fill = PatternFill(start_color="ECEFF1", end_color="ECEFF1", fill_type="solid")
+        for r in results:
+            ws.append([
                 r.get("source_id", "—"),
                 r.get("entity_id", "—"),
                 r.get("field", "—"),
                 r.get("term", "—"),
-                Paragraph(sanitize_for_pdf(str(r.get("snippet", "—"))[:200]), raw_body_style),
+                r.get("snippet", "—"),
             ])
-        t = Table(t_data, colWidths=[80, 80, 70, 90, 203], repeatRows=1)
-        t.setStyle(TableStyle([
-            ('BACKGROUND', (0,0), (-1,0), colors.HexColor("#ECEFF1")),
-            ('FONTNAME', (0,0), (-1,0), 'NotoSans'),
-            ('FONTSIZE', (0,0), (-1,-1), 8),
-            ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor("#CFD8DC")),
-            ('TOPPADDING', (0,0), (-1,-1), 3),
-            ('BOTTOMPADDING', (0,0), (-1,-1), 3),
-        ]))
-        story.append(t)
-        doc.build(story)
-        _self_check_pdf(pdf_path, query, [])
+        wb.save(str(tmp_xl))
+
+    _atomic_write_file(excel_path, _write_raw_excel)
+
+    # 2. PDF Report & Self-Check
+    try:
+        def _write_raw_pdf(tmp_pdf: Path) -> None:
+            doc = SimpleDocTemplate(str(tmp_pdf), pagesize=A4, leftMargin=36, rightMargin=36, topMargin=36, bottomMargin=36)
+            styles = getSampleStyleSheet()
+            raw_title_style = ParagraphStyle('RawH1', parent=styles['Heading1'], fontName='NotoSans', fontSize=15, leading=18, textColor=colors.HexColor("#0F52BA"))
+            raw_notice_style = ParagraphStyle('RawN', parent=styles['Normal'], fontName='NotoSans', fontSize=7, leading=9, textColor=colors.HexColor("#B71C1C"))
+            raw_body_style = ParagraphStyle('RawB', parent=styles['Normal'], fontName='NotoSans', fontSize=8.5, leading=11)
+            story = [
+                Paragraph(sanitize_for_pdf(f"<b>{APP_NAME} — {MAIN_TITLE} Raw Search Audit Report</b>"), raw_title_style),
+                Spacer(1, 4),
+                Paragraph(sanitize_for_pdf(NOTICE_TEXT), raw_notice_style),
+                Spacer(1, 10),
+                Paragraph(sanitize_for_pdf(f"<b>Query:</b> {format_name_with_translit(query)} | <b>Total Matches:</b> {len(results)} | <b>Options:</b> {options}"), raw_body_style),
+                Spacer(1, 10),
+            ]
+            t_data = [["Source", "Source ID", "Field", "Matched Term", "Snippet / Details"]]
+            for r in results[:100]:
+                t_data.append([
+                    r.get("source_id", "—"),
+                    r.get("entity_id", "—"),
+                    r.get("field", "—"),
+                    r.get("term", "—"),
+                    Paragraph(sanitize_for_pdf(str(r.get("snippet", "—"))[:200]), raw_body_style),
+                ])
+            t = Table(t_data, colWidths=[80, 80, 70, 90, 203], repeatRows=1)
+            t.setStyle(TableStyle([
+                ('BACKGROUND', (0,0), (-1,0), colors.HexColor("#ECEFF1")),
+                ('FONTNAME', (0,0), (-1,0), 'NotoSans'),
+                ('FONTSIZE', (0,0), (-1,-1), 8),
+                ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor("#CFD8DC")),
+                ('TOPPADDING', (0,0), (-1,-1), 3),
+                ('BOTTOMPADDING', (0,0), (-1,-1), 3),
+            ]))
+            story.append(t)
+            doc.build(story)
+            _self_check_pdf(tmp_pdf, query, [])
+
+        _atomic_write_file(pdf_path, _write_raw_pdf)
     except Exception as e:
         tb = traceback.format_exc()
         raise ReportGenerationError(f"Raw Search PDF Report generation failed: {e}", excel_path=excel_path, details=tb) from e

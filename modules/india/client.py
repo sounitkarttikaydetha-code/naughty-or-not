@@ -88,6 +88,27 @@ def score_match(query: str, target: str) -> Tuple[bool, float]:
         ratio = len(t_tokens) / len(q_tokens)
         return True, 0.75 + 0.15 * ratio
 
+    # 2b. Single adjacent-transposition or >=0.90 typo token match when >= 2 tokens and all other tokens match
+    if len(q_tokens) >= 2 and len(t_tokens) >= len(q_tokens):
+        import difflib
+        def _tok_fuzzy(a: str, b: str) -> bool:
+            if len(a) < 5 or len(b) < 5 or a + "n" == b or b + "n" == a:
+                return False
+            if len(a) == len(b) and a != b:
+                diffs = [i for i in range(len(a)) if a[i] != b[i]]
+                if len(diffs) == 2 and diffs[1] == diffs[0] + 1 and a[diffs[0]] == b[diffs[1]] and a[diffs[1]] == b[diffs[0]]:
+                    return True
+            return difflib.SequenceMatcher(None, a, b).ratio() >= 0.90
+
+        unmatched_q = [qt for qt in q_tokens if qt not in t_set]
+        unmatched_t = [tt for tt in t_tokens if tt not in q_set]
+        if (
+            len(unmatched_q) == 1
+            and any(_tok_fuzzy(unmatched_q[0], tt) for tt in unmatched_t)
+            and any(qt in t_distinctive for qt in q_tokens if qt in t_set)
+        ):
+            return True, 0.78 if len(q_tokens) == len(t_tokens) else 0.76
+
     # 3. Core distinctive phrase match (require >= 2 distinctive tokens on both sides)
     if len(q_distinctive) >= 2 and len(t_distinctive) >= 2:
         q_phrase = " ".join(q_distinctive)
@@ -163,7 +184,7 @@ class IndiaClient:
 
         candidate_lists = []
         st = search_type.upper()
-        if st in ["ALL", "ORGANIZATION", "COMPANY", "ENTITY"]:
+        if st in ["ALL", "ORGANIZATION", "ORGANISATION", "COMPANY", "ENTITY"]:
             candidate_lists.extend(self.first_schedule.get("entities", []))
             candidate_lists.extend(self.unlawful_associations.get("entities", []))
         if st in ["ALL", "INDIVIDUAL", "PERSON"]:

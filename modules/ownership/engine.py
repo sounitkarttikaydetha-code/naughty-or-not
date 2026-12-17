@@ -440,7 +440,7 @@ class UBOEngine:
     def generate_ubo_evidence_pack(self, result: UBOResult, output_dir: Optional[Path] = None) -> Tuple[Path, Path]:
         """Evidence pack generation: combined PDF dossier and Excel round-trip workbook."""
         from modules.ownership.importer import export_ownership_workbook
-        from modules.reporting.generator import generate_reports
+        from modules.reporting.generator import generate_reports, ReportGenerationError
 
         out_dir = output_dir or (get_logs_dir().parent / "reports")
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -451,22 +451,27 @@ class UBOEngine:
         excel_path = out_dir / f"ClearanceCheck_UBO_{safe_target}_{stamp}.xlsx"
         export_ownership_workbook(result, excel_path)
 
-        pdf_path, _ = generate_reports(
-            search_type="ownership",
-            inputs={"query": result.target_name, "ubo_result": {
-                "target_name": result.target_name,
-                "ofac_verdict": result.ofac_verdict,
-                "eu_verdict": result.eu_verdict,
-                "uk_verdict": result.uk_verdict,
-                "undisclosed_ownership_pct": result.undisclosed_ownership_pct,
-                "active_rules": self.config,
-            }},
-            overall_banner="UBO_ANALYSIS_COMPLETE",
-            source_statuses=[],
-            sanctions_hits=[],
-            aviation_hits=[],
-            country_risk_hits=[],
-        )
+        try:
+            pdf_path, _ = generate_reports(
+                search_type="ownership",
+                inputs={"query": result.target_name, "ubo_result": {
+                    "target_name": result.target_name,
+                    "ofac_verdict": result.ofac_verdict,
+                    "eu_verdict": result.eu_verdict,
+                    "uk_verdict": result.uk_verdict,
+                    "undisclosed_ownership_pct": result.undisclosed_ownership_pct,
+                    "active_rules": self.config,
+                }},
+                overall_banner="UBO_ANALYSIS_COMPLETE",
+                source_statuses=[],
+                sanctions_hits=[],
+                aviation_hits=[],
+                country_risk_hits=[],
+                risk_rating=getattr(result, "risk_rating", None),
+            )
+        except ReportGenerationError as rge:
+            rge.excel_path = excel_path
+            raise
 
         return pdf_path, excel_path
 

@@ -21,9 +21,13 @@ import time
 import zipfile
 from pathlib import Path
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from playwright.sync_api import sync_playwright, Page
 
-BASE_URL = os.environ.get("STRESS_URL", "http://127.0.0.1:8510")
+BASE_URL = os.environ.get("STRESS_URL", "http://127.0.0.1:8517")
 SEED = 20261217
 
 VALID_NAMES_PERSON = [
@@ -60,17 +64,26 @@ def _has_streamlit_error(page: Page) -> str | None:
     return None
 
 
-def _wait_streamlit_idle(page: Page, timeout_ms: int = 20000) -> None:
-    """Wait until Streamlit's running indicator disappears."""
+def _wait_streamlit_idle(page: Page, timeout_ms: int = 25000) -> None:
+    """Wait until Streamlit's running indicator/spinner disappears."""
+    time.sleep(0.35)
     deadline = time.time() + timeout_ms / 1000.0
     while time.time() < deadline:
         running = page.locator("[data-testid='stStatusWidget']")
-        if running.count() == 0:
+        spinner = page.locator("[data-testid='stSpinner']")
+        is_running = False
+        if running.count() > 0:
+            try:
+                txt = running.first.inner_text(timeout=500).strip().lower()
+                if "running" in txt or running.first.is_visible():
+                    is_running = True
+            except Exception:
+                pass
+        if spinner.count() > 0 and spinner.first.is_visible():
+            is_running = True
+        if not is_running:
             return
-        txt = running.first.inner_text().strip().lower()
-        if "running" not in txt:
-            return
-        time.sleep(0.15)
+        time.sleep(0.2)
 
 
 def _accept_terms_if_present(page: Page) -> None:
@@ -79,7 +92,7 @@ def _accept_terms_if_present(page: Page) -> None:
     if chk.count() > 0 and chk.first.is_visible():
         chk.first.click()
         btn = page.get_by_role("button", name="Continue to App", exact=False)
-        for _ in range(20):
+        for _ in range(60):
             if btn.count() > 0 and btn.first.is_enabled():
                 btn.first.click()
                 time.sleep(1.0)
@@ -88,7 +101,7 @@ def _accept_terms_if_present(page: Page) -> None:
             time.sleep(0.25)
     for label in ("I Accept", "Accept", "Acknowledge", "Continue", "Agree"):
         btn = page.get_by_role("button", name=label)
-        if btn.count() > 0 and btn.first.is_visible():
+        if btn.count() > 0 and btn.first.is_visible() and btn.first.is_enabled():
             btn.first.click()
             time.sleep(0.5)
             _wait_streamlit_idle(page)
@@ -230,13 +243,15 @@ def run_stress() -> int:
                         opt = page.get_by_role("option", name=stype, exact=True)
                         if opt.count() > 0:
                             opt.first.click()
-                            time.sleep(0.15)
-                            _wait_streamlit_idle(page, 10000)
+                            time.sleep(0.8)
+                            _wait_streamlit_idle(page, 15000)
 
-                    # Fill primary input
+                    # Fill primary input (ensure i==1 uses a guaranteed listed entity so full record & exports appear)
                     txt_inputs = page.locator("[data-testid='stTextInput'] input:visible")
                     if txt_inputs.count() > 0:
-                        if stype == "Person":
+                        if i == 1:
+                            q = "Sberbank"
+                        elif stype == "Person":
                             q = rng.choice(VALID_NAMES_PERSON)
                         elif stype == "Organisation":
                             q = rng.choice(VALID_NAMES_ORG)
@@ -251,33 +266,50 @@ def run_stress() -> int:
                         txt_inputs.first.fill(q)
                         if stype == "Vessel" and txt_inputs.count() > 1:
                             txt_inputs.nth(1).fill(imo)
+                        txt_inputs.first.press("Tab")
 
                     # Click Screen Entity button
                     sbtn = page.locator("button:visible", has_text="Screen Entity")
                     if sbtn.count() > 0:
                         sbtn.first.click()
-                        _wait_streamlit_idle(page, 25000)
+                        time.sleep(0.8)
+                        _wait_streamlit_idle(page, 30000)
                         stats["name_checks"] += 1
                     if i % 25 == 0:
                         print(f"  Journey 1 progress: {i}/105 (name_checks={stats['name_checks']})", flush=True)
 
                     # Every 20th run, open Show full record & check downloads if present
                     if i % 20 == 1:
-                        rec_btn = page.get_by_text("Show full record", exact=False)
-                        if rec_btn.count() > 0 and rec_btn.first.is_visible():
+                        deadline_q = time.time() + 35.0
+                        while time.time() < deadline_q:
+                            body_q = page.locator("body").inner_text()
+                            has_settled = page.locator("button:visible", has_text="Stop").count() == 0
+                            if stype == "Country":
+                                if has_settled and "Sanctions Regimes" in body_q and q.lower() in body_q.lower():
+                                    break
+                            else:
+                                if has_settled and ("Inputs:" in body_q or "Section A" in body_q) and q.lower() in body_q.lower():
+                                    break
+                            time.sleep(0.25)
+                        _wait_streamlit_idle(page, 25000)
+                        page.locator("button:visible", has_text="Download PDF Report").wait_for(state="visible", timeout=25000)
+                        rec_btn = page.locator("summary:visible", has_text="Show full record")
+                        if rec_btn.count() > 0:
                             rec_btn.first.click()
-                            _wait_streamlit_idle(page, 10000)
+                            _wait_streamlit_idle(page, 25000)
                             stats["full_records_opened"] += 1
 
                         for dl_label, magic in (("PDF", b"%PDF"), ("Excel", b"PK")):
-                            dl_btn = page.locator("button:visible", has_text=dl_label)
-                            if dl_btn.count() > 0 and dl_btn.first.is_visible():
+                            dl_btn = page.locator("button:visible", has_text=f"Download {dl_label}")
+                            if dl_btn.count() > 0:
                                 try:
-                                    with page.expect_download(timeout=10000) as dl_info:
+                                    with page.expect_download(timeout=15000) as dl_info:
                                         dl_btn.first.click()
                                     dl = dl_info.value
-                                    dl_path = tmp / f"dl_{i}_{dl_label}"
+                                    ext = "pdf" if dl_label == "PDF" else "xlsx"
+                                    dl_path = tmp / f"dl_{i}_{dl_label}.{ext}"
                                     dl.save_as(dl_path)
+                                    time.sleep(0.3)
                                     head = dl_path.read_bytes()[:4]
                                     if not head.startswith(magic):
                                         failures.append(f"Export {dl_label} bad magic {head!r} on run {i}")
@@ -292,30 +324,69 @@ def run_stress() -> int:
                 except Exception as ex:
                     failures.append(f"Journey 1 run {i} ({stype}) exception: {ex}")
 
+            print(f"Journey 1 done: {stats}", flush=True)
             # --- Journey 2: Ownership check (Excel + Word) ---
-            print("Running Journey 2 (Ownership check Excel & Word)...")
-            own_tab = page.get_by_role("tab", name="Ownership check")
-            if own_tab.count() > 0:
-                own_tab.first.click()
-                _wait_streamlit_idle(page, 10000)
-                for idx, fpath in enumerate([kyc_xlsx, kyc_docx] * 2):
-                    try:
-                        fu = page.locator("[data-testid='stFileUploader'] input[type='file']")
-                        if fu.count() > 0:
-                            fu.first.set_input_files(str(fpath))
-                            _wait_streamlit_idle(page, 20000)
-                            stats["ownership_runs"] += 1
-                        err = _has_streamlit_error(page)
-                        if err:
-                            failures.append(f"Ownership valid upload {fpath.name}: {err}")
-                    except Exception as ex:
-                        failures.append(f"Ownership valid upload {fpath.name} exception: {ex}")
+            print("Running Journey 2 (Ownership check Excel & Word)...", flush=True)
+            page.goto(f"{BASE_URL}?autorun=true&tab=ownership", wait_until="domcontentloaded", timeout=30000)
+            page.wait_for_selector("[role='tab']", timeout=30000)
+            time.sleep(1.5)
+            # Accept Ownership Privacy Notice gate if present
+            priv_chk = page.locator("label", has_text="I confirm authorised compliance use")
+            try:
+                priv_chk.first.wait_for(state="visible", timeout=15000)
+            except Exception:
+                pass
+            if priv_chk.count() > 0 and priv_chk.first.is_visible():
+                priv_chk.first.scroll_into_view_if_needed()
+                priv_chk.first.click()
+                proc_btn = page.get_by_role("button", name="Proceed to Ownership Check", exact=False)
+                for _ in range(40):
+                    if proc_btn.count() > 0 and proc_btn.first.is_enabled():
+                        proc_btn.first.click()
+                        time.sleep(1.5)
+                        _wait_streamlit_idle(page, 20000)
+                        break
+                    time.sleep(0.25)
+            xl_tab = page.get_by_role("tab", name="Excel Upload & Preview")
+            xl_tab.wait_for(state="visible", timeout=30000)
+            if xl_tab.is_visible():
 
-                # Malicious uploads
+                # Excel upload
+                try:
+                    page.get_by_role("tab", name="Excel Upload & Preview").click()
+                    _wait_streamlit_idle(page, 10000)
+                    fu_xl = page.locator("[data-testid='stFileUploader']:visible input[type='file']").first
+                    fu_xl.set_input_files(str(kyc_xlsx))
+                    _wait_streamlit_idle(page, 20000)
+                    stats["ownership_runs"] += 1
+                    err = _has_streamlit_error(page)
+                    if err:
+                        failures.append(f"Ownership valid Excel upload: {err}")
+                except Exception as ex:
+                    failures.append(f"Ownership valid Excel upload exception: {ex}")
+
+                # Word upload
+                try:
+                    w_tab = page.get_by_role("tab", name="Word (.docx) Import")
+                    w_tab.click()
+                    _wait_streamlit_idle(page, 10000)
+                    fu_doc = page.locator("[data-testid='stFileUploader']:visible input[type='file']").first
+                    fu_doc.set_input_files(str(kyc_docx))
+                    _wait_streamlit_idle(page, 20000)
+                    stats["ownership_runs"] += 1
+                    err = _has_streamlit_error(page)
+                    if err:
+                        failures.append(f"Ownership valid Word upload: {err}")
+                except Exception as ex:
+                    failures.append(f"Ownership valid Word upload exception: {ex}")
+
+                # Switch back to Excel uploader for malicious uploads
+                page.get_by_role("tab", name="Excel Upload & Preview").click()
+                _wait_streamlit_idle(page, 10000)
                 for label, mpath in malicious.items():
                     stats["break_attempts"] += 1
                     try:
-                        fu = page.locator("[data-testid='stFileUploader'] input[type='file']")
+                        fu = page.locator("[data-testid='stFileUploader']:visible input[type='file']")
                         if fu.count() > 0:
                             fu.first.set_input_files(str(mpath))
                             _wait_streamlit_idle(page, 20000)
@@ -323,7 +394,6 @@ def run_stress() -> int:
                         if err:
                             failures.append(f"Malicious upload {label} caused Streamlit exception: {err}")
                     except Exception as ex:
-                        # 100MB file may be rejected by browser/Streamlit size limit cleanly
                         if "huge_100mb" not in label:
                             failures.append(f"Malicious upload {label} unexpected error: {ex}")
 
@@ -412,6 +482,31 @@ def run_stress() -> int:
             context.set_offline(False)
 
             browser.close()
+
+    # Mid-save subprocess kill test
+    import subprocess
+    stats["break_attempts"] += 1
+    proc = subprocess.Popen(
+        [sys.executable, "-c", "import sys; sys.path.insert(0, '.'); from modules.reporting.generator import generate_reports; generate_reports('Organisation', {'name': 'Sberbank'}, 'CHECK', [], [], skip_self_check=True)"],
+        cwd=str(PROJECT_ROOT),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    time.sleep(0.25)
+    proc.kill()
+    proc.wait(timeout=5)
+    # Verify a subsequent clean report save succeeds without corruption
+    from modules.reporting.generator import generate_reports
+    pdf_ok, xlsx_ok = generate_reports("Organisation", {"name": "Sberbank"}, "CHECK", [], [], skip_self_check=True)
+    if not (pdf_ok.is_file() and pdf_ok.read_bytes().startswith(b"%PDF") and xlsx_ok.is_file() and xlsx_ok.read_bytes().startswith(b"PK")):
+        failures.append("Post-kill report recovery failed")
+
+    if stats["full_records_opened"] == 0:
+        failures.append("No full records were opened in browser")
+    if stats["exports_checked"] == 0:
+        failures.append("No PDF/Excel exports were downloaded in browser")
+    if stats["ownership_runs"] == 0:
+        failures.append("No ownership uploads ran in browser")
 
     print("STRESS STATS:", stats)
     print("FAILURES COUNT:", len(failures))

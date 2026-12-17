@@ -11,6 +11,7 @@ Renders the 'Ownership check' tab:
 """
 
 import io
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 import streamlit as st
@@ -78,6 +79,8 @@ def render_ownership_tab():
                     file_name="clearance_check_ownership_template.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     use_container_width=True,
+                    key="dl_ubo_template",
+                    on_click="ignore",
                 )
     with c_top2:
         if st.button("Load Example: Alpha Ground Services (Worked Example 4)", use_container_width=True):
@@ -393,5 +396,74 @@ def render_ownership_tab():
         st.caption(f"Prepared by **{last_res.prepared_by}** at **{last_res.prepared_at}**")
 
         if st.button("Generate UBO Evidence Pack (PDF + Excel)", use_container_width=True):
-            p_pdf, p_xlsx = UBOEngine().generate_ubo_evidence_pack(last_res)
-            st.success(f"Evidence pack generated!\n\n- PDF: `{p_pdf.name}`\n- Excel: `{p_xlsx.name}`")
+            import json as _json
+            from datetime import datetime as _dt, timezone as _tz
+            from modules.reporting.generator import ReportGenerationError
+            with st.spinner("Preparing report…"):
+                try:
+                    p_pdf, p_xlsx = UBOEngine().generate_ubo_evidence_pack(last_res)
+                    st.session_state["ubo_evidence_pack"] = {
+                        "pdf_path": str(p_pdf),
+                        "excel_path": str(p_xlsx),
+                        "pdf_bytes": p_pdf.read_bytes() if p_pdf.is_file() else None,
+                        "excel_bytes": p_xlsx.read_bytes() if p_xlsx.is_file() else None,
+                        "pdf_error": None,
+                        "uid": str(time.time_ns()),
+                    }
+                except ReportGenerationError as rge:
+                    xl_p = rge.excel_path
+                    st.session_state["ubo_evidence_pack"] = {
+                        "pdf_path": None,
+                        "excel_path": str(xl_p) if xl_p else None,
+                        "pdf_bytes": None,
+                        "excel_bytes": Path(xl_p).read_bytes() if (xl_p and Path(xl_p).is_file()) else None,
+                        "pdf_error": {
+                            "message": rge.message,
+                            "target": getattr(last_res, "target_name", ""),
+                            "timestamp": _dt.now(_tz.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+                        },
+                        "uid": str(time.time_ns()),
+                    }
+
+        ubo_pack = st.session_state.get("ubo_evidence_pack")
+        if ubo_pack:
+            if ubo_pack.get("pdf_error"):
+                st.error("PDF report generation failed. An Excel report is available below.")
+                with st.expander("Copy details for IT", expanded=False):
+                    pe = ubo_pack["pdf_error"]
+                    st.code(
+                        f"Target: {pe.get('target', '')}\n"
+                        f"Timestamp: {pe.get('timestamp', '')}\n"
+                        f"Diagnostic: {pe.get('message', '')}",
+                        language="",
+                    )
+            else:
+                st.success(
+                    f"Evidence pack generated!\n\n"
+                    f"- PDF: `{Path(ubo_pack['pdf_path']).name}`\n"
+                    f"- Excel: `{Path(ubo_pack['excel_path']).name}`"
+                )
+            u_uid = ubo_pack.get("uid", "ubo")
+            uc1, uc2 = st.columns(2)
+            with uc1:
+                if ubo_pack.get("pdf_bytes"):
+                    st.download_button(
+                        "Download PDF Report",
+                        data=ubo_pack["pdf_bytes"],
+                        file_name=Path(ubo_pack["pdf_path"]).name,
+                        mime="application/pdf",
+                        key=f"dl_ubo_pdf_{u_uid}",
+                        on_click="ignore",
+                        use_container_width=True,
+                    )
+            with uc2:
+                if ubo_pack.get("excel_bytes"):
+                    st.download_button(
+                        "Download Excel Report",
+                        data=ubo_pack["excel_bytes"],
+                        file_name=Path(ubo_pack["excel_path"]).name,
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        key=f"dl_ubo_xl_{u_uid}",
+                        on_click="ignore",
+                        use_container_width=True,
+                    )
