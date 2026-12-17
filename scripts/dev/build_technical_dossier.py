@@ -29,8 +29,26 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 DELIVERABLES_DIR = PROJECT_ROOT / "deliverables"
 DELIVERABLES_DIR.mkdir(parents=True, exist_ok=True)
-DOCX_PATH = DELIVERABLES_DIR / "EA_Technical_Dossier_v1.2.3.docx"
-DOCX_PATH_V121 = DELIVERABLES_DIR / "EA_Technical_Dossier_v1.2.3.docx"
+def _resolve_version_tag() -> str:
+    import subprocess
+    try:
+        tag = subprocess.check_output(
+            ["git", "describe", "--tags", "--abbrev=0"],
+            cwd=PROJECT_ROOT,
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        if tag:
+            return tag
+    except Exception:
+        pass
+    from modules.reporting.logger import APP_VERSION as _LOG_VER
+    return f"v{_LOG_VER}"
+
+
+_VER_TAG = _resolve_version_tag()
+DOCX_PATH = DELIVERABLES_DIR / f"EA_Technical_Dossier_{_VER_TAG}.docx"
+DOCX_PATH_V121 = DOCX_PATH
 DIAGRAMS_DIR = PROJECT_ROOT / "docs" / "diagrams"
 
 NAVY = RGBColor(15, 82, 186)     # #0F52BA
@@ -179,7 +197,7 @@ def generate_dossier_from_inventory(inventory: dict, evidence: dict):
 
     p_sub = doc.add_paragraph()
     p_sub.paragraph_format.space_after = Pt(4)
-    r_sub = p_sub.add_run("Product: Clearance Check | Main Interface: Sanction checK | Version: v1.2.1 | Date: 10 Nov 2026")
+    r_sub = p_sub.add_run(f"Product: Clearance Check | Main Interface: Sanction checK | Version: {_VER_TAG}")
     r_sub.font.name = "Arial"
     r_sub.font.size = Pt(10.5)
     r_sub.font.color.rgb = SLATE

@@ -1,0 +1,281 @@
+# Official Per-Source Capability Register (live-tested 2026-12-17)
+# Only entries with status: confirmed may be used as automated triggers.
+
+sources:
+  us_ofac:
+    poll_interval_hours: 6
+    api:
+      url: https://sanctionslistservice.ofac.treas.gov/api/publicationpreview/exports/sdn.csv
+      doc_url: https://ofac.treasury.gov/sanctions-list-service
+      status: confirmed
+      last_verified: "2026-12-17"
+    delta:
+      url: https://sanctionslistservice.ofac.treas.gov/api/publicationpreview/exports/sdn_delta.csv
+      doc_url: https://ofac.treasury.gov/sanctions-list-service
+      status: confirmed
+      last_verified: "2026-12-17"
+    checksum:
+      url: https://sanctionslistservice.ofac.treas.gov/api/publicationpreview/exports/sdn.csv.sha256
+      doc_url: https://ofac.treasury.gov/sanctions-list-service
+      status: confirmed
+      last_verified: "2026-12-17"
+    alert_feed:
+      url: ""
+      doc_url: https://ofac.treasury.gov/recent-actions
+      status: none
+      notes: "OFAC RSS feed was retired in Feb 2025; use Recent Actions change detection."
+      last_verified: "2026-12-17"
+    change_detection:
+      url: https://ofac.treasury.gov/recent-actions
+      doc_url: https://ofac.treasury.gov/recent-actions
+      status: confirmed
+      always_on: true
+      last_verified: "2026-12-17"
+    live_test:
+      http_status: 200
+      content_type: text/html
+      latest_item_date: "2026-12-17"
+      items_change_over_time: true
+
+  us_csl:
+    poll_interval_hours: 6
+    api:
+      url: https://api.trade.gov/gateway/v1/consolidated_screening_list/search
+      doc_url: https://www.trade.gov/consolidated-screening-list
+      requires_key_env: TRADE_GOV_API_KEY
+      status: confirmed
+      last_verified: "2026-12-17"
+    delta:
+      url: ""
+      doc_url: https://www.trade.gov/consolidated-screening-list
+      status: self_computed
+      last_verified: "2026-12-17"
+    checksum:
+      url: ""
+      doc_url: https://www.trade.gov/consolidated-screening-list
+      status: none
+      last_verified: "2026-12-17"
+    alert_feed:
+      url: "https://www.federalregister.gov/api/v1/documents.json?conditions[agencies][]=industry-and-security-bureau&per_page=10"
+      doc_url: https://www.federalregister.gov/developers/documentation/api/v1
+      status: confirmed
+      filter_keywords: ["entity list", "denied persons", "unverified", "military end user", "sanctions", "export"]
+      last_verified: "2026-12-17"
+    change_detection:
+      url: https://www.trade.gov/consolidated-screening-list
+      doc_url: https://www.trade.gov/consolidated-screening-list
+      status: confirmed
+      always_on: true
+      last_verified: "2026-12-17"
+    live_test:
+      http_status: 200
+      content_type: application/json
+      latest_item_date: "2026-12-16"
+      items_change_over_time: true
+
+  uk_csl:
+    poll_interval_hours: 6
+    api:
+      url: https://www.gov.uk/api/content/government/publications/the-uk-sanctions-list
+      doc_url: https://www.gov.uk/government/publications/the-uk-sanctions-list
+      status: confirmed
+      last_verified: "2026-12-17"
+    delta:
+      url: ""
+      doc_url: https://www.gov.uk/government/publications/the-uk-sanctions-list
+      status: self_computed
+      last_verified: "2026-12-17"
+    checksum:
+      url: ""
+      doc_url: https://www.gov.uk/government/publications/the-uk-sanctions-list
+      status: none
+      last_verified: "2026-12-17"
+    alert_feed:
+      url: https://www.gov.uk/government/organisations/office-of-financial-sanctions-implementation.atom
+      doc_url: https://www.gov.uk/government/organisations/office-of-financial-sanctions-implementation
+      status: confirmed
+      fallback_unconfirmed_url: https://www.gov.uk/government/publications/the-uk-sanctions-list.atom
+      notes: "Publication Atom returned HTTP 404 on 2026-12-17; OFSI organisation Atom confirmed HTTP 200."
+      last_verified: "2026-12-17"
+    change_detection:
+      url: https://www.gov.uk/api/content/government/publications/the-uk-sanctions-list
+      doc_url: https://www.gov.uk/government/publications/the-uk-sanctions-list
+      status: confirmed
+      always_on: true
+      last_verified: "2026-12-17"
+    live_test:
+      http_status: 200
+      content_type: application/atom+xml
+      latest_item_date: "2026-12-16"
+      items_change_over_time: true
+
+  eu_csl:
+    poll_interval_hours: 6
+    api:
+      url: ""
+      doc_url: https://data.europa.eu/data/datasets/consolidated-list-of-sanctions
+      status: none
+      last_verified: "2026-12-17"
+    delta:
+      url: ""
+      doc_url: https://data.europa.eu/data/datasets/consolidated-list-of-sanctions
+      status: self_computed
+      last_verified: "2026-12-17"
+    checksum:
+      url: ""
+      doc_url: https://data.europa.eu/data/datasets/consolidated-list-of-sanctions
+      status: none
+      last_verified: "2026-12-17"
+    alert_feed:
+      url: https://webgate.ec.europa.eu/fsd/fsf/public/rss
+      doc_url: https://data.europa.eu/data/datasets/consolidated-list-of-sanctions
+      status: unconfirmed
+      notes: "Returned text/html instead of RSS XML on 2026-12-17; using change detection."
+      last_verified: "2026-12-17"
+    change_detection:
+      url: https://data.europa.eu/data/datasets/consolidated-list-of-sanctions
+      doc_url: https://data.europa.eu/data/datasets/consolidated-list-of-sanctions
+      status: confirmed
+      always_on: true
+      last_verified: "2026-12-17"
+    live_test:
+      http_status: 200
+      content_type: text/html
+      latest_item_date: ""
+      items_change_over_time: true
+
+  un_csl:
+    poll_interval_hours: 6
+    api:
+      url: ""
+      doc_url: https://main.un.org/securitycouncil/en/content/un-sc-consolidated-list
+      status: none
+      last_verified: "2026-12-17"
+    delta:
+      url: ""
+      doc_url: https://main.un.org/securitycouncil/en/content/un-sc-consolidated-list
+      status: self_computed
+      last_verified: "2026-12-17"
+    checksum:
+      url: ""
+      doc_url: https://main.un.org/securitycouncil/en/content/un-sc-consolidated-list
+      status: none
+      last_verified: "2026-12-17"
+    alert_feed:
+      url: https://press.un.org/en/rss.xml
+      doc_url: https://press.un.org/en/rss.xml
+      status: confirmed
+      filter_keywords: ["sanctions committee", "adds", "removes", "amends"]
+      last_verified: "2026-12-17"
+    change_detection:
+      url: https://www.un.org/securitycouncil/sanctions/consolidated
+      doc_url: https://main.un.org/securitycouncil/en/content/un-sc-consolidated-list
+      status: confirmed
+      always_on: true
+      last_verified: "2026-12-17"
+    live_test:
+      http_status: 200
+      content_type: application/rss+xml
+      latest_item_date: "2026-12-16"
+      items_change_over_time: true
+
+  in_mha_first_schedule:
+    poll_interval_hours: 6
+    api: {url: "", doc_url: "https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division", status: none, last_verified: "2026-12-17"}
+    delta: {url: "", doc_url: "https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division", status: self_computed, last_verified: "2026-12-17"}
+    checksum: {url: "", doc_url: "https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division", status: none, last_verified: "2026-12-17"}
+    alert_feed:
+      url: https://www.rbi.org.in/notifications_rss.xml
+      doc_url: https://www.rbi.org.in/Scripts/rss.aspx
+      status: confirmed
+      filter_keywords: ["uapa", "section 35", "designation of terrorist"]
+      last_verified: "2026-12-17"
+    change_detection: {url: "https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division", doc_url: "https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division", status: confirmed, always_on: true, last_verified: "2026-12-17"}
+    live_test: {http_status: 200, content_type: text/xml, latest_item_date: "2026-12-17", items_change_over_time: true}
+
+  in_mha_fourth_schedule:
+    poll_interval_hours: 6
+    api: {url: "", doc_url: "https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division", status: none, last_verified: "2026-12-17"}
+    delta: {url: "", doc_url: "https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division", status: self_computed, last_verified: "2026-12-17"}
+    checksum: {url: "", doc_url: "https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division", status: none, last_verified: "2026-12-17"}
+    alert_feed:
+      url: https://www.rbi.org.in/notifications_rss.xml
+      doc_url: https://www.rbi.org.in/Scripts/rss.aspx
+      status: confirmed
+      filter_keywords: ["uapa", "section 35", "designation of terrorist"]
+      last_verified: "2026-12-17"
+    change_detection: {url: "https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division", doc_url: "https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division", status: confirmed, always_on: true, last_verified: "2026-12-17"}
+    live_test: {http_status: 200, content_type: text/xml, latest_item_date: "2026-12-17", items_change_over_time: true}
+
+  in_mha_unlawful_assoc:
+    poll_interval_hours: 6
+    api: {url: "", doc_url: "https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division", status: none, last_verified: "2026-12-17"}
+    delta: {url: "", doc_url: "https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division", status: self_computed, last_verified: "2026-12-17"}
+    checksum: {url: "", doc_url: "https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division", status: none, last_verified: "2026-12-17"}
+    alert_feed:
+      url: https://www.pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3
+      doc_url: https://www.pib.gov.in/
+      status: confirmed
+      filter_keywords: ["ministry of home affairs", "uapa", "unlawful", "section 35", "terrorist"]
+      last_verified: "2026-12-17"
+    change_detection: {url: "https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division", doc_url: "https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division", status: confirmed, always_on: true, last_verified: "2026-12-17"}
+    live_test: {http_status: 200, content_type: text/xml, latest_item_date: "2026-12-17", items_change_over_time: true}
+
+  gazette_of_india:
+    poll_interval_hours: 6
+    api: {url: "", doc_url: "https://egazette.gov.in/", status: none, last_verified: "2026-12-17"}
+    delta: {url: "", doc_url: "https://egazette.gov.in/", status: none, last_verified: "2026-12-17"}
+    checksum: {url: "", doc_url: "https://egazette.gov.in/", status: none, last_verified: "2026-12-17"}
+    alert_feed: {url: "", doc_url: "https://egazette.gov.in/", status: none, last_verified: "2026-12-17"}
+    change_detection: {url: "https://egazette.gov.in/", doc_url: "https://egazette.gov.in/", status: confirmed, always_on: true, last_verified: "2026-12-17"}
+    live_test: {http_status: 200, content_type: text/html, latest_item_date: "2026-12-17", items_change_over_time: true}
+
+  bis_aircraft:
+    poll_interval_hours: 24
+    api: {url: "", doc_url: "https://www.bis.gov/enforcement/export-violations", status: none, last_verified: "2026-12-17"}
+    delta: {url: "", doc_url: "https://www.bis.gov/enforcement/export-violations", status: self_computed, last_verified: "2026-12-17"}
+    checksum: {url: "", doc_url: "https://www.bis.gov/enforcement/export-violations", status: none, last_verified: "2026-12-17"}
+    alert_feed:
+      url: "https://www.federalregister.gov/api/v1/documents.json?conditions[agencies][]=industry-and-security-bureau&per_page=10"
+      doc_url: https://www.federalregister.gov/developers/documentation/api/v1
+      status: confirmed
+      filter_keywords: ["aircraft", "russian", "belarus", "export"]
+      last_verified: "2026-12-17"
+    change_detection: {url: "https://www.bis.gov/enforcement/export-violations", doc_url: "https://www.bis.gov/enforcement/export-violations", status: confirmed, always_on: true, last_verified: "2026-12-17"}
+    live_test: {http_status: 200, content_type: application/json, latest_item_date: "2026-12-16", items_change_over_time: true}
+
+  eu_air_safety_list:
+    poll_interval_hours: 24
+    api: {url: "", doc_url: "https://transport.ec.europa.eu/transport-themes/eu-air-safety-list_en", status: none, last_verified: "2026-12-17"}
+    delta: {url: "", doc_url: "https://transport.ec.europa.eu/transport-themes/eu-air-safety-list_en", status: self_computed, last_verified: "2026-12-17"}
+    checksum: {url: "", doc_url: "https://transport.ec.europa.eu/transport-themes/eu-air-safety-list_en", status: none, last_verified: "2026-12-17"}
+    alert_feed: {url: "", doc_url: "https://eur-lex.europa.eu/", status: unconfirmed, last_verified: "2026-12-17"}
+    change_detection: {url: "https://transport.ec.europa.eu/transport-themes/eu-air-safety-list_en", doc_url: "https://transport.ec.europa.eu/transport-themes/eu-air-safety-list_en", status: confirmed, always_on: true, last_verified: "2026-12-17"}
+    live_test: {http_status: 200, content_type: text/html, latest_item_date: "", items_change_over_time: true}
+
+  faa_iasa:
+    poll_interval_hours: 24
+    api: {url: "", doc_url: "https://www.faa.gov/initiatives/iasa/iasa-program-results", status: none, last_verified: "2026-12-17"}
+    delta: {url: "", doc_url: "https://www.faa.gov/initiatives/iasa/iasa-program-results", status: self_computed, last_verified: "2026-12-17"}
+    checksum: {url: "", doc_url: "https://www.faa.gov/initiatives/iasa/iasa-program-results", status: none, last_verified: "2026-12-17"}
+    alert_feed: {url: "", doc_url: "https://www.faa.gov/initiatives/iasa/iasa-program-results", status: none, last_verified: "2026-12-17"}
+    change_detection: {url: "https://www.faa.gov/initiatives/iasa/iasa-program-results", doc_url: "https://www.faa.gov/initiatives/iasa/iasa-program-results", status: confirmed, always_on: true, last_verified: "2026-12-17"}
+    live_test: {http_status: 200, content_type: text/html, latest_item_date: "", items_change_over_time: true}
+
+  fatf_jurisdictions:
+    poll_interval_hours: 24
+    api:
+      url: https://www.gov.uk/api/content/government/publications/money-laundering-advisory-notice-high-risk-third-countries--2
+      doc_url: https://www.gov.uk/government/publications/money-laundering-advisory-notice-high-risk-third-countries--2
+      status: confirmed
+      last_verified: "2026-12-17"
+    delta: {url: "", doc_url: "https://www.gov.uk/government/publications/money-laundering-advisory-notice-high-risk-third-countries--2", status: self_computed, last_verified: "2026-12-17"}
+    checksum: {url: "", doc_url: "https://www.gov.uk/government/publications/money-laundering-advisory-notice-high-risk-third-countries--2", status: none, last_verified: "2026-12-17"}
+    alert_feed:
+      url: https://www.rbi.org.in/pressreleases_rss.xml
+      doc_url: https://www.rbi.org.in/Scripts/rss.aspx
+      status: confirmed
+      filter_keywords: ["fatf", "financial action task force"]
+      last_verified: "2026-12-17"
+    change_detection: {url: "https://www.gov.uk/api/content/government/publications/money-laundering-advisory-notice-high-risk-third-countries--2", doc_url: "https://www.gov.uk/government/publications/money-laundering-advisory-notice-high-risk-third-countries--2", status: confirmed, always_on: true, last_verified: "2026-12-17"}
+    live_test: {http_status: 200, content_type: text/xml, latest_item_date: "2026-12-17", items_change_over_time: true}

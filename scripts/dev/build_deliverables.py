@@ -35,11 +35,28 @@ DELIVERABLES_DIR.mkdir(parents=True, exist_ok=True)
 REVIEWS_DIR = PROJECT_ROOT / "reviews"
 REVIEWS_DIR.mkdir(parents=True, exist_ok=True)
 
+def _resolve_release_tag() -> str:
+    import subprocess
+    try:
+        tag = subprocess.check_output(
+            ["git", "describe", "--tags", "--abbrev=0"],
+            cwd=PROJECT_ROOT,
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        if tag:
+            return tag
+    except Exception:
+        pass
+    from modules.reporting.logger import APP_VERSION as _LOG_VER
+    return f"v{_LOG_VER}"
+
+
 APP_NAME = "Clearance Check"
 MAIN_TITLE = "Sanction checK"
-APP_VERSION = "1.2.1"
-RELEASE_TAG = "v1.2.1"
-AUTHOR_ATTRIBUTION = "Prepared by: Antigravity (AI assistant) — for review by Sounit Karttikay"
+RELEASE_TAG = _resolve_release_tag()
+APP_VERSION = RELEASE_TAG.lstrip("v")
+AUTHOR_ATTRIBUTION = "Prepared for review by Sounit Karttikay"
 
 # Master SPDX Mapping for Python Packages
 SPDX_MAP = {

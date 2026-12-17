@@ -1,5 +1,24 @@
 # Clearance Check — Release Notes
 
+## v1.2.13-rc1 (17 Dec 2026)
+Improves source resilience, official feed/delta tracking, administrator access controls, and start-up reliability.
+
+New & Improved
+- **Official feeds and backup mirrors:** Sources now use official API/feed routes where available with official mirrors and automatic moved-file discovery on allow-listed publisher domains.
+- **Per-update change summaries:** Every list update computes and displays record changes since the previous copy (`+added, removed, amended`).
+- **Faster OFAC updates with checksum verification:** Continuous OFAC delta sequences are applied when available and every OFAC file is verified against its published SHA-256 checksum.
+- **More frequent update checks:** Confirmed official alert feeds (Federal Register, UK OFSI Atom, UN Press RSS, RBI, PIB) trigger immediate refreshes, while other sources use lightweight ETag/Last-Modified and section-hash checks.
+- **Resilient format and size validation:** Format changes (such as CSV to XML) and reordered/aliased columns are handled automatically; suspicious drops, missing required fields, or missing anchor entries are held for administrator review while screening continues on the last good copy.
+- **Administrator-only list imports:** Importing list files, approving held updates, managing routes, and assigning manual checks are restricted to administrators listed in read-only `config/admins.yaml`.
+- **Scheduled manual checks:** Administrators can assign recurring manual checks for non-automated sources with due reminders and overdue/stale flagging.
+
+Fixed
+- **Start-up self-test and launcher:** Verified `canary_02_exact_alias` and `<2s` self-test execution; removed legacy container compose files from the root and cleaned the launcher script.
+
+Checksums: see SHA256.txt in the assets.
+
+---
+
 ## v1.2.12 (13 Dec 2026)
 Improves regulatory list tracking, matching accuracy, identifier validation, and removes OpenSanctions.
 
