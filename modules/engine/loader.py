@@ -154,6 +154,11 @@ class EntityRecord:
             s_classes.update(SOUNDEX_MAP_LOWER.get(t[0], t[0]) for t in h if t)
         self.soundex_classes = s_classes
 
+    def to_ftm(self) -> List[Any]:
+        """Emit FollowTheMoney EntityProxy objects for this EntityRecord."""
+        from modules.ftm.bridge import entity_record_to_ftm_proxies
+        return entity_record_to_ftm_proxies(self)
+
 
 def load_ofac_sdn(path: Path) -> Tuple[List[EntityRecord], str]:
     if not path.is_file():
@@ -924,3 +929,79 @@ def load_un_csl(path: Path) -> Tuple[List[EntityRecord], str]:
         raise
     except Exception as e:
         raise SourceLoadError(f'Source parse failed: {e}') from e
+
+
+def load_source_ftm_entities(source_id: str, data_dir: Optional[Path] = None, store: Optional[Any] = None) -> List[Any]:
+    """Load any supported source (sanctions lists, India MHA x3, aviation, FATF) as FollowTheMoney EntityProxy objects."""
+    import os
+    from modules.common.paths import get_lists_dir
+    from modules.ftm.bridge import entity_record_to_ftm_proxies
+    from modules.ftm.mappers import (
+        map_aviation_record_to_ftm,
+        map_fatf_record_to_ftm,
+        map_india_mha_entity_to_ftm,
+    )
+
+    sid = (source_id or "").strip().lower()
+    if data_dir is not None:
+        raw_dir = Path(data_dir)
+    elif os.environ.get("NAUGHTY_RAW_DIR"):
+        raw_dir = Path(os.environ["NAUGHTY_RAW_DIR"])
+    else:
+        raw_dir = get_lists_dir()
+    proxies: List[Any] = []
+
+    list_loaders_map = {
+        "us_ofac": ("us_ofac_sdn.csv", load_ofac_sdn),
+        "us_csl": ("us_csl.csv", load_us_csl),
+        "uk_csl": ("uk_csl.csv", load_uk_csl),
+        "eu_csl": ("eu_csl.xml", load_eu_csl),
+        "un_csl": ("un_csl.xml", load_un_csl),
+    }
+    if sid in list_loaders_map:
+        fname, fn = list_loaders_map[sid]
+        recs, _ = fn(raw_dir / fname)
+        for r in recs:
+            proxies.extend(entity_record_to_ftm_proxies(r))
+    elif sid in ("in_mha_first_schedule", "in_mha_fourth_schedule", "in_mha_unlawful_assoc"):
+        from modules.india.client import IndiaClient
+        ic = IndiaClient()
+        bucket_map = {
+            "in_mha_first_schedule": ic.first_schedule,
+            "in_mha_fourth_schedule": ic.fourth_schedule,
+            "in_mha_unlawful_assoc": ic.unlawful_associations,
+        }
+        for ent in (bucket_map[sid] or {}).get("entities", []):
+            proxies.extend(map_india_mha_entity_to_ftm(ent, sid))
+    elif sid in ("bis_aircraft", "eu_air_safety", "faa_iasa"):
+        from modules.aviation.client import AviationClient
+        ac = AviationClient()
+        if sid == "bis_aircraft":
+            for rec in (ac.bis_data or {}).get("active", []):
+                proxies.extend(map_aviation_record_to_ftm(rec, sid))
+        elif sid == "eu_air_safety":
+            for annex_k in ("annex_a", "annex_b"):
+                for rec in (ac.eu_data or {}).get(annex_k, []):
+                    proxies.extend(map_aviation_record_to_ftm(rec, sid))
+        else:
+            faa_items = (ac.faa_data or {}).get("countries") or (ac.faa_data or {}).get("cat2_countries") or (ac.faa_data or {}).get("cat1_countries") or []
+            for rec in faa_items:
+                if isinstance(rec, str):
+                    rec = {"country": rec, "category": "2" if rec in ((ac.faa_data or {}).get("cat2_countries") or []) else "1"}
+                proxies.extend(map_aviation_record_to_ftm(rec, sid))
+    elif sid == "fatf":
+        from modules.fatf.client import BLACK_LIST, FATF_STATEMENT_DATE, GREY_LIST
+        for c in (BLACK_LIST or []):
+            name = c.get("country") if isinstance(c, dict) else str(c)
+            if name:
+                proxies.extend(map_fatf_record_to_ftm(name, "High-Risk (Black List)", FATF_STATEMENT_DATE))
+        for c in (GREY_LIST or []):
+            name = c.get("country") if isinstance(c, dict) else str(c)
+            if name:
+                proxies.extend(map_fatf_record_to_ftm(name, "Increased Monitoring (Grey List)", FATF_STATEMENT_DATE))
+    else:
+        raise ValueError(f"Unsupported FtM source_id: {source_id}")
+
+    if store is not None and proxies:
+        store.upsert_entities(proxies, dataset=sid)
+    return proxies

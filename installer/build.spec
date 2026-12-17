@@ -10,6 +10,14 @@ streamlit_datas = collect_data_files('streamlit')
 streamlit_metadata = copy_metadata('streamlit')
 webview_datas = collect_data_files('webview')
 anyascii_datas = collect_data_files('anyascii')
+ftm_datas = (
+    collect_data_files('followthemoney')
+    + collect_data_files('countrynames')
+    + collect_data_files('languagecodes')
+    + collect_data_files('pantomime')
+    + collect_data_files('stdnum')
+    + collect_data_files('phonenumbers')
+)
 
 # ReportLab packaging filter: exclude DarkGarden font files
 # DarkGarden (DarkGardenMK / DarkGarden-Regular.afm) is GNU GPL v2 copyleft.
@@ -38,7 +46,7 @@ datas = [
     ('../docs/USER_GUIDE.pdf', '.'),
     ('../THIRD_PARTY_NOTICES.md', '.'),
     ('../LICENSE.md', '.'),
-] + streamlit_datas + streamlit_metadata + webview_datas + reportlab_datas + reportlab_metadata + anyascii_datas
+] + streamlit_datas + streamlit_metadata + webview_datas + reportlab_datas + reportlab_metadata + anyascii_datas + ftm_datas
 
 hidden_imports = (
     collect_submodules('streamlit')

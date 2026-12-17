@@ -398,6 +398,43 @@ class UBOEngine:
 
         return list(dict.fromkeys(indicators))
 
+    def to_ftm_graph(self, result: UBOResult, persist: bool = False, store: Optional[Any] = None) -> List[Any]:
+        """Convert a UBOResult corporate structure into FollowTheMoney entities & relationship edges."""
+        from modules.ftm.mappers import map_ownership_graph_to_ftm
+        from modules.ftm.store import get_default_ftm_store
+
+        check_id = str(getattr(result, "check_id", "") or result.target_name)
+        proxies = map_ownership_graph_to_ftm(
+            check_id=check_id,
+            counterparty_name=result.target_name,
+            counterparty_jurisdiction=getattr(result, "target_jurisdiction", ""),
+            counterparty_reg_no=getattr(result, "registration_number", ""),
+            holdings=getattr(result, "holdings", ()) or (),
+            key_persons=getattr(result, "key_persons", ()) or (),
+            control_relations=getattr(result, "control_relations", ()) or (),
+        )
+        if persist:
+            target_store = store or get_default_ftm_store()
+            target_store.upsert_entities(proxies, dataset=f"ownership:{check_id}")
+            target_store.set_clearance_meta(
+                f"ownership:{check_id}",
+                "ubo_verdicts",
+                {
+                    "target_name": result.target_name,
+                    "ofac_verdict": getattr(result, "ofac_verdict", {}),
+                    "eu_verdict": getattr(result, "eu_verdict", {}),
+                    "uk_verdict": getattr(result, "uk_verdict", {}),
+                    "diligence_triggers": getattr(result, "diligence_triggers", []),
+                },
+            )
+        return proxies
+
+    def export_ftm_json(self, result: UBOResult, is_admin: Optional[bool] = None) -> str:
+        """Export an Ownership Check graph as FollowTheMoney JSON (admin-only, logged)."""
+        from modules.ftm.exporter import export_ownership_ftm_json
+
+        return export_ownership_ftm_json(result, is_admin=is_admin)
+
     def rescreen_saved_ownership_checks(self) -> List[Dict[str, Any]]:
         """Automatic re-screening of saved checks when lists update with 'Needs review: list change'."""
         db_path = get_logs_dir() / "screening.db"
