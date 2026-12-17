@@ -1,5 +1,21 @@
 # Clearance Check — Release Notes
 
+## v1.2.14-rc2 (17 Dec 2026)
+Demo build adding consolidated entity profiles across lists, rule-based counterparty risk rating, and improved matching, identifier search, and Indian MHA details.
+
+New & Improved
+- **Indian MHA results show full details:** First Schedule, Fourth Schedule, and Section 3 hits and full records now display the entity name, aliases, schedule and entry number, individual details, notification/declaration/extension dates, official link, and copy date in the UI, PDF, and Excel reports.
+- **Non-Latin script matching:** Better matching of names in Arabic, Cyrillic, and other scripts directly alongside transliterated forms, without treating multi-word non-Latin names as single generic words.
+- **Exact alias matches and fewer generic-word false alarms:** Exact full-name matches on strong listed aliases are flagged as `LIKELY`, while matches sharing only generic or sector words do not trigger `POSSIBLE` or `LIKELY` for organisations.
+- **OFAC passport numbers and listed IMO handling:** Passport and ID numbers in OFAC record remarks are searchable, and listed IMO numbers with check-digit errors are searched with a clear warning instead of being rejected.
+- **Consolidated entity profiles:** One consolidated profile per sanctioned party across all lists (merged only on strong identifier or composite evidence), with alias quality tags, native-script names, linked parties, ownership links, append-only listing history, and change flags.
+- **One result line per party:** Grouped results show `"Listed on: ..."`, per-list grades, match strength, matched name type, and a secondary-identifier support panel (flagging when all entered identifiers conflict without hiding the hit).
+- **Indicative counterparty risk rating:** Rule-based two-layer rating (inherent risk and findings) with bands (`Low`, `Medium`, `High`, `Restricted` overrides), contributing factors, suggested review/re-screening steps, and config version auditing in reports.
+
+Checksums: see SHA256.txt in the assets.
+
+---
+
 ## v1.2.14-rc1 (17 Dec 2026)
 Demo readiness update improving Indian MHA result details, non-Latin script matching, exact alias handling, generic-word precision, and identifier search coverage.
 

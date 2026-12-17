@@ -1,0 +1,73 @@
+# Rule-based Counterparty Risk Rating Configuration
+version: "1.0"
+
+bands:
+  Low:
+    min: 0
+    max: 20
+  Medium:
+    min: 21
+    max: 50
+  High:
+    min: 51
+    max: null
+
+policy:
+  Low:
+    review: "Standard"
+    rescreening_frequency: "12 months"
+    screening_policy: "Default"
+  Medium:
+    review: "Standard plus check of all POSSIBLE hits"
+    rescreening_frequency: "6 months"
+    screening_policy: "Default"
+  High:
+    review: "Compliance escalation; review INFO hits too"
+    rescreening_frequency: "3 months"
+    screening_policy: "Default plus mandatory identifiers (DOB/registration)"
+  Restricted:
+    review: "Hold for Compliance decision"
+    rescreening_frequency: "Every list change"
+    screening_policy: "As High"
+
+findings_factors:
+  unresolved_possible_hit: 20
+  unresolved_likely_hit: 40
+  listed_owner_below_threshold: 25
+  undisclosed_ownership_gt_zero: 15
+  kyc_incomplete_20pct_holder: 10
+  aircraft_bis_list: 30
+  airline_eu_safety_ban: 15
+  faa_category_2_state: 5
+  ownership_layers_gt_3: 10
+  nominee_or_trust_holdings: 10
+  ownership_change_12m: 5
+  self_declared_ownership_only: 5
+  missing_dob_or_id_key_persons: 5
+
+inherent_factors:
+  comprehensive_sanctions_country: 40
+  fatf_black_list: 30
+  fatf_grey_list: 15
+  eu_high_risk_third_country: 10
+  high_risk_sector: 5
+  third_party_or_cross_border_payment: 10
+
+high_risk_sectors:
+  - energy
+  - defence
+  - defense
+  - dual-use
+  - shipping
+  - aviation
+
+comprehensive_sanctions_jurisdictions:
+  - iran
+  - north korea
+  - dprk
+  - syria
+  - cuba
+  - crimea
+  - donetsk
+  - luhansk
+  - sevastopol
