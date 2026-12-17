@@ -52,14 +52,14 @@ def run_source_watch() -> Tuple[bool, List[str]]:
         # 1. Check landing page
         if landing_page:
             try:
-                req = urllib.request.Request(landing_page, headers={"User-Agent": "NaughtyOrNot-SourceWatch/1.0"})
-                with urllib.request.urlopen(req, timeout=15) as resp:
-                    page_html = resp.read().decode("utf-8", errors="replace")
-                    closure_hit = check_closure_keywords(page_html, closure_kws)
-                    if closure_hit:
-                        msg = f"CLOSURE KEYWORD DETECTED on landing page for {s_id}: '{closure_hit}' ({landing_page})"
-                        print(f"  [ANOMALY] {msg}")
-                        anomalies.append(msg)
+                from modules.common.http_client import safe_http_get
+                resp = safe_http_get(landing_page, allowed_domains=allowed_domains or None, headers={"User-Agent": "ClearanceCheck-SourceWatch/1.0"}, timeout=15)
+                page_html = resp.text
+                closure_hit = check_closure_keywords(page_html, closure_kws)
+                if closure_hit:
+                    msg = f"CLOSURE KEYWORD DETECTED on landing page for {s_id}: '{closure_hit}' ({landing_page})"
+                    print(f"  [ANOMALY] {msg}")
+                    anomalies.append(msg)
             except urllib.error.HTTPError as he:
                 if he.code == 410:
                     msg = f"HTTP 410 Gone on landing page for {s_id} ({landing_page})"
@@ -83,15 +83,13 @@ def run_source_watch() -> Tuple[bool, List[str]]:
                 continue
 
             try:
-                req = urllib.request.Request(url, headers={"User-Agent": "NaughtyOrNot-SourceWatch/1.0"})
-                # Send HEAD or Range GET request
-                req.add_header("Range", "bytes=0-4096")
-                with urllib.request.urlopen(req, timeout=15) as resp:
-                    if resp.status in [200, 206]:
-                        url_reachable = True
-                        print(f"  [OK] Endpoint reachable: {url}")
-                        break
-                    elif resp.status == 410:
+                from modules.common.http_client import safe_http_get
+                resp = safe_http_get(url, allowed_domains=allowed_domains or None, headers={"User-Agent": "ClearanceCheck-SourceWatch/1.0", "Range": "bytes=0-4096"}, timeout=15)
+                if resp.status_code in [200, 206]:
+                    url_reachable = True
+                    print(f"  [OK] Endpoint reachable: {url}")
+                    break
+                elif resp.status_code == 410:
                         msg = f"HTTP 410 Gone for candidate URL {url}"
                         print(f"  [ANOMALY] {msg}")
                         anomalies.append(msg)

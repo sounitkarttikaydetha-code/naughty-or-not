@@ -51,22 +51,25 @@ FRIENDLY_NAMES = {
     "faa_iasa": "FAA IASA Country Categories",
     "fatf_jurisdictions": "FATF High-Risk & Monitored Jurisdictions",
     "eu_high_risk_third_countries": "EU High-Risk Third Countries (DG FISMA)",
-    "os_bulk": "OpenSanctions Bulk Data",
 }
 
 
 def _open_url_with_ua_policy(url: str, allowed_domains: List[str], method: str = "GET", headers: Optional[Dict[str, str]] = None, timeout: int = 20):
+    from modules.common.http_client import is_allowed_https_url
+    if not is_allowed_https_url(url, allowed_domains=allowed_domains or None):
+        raise ValueError(f"Disallowed URL scheme or domain: {url}")
     base_headers = {"User-Agent": USER_AGENT, "Accept": "*/*"}
     if headers:
         base_headers.update(headers)
+    opener = urllib.request.build_opener(SafeRedirectHandler(allowed_domains))
     req = urllib.request.Request(url, headers=base_headers, method=method)
     try:
-        return urllib.request.urlopen(req, timeout=timeout)
+        return opener.open(req, timeout=timeout)
     except urllib.error.HTTPError as he:
         if he.code == 403 and check_domain_allowed(url, allowed_domains):
             fb_headers = dict(base_headers)
             fb_headers["User-Agent"] = BROWSER_USER_AGENT
-            return urllib.request.urlopen(urllib.request.Request(url, headers=fb_headers, method=method), timeout=timeout)
+            return opener.open(urllib.request.Request(url, headers=fb_headers, method=method), timeout=timeout)
         raise
 
 
@@ -218,12 +221,6 @@ def fetch_publisher_live(source_id: str, spec: Dict[str, Any]) -> Dict[str, Any]
                     res["publisher_statement_date"] = ""
                 res["file_read"] = "GOV.UK Content API (HM Treasury Advisory Notice)"
 
-        elif source_id == "os_bulk":
-            res["url_tried"] = spec.get("landing_page", "")
-            res["discovered_link"] = spec.get("file_url_resolved", "")
-            res["publisher_date"] = "Opt-in API"
-            res["file_read"] = "entities.ftm.json (CC BY-NC 4.0)"
-
     except Exception as e:
         res["error"] = str(e)
 
@@ -305,7 +302,7 @@ def run_live_audit() -> Tuple[List[Dict[str, Any]], List[str]]:
         data_age_str = compute_age_days(app_copy_date, now_utc)
         last_checked_str = compute_age_hours(last_verified_str, now_utc)
 
-        if spec.get("opt_in_only") or s_id == "os_bulk":
+        if spec.get("opt_in_only"):
             status_disp = "Opt-in (license guard active)"
         elif meta["error"]:
             if "429" in str(meta["error"]):
@@ -354,9 +351,6 @@ def run_live_audit() -> Tuple[List[Dict[str, Any]], List[str]]:
 
         if s_id in ("bis_tdo", "eu_high_risk_third_countries"):
             idx_hash_disp = "— (Advisory)"
-            hash_match_disp = "N/A"
-        elif s_id == "os_bulk":
-            idx_hash_disp = "— (API)"
             hash_match_disp = "N/A"
         elif not idx_hash:
             idx_hash_disp = "None"
