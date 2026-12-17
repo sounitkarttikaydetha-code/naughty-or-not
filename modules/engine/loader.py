@@ -38,10 +38,13 @@ class SourceLoadError(RuntimeError):
 AKA_REGEX = re.compile(r"(?i)a\.k\.a\.\s+'([^']+)'")
 IMO_REGEX = re.compile(r"(?i)\bIMO\s*[:#-]?\s*(\d{7})\b")
 MSN_REGEX = re.compile(r"(?i)\b(?:MSN|serial\s*(?:no|number)?)\s*[:#-]?\s*(\d+)\b")
+REMARKS_ID_REGEX = re.compile(
+    r"(?i)\b(?:Passport|National\s+ID(?:\s+No\.?)?|Registration(?:\s+(?:ID|Number|No\.?))?|Tax\s+ID(?:\s+No\.?)?|Cedula(?:\s+No\.?)?|DNI|CIN|INN|OGRN|SSN|Identification(?:\s+(?:Number|No\.?))?)\s*[:#-]?\s*([A-Z0-9][A-Z0-9 /\-]{3,24}?)(?=\s*\(|\s+issued|\s+alt|\s*[;\n\r\.]|$)"
+)
 
 
 def extract_identifiers(text: str, source_id: str) -> Set[str]:
-    """Extract searchable identifiers: source ID, IMO, tail registration, and MSN."""
+    """Extract searchable identifiers: source ID, IMO, tail registration, MSN, passport, and national/reg IDs."""
     ids = set()
     sid = source_id.strip().lower()
     if sid:
@@ -54,18 +57,22 @@ def extract_identifiers(text: str, source_id: str) -> Set[str]:
             ids.add(f"imo{imo}".lower())
             ids.add(imo.lower())
         for prefix, suffix in TAIL_NUMBER_RE.findall(text):
-
             if any(ch.isdigit() for ch in suffix) or len(prefix) <= 2:
-
                 tail = f"{prefix}-{suffix}"
-
                 ids.add(tail.lower())
-
                 ids.add(tail.lower().replace("-", ""))
         for msn in MSN_REGEX.findall(text):
             ids.add(f"msn {msn}".lower())
             ids.add(f"msn{msn}".lower())
             ids.add(msn.lower())
+        for seg in re.split(r"[;\n\r]+", text):
+            for raw_id in REMARKS_ID_REGEX.findall(seg):
+                val = raw_id.strip().lower()
+                if val and any(ch.isdigit() for ch in val):
+                    ids.add(val)
+                    alnum = re.sub(r"[^\w]", "", val)
+                    if len(alnum) >= 4:
+                        ids.add(alnum)
     return ids
 
 
@@ -94,6 +101,7 @@ class EntityRecord:
         "raw_entity",
         "identifiers",
         "soundex_classes",
+        "orig_script_names",
     )
 
     def __init__(
@@ -119,6 +127,24 @@ class EntityRecord:
         self.historical_tokens_list = historical_tokens_list
         self.raw_entity = raw_entity
         self.identifiers = identifiers or {source_id.lower()}
+
+        # Collect any non-Latin / original-script names for direct Unicode matching
+        orig_names: List[str] = []
+        rf = raw_entity.get("raw_fields") or {}
+        for k in ("NAME_ORIGINAL_SCRIPT", "Name non-latin script"):
+            v = rf.get(k)
+            if isinstance(v, str) and v.strip() and any(ord(c) > 127 for c in v):
+                orig_names.append(v.strip())
+        for bucket_k in ("person", "business", "aircraft", "vessel"):
+            sub = raw_entity.get(bucket_k) or {}
+            for cand in [sub.get("name")] + list(sub.get("altNames") or []):
+                if isinstance(cand, str) and cand.strip() and any(ord(c) > 127 for c in cand):
+                    if cand.strip() not in orig_names:
+                        orig_names.append(cand.strip())
+        if isinstance(name, str) and name.strip() and any(ord(c) > 127 for c in name):
+            if name.strip() not in orig_names:
+                orig_names.insert(0, name.strip())
+        self.orig_script_names = orig_names
 
         # Precompute Soundex first-character classes for fast disjoint filtering
         s_classes = {SOUNDEX_MAP_LOWER.get(t[0], t[0]) for t in primary_tokens if t}
@@ -798,6 +824,9 @@ def load_un_csl(path: Path) -> Tuple[List[EntityRecord], str]:
                 full_name = " ".join(filter(None, [first_name, second_name, third_name, fourth_name])).strip()
 
                 raw_aliases = []
+                orig_script_val = (item.findtext("NAME_ORIGINAL_SCRIPT", "") or item.findtext(".//NAME_ORIGINAL_SCRIPT", "") or "").strip()
+                if orig_script_val:
+                    raw_aliases.append(orig_script_val)
                 for alias_node in item.iter():
                     if alias_node.tag.split("}")[-1] in ["INDIVIDUAL_ALIAS", "ENTITY_ALIAS"]:
                         alias_name = alias_node.findtext("ALIAS_NAME", "") or ""

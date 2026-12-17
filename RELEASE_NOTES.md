@@ -1,5 +1,19 @@
 # Clearance Check — Release Notes
 
+## v1.2.14-rc1 (17 Dec 2026)
+Demo readiness update improving Indian MHA result details, non-Latin script matching, exact alias handling, generic-word precision, and identifier search coverage.
+
+New & Improved
+- **Indian MHA results show full details:** First Schedule, Fourth Schedule, and Section 3 hits and full records now display the entity name, aliases, schedule and entry number, individual details, notification/declaration/extension dates, official link, and copy date in the UI, PDF, and Excel reports.
+- **Non-Latin script matching:** Names in Arabic, Cyrillic, and other non-Latin scripts are indexed and matched directly alongside transliterated forms, multi-word non-Latin names are no longer treated as single generic words, and non-Latin queries without a match retain the non-Latin warning.
+- **Exact alias matches:** Exact full-name matches on strong listed aliases are flagged as `LIKELY`, while weak/low-quality aliases and partial matches remain capped.
+- **Fewer false alarms from generic words:** Extended generic and sector descriptor words so matches sharing only generic terms do not trigger `POSSIBLE` or `LIKELY` for organisations.
+- **Passport and IMO identifier search:** Passport and ID numbers held in OFAC record remarks are now searchable, and listed IMO numbers with check-digit errors are searched with a clear warning instead of being rejected.
+
+Checksums: see SHA256.txt in the assets.
+
+---
+
 ## v1.2.13-rc1 (17 Dec 2026)
 Improves source resilience, official feed/delta tracking, administrator access controls, and start-up reliability.
 

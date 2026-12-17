@@ -1060,7 +1060,7 @@
       "us_csl": {
         "tier": "POTENTIAL_MATCH",
         "reason": "core_name",
-        "score": 0.6482206249999999,
+        "score": 0.81225,
         "primary_name": "SIBERIAN AIRLINES D/B/A S7 AIRLINES",
         "matched_name": "S7 AIRLINES",
         "source_id": "b04d5f6edf0e3b9ca1ff24074e5f382eb02ba47cf381db8217f9b8bd",

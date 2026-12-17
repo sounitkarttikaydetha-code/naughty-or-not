@@ -341,6 +341,12 @@ def run_benchmark() -> int:
                 "overall_tier": overall_tier,
                 "top_source": top_source,
                 "top_source_id": top_source_id,
+                "top_record_id": top_source_id,
+                "per_list_record_ids": ";".join(
+                    f"{s}:{lr['best_hit'].get('record_id') or lr['best_hit'].get('source_id') or ''}"
+                    for s, lr in (list_res or {}).items()
+                    if isinstance(lr, dict) and lr.get("best_hit")
+                ) if not err_msg and search_type != "Country" else "",
                 "top_name": top_name,
                 "top_score": top_score,
                 "red_count": red_count,

@@ -494,6 +494,10 @@ def build_structured_record_sections(
     add("Identity", "Type", etype_friendly)
     add("Identity", "List", s_list_friendly)
     add("Identity", "Record ID", rid)
+    add("Identity", "Schedule / List", record.get("schedule") or sdata.get("schedule") or raw_fields.get("schedule"))
+    add("Identity", "Entry number", record.get("authority_id") or sdata.get("authority_id") or raw_fields.get("authority_id"))
+    add("Identity", "Parent / Front organisation", record.get("parent_organization") or sdata.get("parent_organization"))
+    add("Identity", "Father's name", record.get("father_name") or sdata.get("father_name") or raw_fields.get("father_name"))
 
     alts = (
         person.get("altNames")
@@ -510,17 +514,17 @@ def build_structured_record_sections(
     add("Names and aliases", "Alias type / strength", raw_fields.get("alt_types") or raw_fields.get("Alias strength"))
     add("Names and aliases", "Original script name", raw_fields.get("Name non-latin script"))
 
-    dobs = person.get("datesOfBirth") or raw_fields.get("dates_of_birth") or raw_fields.get("D.O.B") or raw_fields.get("dob") or raw_fields.get("birthdate") or raw_fields.get("INDIVIDUAL_DATE_OF_BIRTH")
+    dobs = person.get("datesOfBirth") or record.get("dob") or sdata.get("dob") or raw_fields.get("dates_of_birth") or raw_fields.get("D.O.B") or raw_fields.get("dob") or raw_fields.get("birthdate") or raw_fields.get("INDIVIDUAL_DATE_OF_BIRTH")
     pobs = person.get("placesOfBirth") or raw_fields.get("places_of_birth") or raw_fields.get("Town of birth") or raw_fields.get("Country of birth") or raw_fields.get("INDIVIDUAL_PLACE_OF_BIRTH")
     add("Date and place of birth", "Date of birth", dobs or "; ".join(rem_facts["dob"]))
     add("Date and place of birth", "Place of birth", pobs or "; ".join(rem_facts["pob"]))
 
-    nats = person.get("nationalities") or raw_fields.get("nationalities") or raw_fields.get("Nationality(/ies)") or raw_fields.get("nationality") or raw_fields.get("NATIONALITY")
+    nats = person.get("nationalities") or record.get("nationality") or sdata.get("nationality") or raw_fields.get("nationalities") or raw_fields.get("Nationality(/ies)") or raw_fields.get("nationality") or raw_fields.get("NATIONALITY")
     cits = person.get("citizenships") or raw_fields.get("citizenships") or raw_fields.get("citizenship")
     add("Nationality and citizenship", "Nationality", nats or "; ".join(rem_facts["nationality"]))
     add("Nationality and citizenship", "Citizenship", cits or "; ".join(rem_facts["citizenship"]))
 
-    addrs = record.get("addresses") or raw_fields.get("addresses") or raw_fields.get("address") or raw_fields.get("INDIVIDUAL_ADDRESS") or raw_fields.get("ENTITY_ADDRESS")
+    addrs = record.get("addresses") or record.get("address") or sdata.get("address") or raw_fields.get("addresses") or raw_fields.get("address") or raw_fields.get("INDIVIDUAL_ADDRESS") or raw_fields.get("ENTITY_ADDRESS")
     uk_addr_cols = [c for c in raw_fields if c.startswith("Address Line") or c in ["Address Postal Code", "Address Country"]]
     if uk_addr_cols and not addrs:
         addrs = [f"{c}: {raw_fields[c]}" for c in uk_addr_cols if raw_fields[c]]
@@ -531,10 +535,13 @@ def build_structured_record_sections(
     if rem_facts["id_docs"]:
         add("Identity documents", "Documents (from remarks)", "; ".join(rem_facts["id_docs"]))
 
-    progs = sdata.get("program") or record.get("programs") or record.get("program") or raw_fields.get("programs") or raw_fields.get("Regime Name") or raw_fields.get("schedule") or raw_fields.get("regulation")
+    progs = sdata.get("program") or record.get("programs") or record.get("program") or record.get("schedule") or raw_fields.get("programs") or raw_fields.get("Regime Name") or raw_fields.get("schedule") or raw_fields.get("regulation")
     add("Sanctions programmes and legal basis", "Programmes", progs)
     add("Sanctions programmes and legal basis", "Sanctions imposed", raw_fields.get("Sanctions Imposed"))
-    add("Sanctions programmes and legal basis", "Legal / Gazette notice", raw_fields.get("federal_register_notice") or raw_fields.get("federal_register_citation") or raw_fields.get("notification_number"))
+    add("Sanctions programmes and legal basis", "Legal / Gazette notice", record.get("notification_no") or sdata.get("notification_no") or raw_fields.get("federal_register_notice") or raw_fields.get("federal_register_citation") or raw_fields.get("notification_number"))
+    add("Sanctions programmes and legal basis", "Gazette / notification date", record.get("notification_date") or sdata.get("notification_date"))
+    add("Sanctions programmes and legal basis", "Declaration date", record.get("declaration_date") or sdata.get("declaration_date"))
+    add("Sanctions programmes and legal basis", "Extension date", record.get("extension_date") or sdata.get("extension_date"))
 
     add("Listing details", "Date listed", raw_fields.get("Date Designated") or raw_fields.get("start_date") or raw_fields.get("LISTED_ON") or raw_fields.get("publication_date"))
     add("Listing details", "Last updated", raw_fields.get("Last Updated") or raw_fields.get("LAST_DAY_UPDATED") or raw_fields.get("updated_at"))
@@ -555,9 +562,9 @@ def build_structured_record_sections(
     add("Vessel or aircraft details", "Gender", person.get("gender") or raw_fields.get("Gender") or raw_fields.get("gender") or "; ".join(rem_facts["gender"]))
     add("Vessel or aircraft details", "Title / Position", sdata.get("title") or raw_fields.get("title") or raw_fields.get("Position"))
 
-    s_url = verify_url or raw_fields.get("source_list_url") or raw_fields.get("source_information_url") or raw_fields.get("source_url") or raw_fields.get("publicationUrl") or raw_fields.get("Website")
+    s_url = verify_url or record.get("source_url") or sdata.get("source_url") or raw_fields.get("source_list_url") or raw_fields.get("source_information_url") or raw_fields.get("source_url") or raw_fields.get("publicationUrl") or raw_fields.get("Website")
     add("Official record", "Official record link", s_url)
-    add("Official record", "Our copy date", copy_date or raw_fields.get("publication_date") or record.get("publication_date"))
+    add("Official record", "Our copy date", copy_date or record.get("publication_date") or sdata.get("publication_date") or raw_fields.get("publication_date"))
 
     return sections
 
