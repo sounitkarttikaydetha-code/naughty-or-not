@@ -1,0 +1,4 @@
+# Windows usernames (DOMAIN\user or user) granted administrator privileges.
+# Must be read-only for standard users in the program folder; if writable by the
+# current user, all administrator features are automatically disabled.
+admins: []

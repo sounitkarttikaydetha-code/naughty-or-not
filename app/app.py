@@ -494,8 +494,14 @@ FRIENDLY_SOURCE_NAMES = {
 
 # Sidebar: Status, List Freshness & Support
 with st.sidebar:
+    from modules.common.admin_auth import get_admin_status
+    admin_status = get_admin_status()
+    is_admin_user = bool(admin_status.get("is_admin"))
     st.title("Source Status")
-    st.caption(f"{APP_NAME} {VERSION_LABEL}")
+    hdr_suffix = " | Administrator" if is_admin_user else ""
+    st.caption(f"{APP_NAME} {VERSION_LABEL}{hdr_suffix}")
+    if admin_status.get("warning"):
+        st.warning(admin_status["warning"])
 
     # Engine Self-Test Status
     st_res = st.session_state.get("self_test_results") or {}
@@ -539,6 +545,7 @@ with st.sidebar:
                 "STALE": "[STALE]",
                 "UPDATE_DUE": "[UPDATE DUE]",
                 "UPDATE_DUE_REVIEW": "[UPDATE DUE: REVIEW]",
+                "UPDATE_HELD": "[HELD FOR REVIEW]",
                 "UNAVAILABLE": "[NOT CHECKED]",
                 "NOT_CHECKED": "[NOT CHECKED]",
                 "MISSING": "[NOT CHECKED]",
@@ -547,7 +554,7 @@ with st.sidebar:
             marker_key = (
                 "INFO" if is_ref_only
                 else ("CLEAR" if status == "OK"
-                      else ("POSSIBLE" if status in ("STALE", "UPDATE_DUE", "UPDATE_DUE_REVIEW") else ("NOT_CHECKED" if status in ["UNAVAILABLE", "NOT_CHECKED", "MISSING"] else "LIKELY")))
+                      else ("POSSIBLE" if status in ("STALE", "UPDATE_DUE", "UPDATE_DUE_REVIEW", "UPDATE_HELD") else ("NOT_CHECKED" if status in ["UNAVAILABLE", "NOT_CHECKED", "MISSING"] else "LIKELY")))
             )
             with st.expander(f"{status_tag} {fname}", expanded=False):
                 st.markdown(render_status_chip(marker_key), unsafe_allow_html=True)
@@ -565,6 +572,19 @@ with st.sidebar:
                     caption_lines.append(f"**Attribution:** FATF lists (plenary {stmt_d}), via HM Treasury advisory notice dated {not_d}")
                     if st_entry.get("cross_check_note"):
                         caption_lines.append(f"**Cross-check:** {st_entry['cross_check_note']}")
+                if st_entry.get("route_used"):
+                    r_role = st_entry.get("route_role") or "primary"
+                    caption_lines.append(f"**Route:** via {r_role}: {st_entry['route_used']}")
+                if isinstance(st_entry.get("last_delta"), dict):
+                    d = st_entry["last_delta"]
+                    caption_lines.append(
+                        f"**Last change:** +{d.get('added', 0)} added, {d.get('removed', 0)} removed, {d.get('changed', 0)} amended"
+                    )
+                if st_entry.get("manual_checks"):
+                    for mc in st_entry["manual_checks"]:
+                        caption_lines.append(
+                            f"**Manual check ({mc.get('frequency', '')}):** {mc.get('assignee', '')} — due {str(mc.get('next_due_at', ''))[:10]}"
+                        )
                 if note:
                     caption_lines.append(f"**Note:** {note}")
                 st.caption("\n\n".join(caption_lines))
@@ -574,38 +594,135 @@ with st.sidebar:
                         import getpass
                         from modules.common.source_manager import log_source_event, save_sources_state
                         st_entry["cross_check_status"] = "USER_VERIFIED"
-                        st_entry["cross_check_note"] = f"User confirmed ({getpass.getuser()}): IFSCA/FinCEN matches HM Treasury"
+                        st_entry["cross_check_note"] = f"User confirmed ({getpass.getuser()}): cross-checks match HM Treasury"
                         sm.state["fatf_jurisdictions"] = st_entry
                         save_sources_state(sm.state)
                         log_source_event("fatf_jurisdictions", "CROSS_CHECK_USER_VERIFIED", "", "", 0, 0, "", "", st_entry["cross_check_note"])
                         get_cached_source_states.clear()
                         st.rerun()
 
-                # User-assisted update & manual import UI
+                # User-assisted update & manual import UI (administrators only)
                 v_url = s.get("verify_url") or s.get("landing_page") or ""
                 if v_url:
                     st.link_button("Open official page", v_url, use_container_width=True)
 
-                up_file = st.file_uploader(
-                    f"Import downloaded file ({fname})",
-                    key=f"up_src_{sid}",
-                    help=f"Import official download for {fname}",
-                )
-                if up_file is not None:
-                    ok_imp, msg_imp = sm.import_source_file(
-                        sid,
-                        up_file.getvalue(),
-                        filename=up_file.name,
-                        provenance_notes="Manual user import",
+                if is_admin_user:
+                    if status == "UPDATE_HELD" and isinstance(st_entry.get("held_update"), dict):
+                        hu = st_entry["held_update"]
+                        st.caption(
+                            f"Held update: {hu.get('old_count', 0)} -> {hu.get('new_count', 0)} records "
+                            f"(+{hu.get('records_added', 0)} / -{hu.get('records_removed', 0)} / ~{hu.get('records_changed', 0)}), "
+                            f"size {hu.get('old_size', 0)} -> {hu.get('new_size', 0)} B, "
+                            f"format {hu.get('old_format', '')} -> {hu.get('new_format', '')}"
+                        )
+                        c_app, c_rej = st.columns(2)
+                        with c_app:
+                            if st.button("Approve update", key=f"app_held_{sid}"):
+                                ok_h, msg_h = sm.approve_held_update(sid, admin_status.get("user", "admin"), "Approved in UI", is_admin=True)
+                                if ok_h:
+                                    get_cached_source_states.clear()
+                                    st.success(msg_h)
+                                    st.rerun()
+                        with c_rej:
+                            if st.button("Reject update", key=f"rej_held_{sid}"):
+                                ok_h, msg_h = sm.reject_held_update(sid, admin_status.get("user", "admin"), "Rejected in UI", is_admin=True)
+                                if ok_h:
+                                    get_cached_source_states.clear()
+                                    st.warning(msg_h)
+                                    st.rerun()
+
+                    up_file = st.file_uploader(
+                        f"Import downloaded file ({fname})",
+                        key=f"up_src_{sid}",
+                        help=f"Import official download for {fname}",
                     )
-                    if ok_imp:
-                        get_cached_source_states.clear()
-                        st.success(msg_imp)
-                        st.rerun()
-                    else:
-                        st.error(msg_imp)
+                    if up_file is not None:
+                        ok_imp, msg_imp = sm.import_source_file(
+                            sid,
+                            up_file.getvalue(),
+                            filename=up_file.name,
+                            provenance_notes="Manual admin import",
+                            actor=admin_status.get("user", ""),
+                            stated_route=v_url,
+                            is_admin=True,
+                        )
+                        if ok_imp:
+                            get_cached_source_states.clear()
+                            st.success(msg_imp)
+                            st.rerun()
+                        else:
+                            st.error(msg_imp)
+                else:
+                    if status in ("UPDATE_NEEDS_HELP", "FAILED_NO_COPY", "STALE", "NOT_CHECKED", "UPDATE_HELD"):
+                        st.info("This list could not be updated automatically. Your administrator has been notified.")
+                        notif_key = f"_notified_blocked_{sid}"
+                        if not st.session_state.get(notif_key):
+                            from modules.common.source_manager import log_source_event
+                            log_source_event(
+                                sid,
+                                "ADMIN_NOTIFICATION_BLOCKED_SOURCE",
+                                v_url,
+                                "",
+                                0,
+                                0,
+                                "",
+                                "",
+                                f"User {admin_status.get('user', '')} hit blocked source ({status})",
+                            )
+                            st.session_state[notif_key] = True
     except Exception as ex:
         st.caption(f"Error loading source states: {ex}")
+
+    # Scheduled manual checks (reminders for assignee; assignment for admins)
+    try:
+        from modules.common.manual_checks import (
+            assign_manual_check,
+            complete_manual_check,
+            get_due_checks_for_user,
+        )
+        cur_u = admin_status.get("user", "")
+        due_checks = get_due_checks_for_user(cur_u)
+        if due_checks:
+            st.subheader("Scheduled Manual Checks Due")
+            for dc in due_checks:
+                src_spec = sm_registry.get(dc["source_id"], {}) if "sm_registry" in locals() else {}
+                src_url = src_spec.get("verify_url") or src_spec.get("landing_page") or ""
+                with st.expander(f"Due: {FRIENDLY_SOURCE_NAMES.get(dc['source_id'], dc['source_id'])}", expanded=True):
+                    st.caption(f"Check: {dc.get('what_to_check', '')}")
+                    if src_url:
+                        st.link_button("Open official page", src_url, use_container_width=True)
+                    mc_note = st.text_input("Note", key=f"mc_note_{dc['id']}")
+                    b1, b2 = st.columns(2)
+                    with b1:
+                        if st.button("Checked, no change", key=f"mc_nc_{dc['id']}"):
+                            ok_mc, msg_mc = complete_manual_check(dc["id"], "no_change", note=mc_note, actor=cur_u)
+                            if ok_mc:
+                                get_cached_source_states.clear()
+                                st.success(msg_mc)
+                                st.rerun()
+                    with b2:
+                        if st.button("Checked, update found", key=f"mc_uf_{dc['id']}"):
+                            ok_mc, msg_mc = complete_manual_check(dc["id"], "update_found", note=mc_note, actor=cur_u)
+                            if ok_mc:
+                                get_cached_source_states.clear()
+                                st.warning(msg_mc)
+                                st.rerun()
+
+        if is_admin_user and "sm_registry" in locals():
+            with st.expander("Admin: Assign Manual Check", expanded=False):
+                mc_src = st.selectbox("Source", list(sm_registry.keys()), key="adm_mc_src")
+                mc_person = st.text_input("Assigned user (DOMAIN\\user)", key="adm_mc_person")
+                mc_freq = st.selectbox("Frequency", ["weekly", "daily", "monthly", "after each FATF plenary"], key="adm_mc_freq")
+                mc_what = st.text_input("What to check", key="adm_mc_what")
+                if st.button("Assign check", key="adm_mc_btn"):
+                    ok_a, msg_a, _ = assign_manual_check(mc_src, mc_person, mc_freq, mc_what, actor=cur_u, is_admin=True)
+                    if ok_a:
+                        get_cached_source_states.clear()
+                        st.success(msg_a)
+                    else:
+                        st.error(msg_a)
+    except Exception as mc_ex:
+        logger.debug("Manual checks sidebar section skipped: %s", mc_ex)
 
     # Item 4: e-Gazette UAPA Tracker status & user-assisted controls
     try:

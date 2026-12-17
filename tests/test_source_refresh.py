@@ -33,6 +33,7 @@ from modules.common.source_manager import (
     STATE_STALE,
     STATE_CLOSED_SUSPECTED,
     STATE_FAILED_NO_COPY,
+    STATE_UPDATE_HELD,
     get_source_file_path,
     validate_file,
     check_domain_allowed,
@@ -224,23 +225,23 @@ class TestSourceRefresh(unittest.TestCase):
         """Downloaded file missing required columns triggers UPDATE_REJECTED."""
         MockSourceServer.scenario = "schema_broken"
         state, msg = self.sm.refresh_source("test_src")
-        self.assertIn(state, [STATE_UPDATE_REJECTED, STATE_FAILED_NO_COPY])
+        self.assertIn(state, [STATE_UPDATE_REJECTED, STATE_UPDATE_HELD, STATE_FAILED_NO_COPY])
 
     def test_05_count_drop_rejection(self):
-        """Record count dropping > 30% triggers UPDATE_REJECTED."""
+        """Record count dropping > 30% triggers UPDATE_REJECTED or UPDATE_HELD."""
         MockSourceServer.scenario = "dropped_count"
         state, msg = self.sm.refresh_source("test_src")
-        self.assertIn(state, [STATE_UPDATE_REJECTED, STATE_FAILED_NO_COPY])
+        self.assertIn(state, [STATE_UPDATE_REJECTED, STATE_UPDATE_HELD, STATE_FAILED_NO_COPY])
 
     def test_06_corrupt_and_empty_file_rejection(self):
-        """Corrupt or empty downloads are rejected without overwriting last good copy."""
+        """Corrupt or empty downloads are rejected/held without overwriting last good copy."""
         MockSourceServer.scenario = "empty_file"
         state_empty, _ = self.sm.refresh_source("test_src")
-        self.assertIn(state_empty, [STATE_UPDATE_REJECTED, STATE_FAILED_NO_COPY])
+        self.assertIn(state_empty, [STATE_UPDATE_REJECTED, STATE_UPDATE_HELD, STATE_FAILED_NO_COPY])
 
         MockSourceServer.scenario = "corrupt_file"
         state_corrupt, _ = self.sm.refresh_source("test_src")
-        self.assertIn(state_corrupt, [STATE_UPDATE_REJECTED, STATE_FAILED_NO_COPY])
+        self.assertIn(state_corrupt, [STATE_UPDATE_REJECTED, STATE_UPDATE_HELD, STATE_FAILED_NO_COPY])
 
     def test_07_moved_url_allowed_vs_disallowed(self):
         """Moved URL to allowed domain transitions to ADDRESS_CHANGED; disallowed is rejected."""

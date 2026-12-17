@@ -164,6 +164,7 @@ class TestSourceUpdatesAdvanced(unittest.TestCase):
             filename="manual_sdn.csv",
             provenance_notes="Downloaded by compliance officer from official portal",
             rebuild_index=False,
+            is_admin=True,
         )
         self.assertTrue(success)
         self.assertIn("Successfully imported", msg)

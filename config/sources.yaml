@@ -13,6 +13,7 @@ sources:
   - sanctionslistservice.ofac.treas.gov
   - s3.us-gov-west-1.amazonaws.com
   - amazonaws.com
+  - sanctionslistservice.ofac.treasury.gov
   discovery: href=[\"'](/?(?:https?://[^\"']*/|ofac/downloads/|Files/)sdn\.csv)[\"']
   expected:
     format: csv
@@ -45,6 +46,25 @@ sources:
     https://www.treasury.gov/ofac/downloads/sdn.csv: download
     https://sanctionssearch.ofac.treas.gov/: verify
     https://sanctionssearch.ofac.treas.gov/Details.aspx?id={id}: verify
+  routes:
+  - role: api
+    url: https://sanctionslistservice.ofac.treas.gov/api/publicationpreview/exports/sdn.csv
+  - role: primary
+    url: https://sanctionslistservice.ofac.treasury.gov/api/publicationpreview/exports/sdn.csv
+    discovery:
+      page: https://ofac.treasury.gov/specially-designated-nationals-and-blocked-persons-list-sdn-human-readable-lists
+      pattern: href=["\'](/?(?:https?://[^"\']*/|ofac/downloads/|Files/|media/)sdn[^"\']*\.csv)["\']
+  - role: mirror
+    url: https://www.treasury.gov/ofac/downloads/sdn.csv
+  - role: fallback
+    url: https://ofac.treasury.gov/media/1631/download?inline
+  discovery_keywords:
+  - sdn
+  - consolidated
+  - specially designated
+  - sanctions list
+  anchor_entries:
+  - HAMAS
 - id: us_csl
   authority: US International Trade Administration (ITA)
   landing_page: https://www.trade.gov/consolidated-screening-list
@@ -87,6 +107,23 @@ sources:
     https://data.trade.gov/downloadable_consolidated_screening_list/v1/consolidated.tsv: download
     https://data.trade.gov/downloadable_consolidated_screening_list/v1/consolidated.json: download
     https://www.trade.gov/consolidated-screening-list?search={id}: verify
+  routes:
+  - role: api
+    url: https://api.trade.gov/gateway/v1/consolidated_screening_list/search
+    requires_key_env: TRADE_GOV_API_KEY
+  - role: primary
+    url: https://data.trade.gov/downloadable_consolidated_screening_list/v1/consolidated.csv
+    discovery:
+      page: https://www.trade.gov/consolidated-screening-list
+      pattern: href=["\'](https?://[^"\']*/(?:downloadable_consolidated_screening_list/v1/)?consolidated\.csv)["\']
+  - role: mirror
+    url: https://data.trade.gov/downloadable_consolidated_screening_list/v1/consolidated.tsv
+  - role: fallback
+    url: https://data.trade.gov/downloadable_consolidated_screening_list/v1/consolidated.json
+  discovery_keywords:
+  - consolidated
+  - screening list
+  - csl
 - id: uk_csl
   authority: UK Sanctions List (FCDO)
   landing_page: https://www.gov.uk/government/publications/the-uk-sanctions-list
@@ -124,6 +161,18 @@ sources:
     https://assets.publishing.service.gov.uk/media/uk_sanctions_list.csv: download
     https://search-uk-sanctions-list.service.gov.uk/: verify
     https://search-uk-sanctions-list.service.gov.uk/search-results?searchTerm={id}: verify
+  routes:
+  - role: primary
+    url: https://sanctionslist.fcdo.gov.uk/docs/UK-Sanctions-List.csv
+    discovery:
+      page: https://www.gov.uk/government/publications/the-uk-sanctions-list
+      pattern: href=["\'](https?://[^"\']*(?:uk_sanctions_list|UK-Sanctions-List)[^"\']*\.csv)["\']
+  - role: mirror
+    url: https://assets.publishing.service.gov.uk/media/uk_sanctions_list.csv
+  discovery_keywords:
+  - uk sanctions list
+  - sanctions list
+  - uk-sanctions-list
 - id: eu_csl
   authority: European Commission (DG FISMA)
   landing_page: https://data.europa.eu/data/datasets/consolidated-list-of-sanctions
@@ -165,6 +214,18 @@ sources:
     https://data.europa.eu/euodp/data/dataset/consolidated-list-of-sanctions: download
     https://www.sanctionsmap.eu/: verify
     https://data.europa.eu/data/datasets/consolidated-list-of-sanctions?record={id}: verify
+  routes:
+  - role: primary
+    url: https://webgate.ec.europa.eu/fsd/fsf/public/files/xmlFullSanctionsList_1_1/content?token=dG9rZW4tMjAxNw
+    discovery:
+      page: https://data.europa.eu/data/datasets/consolidated-list-of-sanctions
+      pattern: href=["\'](https?://webgate\.ec\.europa\.eu/[^"\']*xmlFullSanctionsList[^"\']*)["\']
+  - role: mirror
+    url: https://data.europa.eu/euodp/data/dataset/consolidated-list-of-sanctions
+  discovery_keywords:
+  - consolidated
+  - sanctions
+  - xmlfullsanctionslist
 - id: un_csl
   authority: UN Security Council Committee
   landing_page: https://www.un.org/securitycouncil/sanctions/consolidated
@@ -176,6 +237,7 @@ sources:
   - scsanctions.un.org
   - unsolprodfiles.blob.core.windows.net
   - blob.core.windows.net
+  - main.un.org
   discovery: href=[\"\'](https?://[^\"\']*consolidated\.xml)[\"\']
   expected:
     format: xml
@@ -207,6 +269,22 @@ sources:
     https://www.un.org/securitycouncil/sites/www.un.org.securitycouncil/files/xml/en/consolidated.xml: download
     https://main.un.org/securitycouncil/en/content/un-sc-consolidated-list: verify
     https://scsanctions.un.org/consolidated/#rec_{id}: verify
+  routes:
+  - role: primary
+    url: https://scsanctions.un.org/resources/xml/en/consolidated.xml
+    discovery:
+      page: https://main.un.org/securitycouncil/en/content/un-sc-consolidated-list
+      pattern: href=["\'](https?://[^"\']*consolidated\.xml)["\']
+  - role: mirror
+    url: https://www.un.org/securitycouncil/sites/www.un.org.securitycouncil/files/xml/en/consolidated.xml
+  - role: fallback
+    url: https://www.un.org/securitycouncil/sanctions/consolidated
+  discovery_keywords:
+  - consolidated
+  - scsanctions
+  - un-sc-consolidated-list
+  anchor_entries:
+  - Al-Qaida
 - id: in_mha_first_schedule
   authority: Ministry of Home Affairs (India)
   landing_page: https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division
@@ -244,6 +322,19 @@ sources:
     https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division: discovery
     https://www.mha.gov.in/files/documents/List46TerroristOrganisationsWebsite.pdf: download
     https://nia.mha.gov.in/sites/default/files/2025-02/TERRORIST_ORGANIZATIONS_10032023.pdf: download
+  routes:
+  - role: primary
+    url: https://www.mha.gov.in/files/documents/List46TerroristOrganisationsWebsite.pdf
+    discovery:
+      page: https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division
+      pattern: href=["\'](https?://www\.mha\.gov\.in/[^"\']*(?:List46|first_schedule|FirstSchedule|BannedOrgs)[^"\']*\.pdf)["\']
+  - role: mirror
+    url: https://nia.mha.gov.in/sites/default/files/2025-02/TERRORIST_ORGANIZATIONS_10032023.pdf
+  discovery_keywords:
+  - terrorist
+  - first schedule
+  - list46
+  - banned
 - id: in_mha_fourth_schedule
   authority: Ministry of Home Affairs (India)
   landing_page: https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division
@@ -280,6 +371,18 @@ sources:
     https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division: discovery
     https://www.mha.gov.in/individuals-terrorists-fourth-schedule-unlawful-activities-prevention-act: download
     https://nia.mha.gov.in/en/banned-terrorist-organisations: download
+  routes:
+  - role: primary
+    url: https://www.mha.gov.in/individuals-terrorists-fourth-schedule-unlawful-activities-prevention-act
+    discovery:
+      page: https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division
+      pattern: href=["\'](/[^"\']*individuals-terrorists-fourth-schedule[^"\']*)["\']
+  - role: mirror
+    url: https://nia.mha.gov.in/en/banned-terrorist-organisations
+  discovery_keywords:
+  - fourth schedule
+  - individuals
+  - terrorists
 - id: in_mha_unlawful_assoc
   authority: Ministry of Home Affairs (India)
   landing_page: https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division
@@ -316,6 +419,18 @@ sources:
     https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division: discovery
     https://www.mha.gov.in/unlawful-associations-section3-unlawful-activities-prevention-act-1967: download
     https://nia.mha.gov.in/sites/default/files/2025-02/NAMESOFUNLAWFULASSOCIATIONS_20012023.pdf: download
+  routes:
+  - role: primary
+    url: https://www.mha.gov.in/unlawful-associations-section3-unlawful-activities-prevention-act-1967
+    discovery:
+      page: https://www.mha.gov.in/index.php/counter-terrorism-counter-radicalization-division
+      pattern: href=["\'](/[^"\']*unlawful-associations-section3[^"\']*)["\']
+  - role: mirror
+    url: https://nia.mha.gov.in/sites/default/files/2025-02/NAMESOFUNLAWFULASSOCIATIONS_20012023.pdf
+  discovery_keywords:
+  - unlawful
+  - section3
+  - associations
 - id: bis_aircraft
   authority: US Bureau of Industry and Security (BIS)
   landing_page: https://www.bis.doc.gov/index.php/policy-guidance/country-guidance/sanctions-regulations/13-policy-guidance/country-guidance/russia-belarus/2988-bis-list-of-commercial-and-private-aircraft-in-potential-violation-of-the-export-administration-regulations-ear
@@ -353,6 +468,19 @@ sources:
     : discovery
     ? https://www.bis.gov/media/documents/2025.10.10-current-bis-list-commercial-private-aircraft-potential-violation-export-administration
     : download
+  routes:
+  - role: primary
+    url: https://www.bis.gov/media/documents/2025.10.10-current-bis-list-commercial-private-aircraft-potential-violation-export-administration
+    discovery:
+      page: https://www.bis.gov/enforcement/export-violations
+      pattern: href=["\'](https?://[^"\']*(?:bis_aircraft|aircraft)[^"\']*\.pdf)["\']
+  - role: mirror
+    url: https://www.bis.doc.gov/index.php/policy-guidance/country-guidance/sanctions-regulations/13-policy-guidance/country-guidance/russia-belarus/2988-bis-list-of-commercial-and-private-aircraft-in-potential-violation-of-the-export-administration-regulations-ear
+  discovery_keywords:
+  - aircraft
+  - bis
+  - ear
+  - commercial
 - id: eu_air_safety_list
   authority: European Commission (DG MOVE)
   landing_page: https://transport.ec.europa.eu/transport-themes/eu-air-safety-list_en
@@ -361,6 +489,7 @@ sources:
   allowed_domains:
   - ec.europa.eu
   - transport.ec.europa.eu
+  - eur-lex.europa.eu
   discovery: href=[\"\'](/document/download/[^\"\']*air-safety-list[^\"\']*\.pdf)[\"\']
   expected:
     format: pdf
@@ -388,6 +517,18 @@ sources:
   url_roles:
     https://transport.ec.europa.eu/transport-themes/eu-air-safety-list_en: discovery
     https://transport.ec.europa.eu/document/download/3195fabb-7575-4db9-85b9-ec5a77b481aa_en?filename=air-safety-list.pdf: download
+  routes:
+  - role: primary
+    url: https://transport.ec.europa.eu/document/download/3195fabb-7575-4db9-85b9-ec5a77b481aa_en?filename=air-safety-list.pdf
+    discovery:
+      page: https://transport.ec.europa.eu/transport-themes/eu-air-safety-list_en
+      pattern: href=["\'](/document/download/[^"\']*air-safety-list[^"\']*\.pdf)["\']
+  - role: mirror
+    url: https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02006R0474-20241213
+  discovery_keywords:
+  - air safety
+  - air-safety-list
+  - air carriers
 - id: faa_iasa
   authority: Federal Aviation Administration (FAA)
   landing_page: https://www.faa.gov/initiatives/iasa/iasa-program-results
@@ -422,6 +563,16 @@ sources:
   url_roles:
     https://www.faa.gov/initiatives/iasa/iasa-program-results: discovery
     https://www.faa.gov/sites/faa.gov/files/IASAWSR119r.pdf: download
+  routes:
+  - role: primary
+    url: https://www.faa.gov/sites/faa.gov/files/IASAWSR119r.pdf
+    discovery:
+      page: https://www.faa.gov/initiatives/iasa/iasa-program-results
+      pattern: href=["\'](/sites/faa\.gov/files/[^"\']*IASAWSR[^"\']*\.pdf)["\']
+  discovery_keywords:
+  - iasa
+  - iasawsr
+  - assessment
 - id: fatf_jurisdictions
   authority: Financial Action Task Force (FATF)
   landing_page: https://www.gov.uk/government/publications/money-laundering-advisory-notice-high-risk-third-countries--2
@@ -490,6 +641,22 @@ sources:
     https://www.rbi.org.in: cross_check
     https://www.mlaw.gov.sg: cross_check
     https://www.fatf-gafi.org/en/topics/high-risk-and-other-monitored-jurisdictions.html: verify
+  routes:
+  - role: primary
+    url: https://www.gov.uk/api/content/government/publications/money-laundering-advisory-notice-high-risk-third-countries--2/money-laundering-advisory-notice-high-risk-third-countries--2
+    discovery:
+      page: https://www.gov.uk/government/publications/money-laundering-advisory-notice-high-risk-third-countries--2
+      pattern: href=["\'](https?://[^"\']*/api/content/[^"\']*)["\']
+  - role: cross_check
+    url: https://ifsca.gov.in
+  - role: cross_check
+    url: https://www.rbi.org.in
+  - role: cross_check
+    url: https://www.mlaw.gov.sg
+  discovery_keywords:
+  - high-risk
+  - advisory
+  - fatf
 - id: bis_tdo
   authority: US BIS, Export Violations (Temporary Denial Orders)
   landing_page: https://www.bis.gov/enforcement/export-violations
@@ -505,6 +672,14 @@ sources:
   status: OK
   url_roles:
     https://www.bis.gov/enforcement/export-violations: reference
+  routes:
+  - role: primary
+    url: https://www.bis.gov/enforcement/export-violations
+  discovery_keywords:
+  - temporary denial
+  - export violations
+  allowed_domains:
+  - bis.gov
 - id: eu_high_risk_third_countries
   authority: European Commission (DG FISMA)
   landing_page: https://finance.ec.europa.eu/financial-crime/anti-money-laundering-and-countering-financing-terrorism-international-level_en
@@ -525,6 +700,17 @@ sources:
     ? https://finance.ec.europa.eu/financial-crime/anti-money-laundering-and-countering-financing-terrorism-international-level_en
     : reference
     https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX%3A02016R1675-20260129: reference
+  routes:
+  - role: primary
+    url: https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX%3A02016R1675-20260129
+  - role: mirror
+    url: https://finance.ec.europa.eu/financial-crime/anti-money-laundering-and-countering-financing-terrorism-international-level_en
+  discovery_keywords:
+  - high-risk
+  - 2016/1675
+  allowed_domains:
+  - finance.ec.europa.eu
+  - eur-lex.europa.eu
 gazette_tracker_routes:
 - order: 1
   id: egazette

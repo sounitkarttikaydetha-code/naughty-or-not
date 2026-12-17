@@ -81,6 +81,8 @@ STATE_CLOSED_SUSPECTED = "CLOSED_SUSPECTED"
 STATE_FAILED_NO_COPY = "FAILED_NO_COPY"
 STATE_UPDATE_NEEDS_HELP = "UPDATE_NEEDS_HELP"
 STATE_UPDATE_DUE_REVIEW = "UPDATE_DUE_REVIEW"
+STATE_UPDATE_HELD = "UPDATE_HELD"
+STATE_NOT_CHECKED = "NOT_CHECKED"
 
 
 # Default closure keywords
@@ -146,7 +148,7 @@ def get_sources_config_path() -> Path:
 
 
 def load_sources_registry() -> Dict[str, Any]:
-    """Load sources registry from config/sources.yaml."""
+    """Load sources registry from config/sources.yaml and normalize ordered routes."""
     cfg_path = get_sources_config_path()
     if not cfg_path.is_file():
         logger.error(f"Sources config not found at {cfg_path}")
@@ -155,8 +157,23 @@ def load_sources_registry() -> Dict[str, Any]:
         data = yaml.safe_load(f)
     raw = data.get("sources", {})
     if isinstance(raw, list):
-        return {s["id"]: s for s in raw if isinstance(s, dict) and "id" in s}
-    return raw
+        reg = {s["id"]: s for s in raw if isinstance(s, dict) and "id" in s}
+    else:
+        reg = raw
+
+    for _sid, spec in reg.items():
+        if not isinstance(spec, dict):
+            continue
+        routes = spec.get("routes")
+        if isinstance(routes, list) and routes:
+            if not spec.get("candidate_urls"):
+                spec["candidate_urls"] = [r["url"] for r in routes if isinstance(r, dict) and r.get("url")]
+        elif spec.get("candidate_urls"):
+            synth = []
+            for idx, u in enumerate(spec["candidate_urls"]):
+                synth.append({"role": "primary" if idx == 0 else "mirror", "url": u})
+            spec["routes"] = synth
+    return reg
 
 
 def get_source_check_interval_hours() -> int:
@@ -182,6 +199,153 @@ def get_sources_state_file() -> Path:
     lists_dir = get_lists_dir()
     lists_dir.mkdir(parents=True, exist_ok=True)
     return lists_dir / "sources_state.json"
+
+
+def get_admin_routes_file() -> Path:
+    """Path to persisted admin_routes.json (approved domains & custom routes)."""
+    return get_sources_state_file().parent / "admin_routes.json"
+
+
+def load_admin_routes() -> Dict[str, Any]:
+    """Load admin-approved publisher domains and per-source routes."""
+    p = get_admin_routes_file()
+    if not p.is_file():
+        return {"approved_domains": {}, "routes": {}, "pinned_urls": {}, "rejected_urls": {}}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            data.setdefault("approved_domains", {})
+            data.setdefault("routes", {})
+            data.setdefault("pinned_urls", {})
+            data.setdefault("rejected_urls", {})
+            return data
+    except Exception as exc:
+        logger.warning("Failed to load admin_routes.json: %s", exc)
+    return {"approved_domains": {}, "routes": {}, "pinned_urls": {}, "rejected_urls": {}}
+
+
+def save_admin_routes(data: Dict[str, Any]) -> None:
+    """Persist admin-approved publisher domains and per-source routes atomically."""
+    p = get_admin_routes_file()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def _extract_links_from_html(html_text: str, base_url: str) -> List[Tuple[str, str]]:
+    """Extract (absolute_url, anchor_text) pairs from HTML."""
+    out: List[Tuple[str, str]] = []
+    for m in re.finditer(r'<a\b[^>]*href=["\']([^"\'#]+)["\'][^>]*>(.*?)</a>', html_text, re.IGNORECASE | re.DOTALL):
+        raw_href = m.group(1).strip()
+        anchor_txt = re.sub(r"<[^>]+>", " ", m.group(2)).strip()
+        abs_url = urllib.parse.urljoin(base_url, raw_href)
+        out.append((abs_url, anchor_txt))
+    # Also capture bare hrefs that might not have standard </a> text
+    for m in re.finditer(r'href=["\']([^"\'#]+)["\']', html_text, re.IGNORECASE):
+        abs_url = urllib.parse.urljoin(base_url, m.group(1).strip())
+        if all(u != abs_url for u, _ in out):
+            out.append((abs_url, ""))
+    return out
+
+
+def discover_candidate_urls(
+    source_id: str,
+    spec: Dict[str, Any],
+    allowed_domains: List[str],
+    initial_pages: Optional[Dict[str, str]] = None,
+) -> List[str]:
+    """
+    Discover candidate download URLs from landing page(s) and one level of
+    same-domain linked pages on allowed_domains. Ranked by best match.
+    """
+    from modules.common.http_client import safe_http_get
+
+    landing_pages: List[str] = []
+    if spec.get("landing_page"):
+        landing_pages.append(spec["landing_page"])
+    for r in spec.get("routes", []):
+        if isinstance(r, dict) and isinstance(r.get("discovery"), dict):
+            pg = r["discovery"].get("page")
+            if pg and pg not in landing_pages:
+                landing_pages.append(pg)
+
+    patterns: List[str] = []
+    if spec.get("discovery"):
+        patterns.append(spec["discovery"])
+    for r in spec.get("routes", []):
+        if isinstance(r, dict) and isinstance(r.get("discovery"), dict):
+            pat = r["discovery"].get("pattern")
+            if pat and pat not in patterns:
+                patterns.append(pat)
+
+    expected_fmt = str(spec.get("expected", {}).get("format", "")).lower()
+    keywords = [k.lower() for k in spec.get("discovery_keywords", ["sanctions", "consolidated", "sdn", "list"])]
+
+    scored: Dict[str, int] = {}
+    subpages_to_visit: List[str] = []
+    visited_pages: set = set()
+
+    def _scan_page(page_url: str, html_text: str, allow_subpages: bool) -> None:
+        visited_pages.add(page_url)
+        for pat in patterns:
+            try:
+                for m in re.finditer(pat, html_text, re.IGNORECASE):
+                    cand = urllib.parse.urljoin(page_url, m.group(1))
+                    if check_domain_allowed(cand, allowed_domains):
+                        scored[cand] = max(scored.get(cand, 0), 100)
+            except re.error:
+                pass
+
+        for abs_url, anchor_txt in _extract_links_from_html(html_text, page_url):
+            if not check_domain_allowed(abs_url, allowed_domains):
+                continue
+            low_url = abs_url.lower()
+            low_txt = anchor_txt.lower()
+            score = 0
+            if expected_fmt and (low_url.endswith("." + expected_fmt) or f".{expected_fmt}?" in low_url):
+                score += 40
+            elif any(low_url.endswith(ext) for ext in (".csv", ".xml", ".json", ".tsv", ".xlsx", ".pdf", ".zip")):
+                score += 20
+            for kw in keywords:
+                if kw in low_url or kw in low_txt:
+                    score += 15
+            if re.search(r"202[5-9]", low_url) or re.search(r"202[5-9]", low_txt):
+                score += 10
+            if score >= 35:
+                scored[abs_url] = max(scored.get(abs_url, 0), score)
+            elif allow_subpages and abs_url not in visited_pages and abs_url not in subpages_to_visit:
+                if any(kw in low_url or kw in low_txt for kw in keywords + ["download", "list", "sanctions"]):
+                    if not any(low_url.endswith(ext) for ext in (".png", ".jpg", ".css", ".js", ".ico", ".svg")):
+                        subpages_to_visit.append(abs_url)
+
+    for lp in landing_pages:
+        if not check_domain_allowed(lp, allowed_domains):
+            continue
+        html = (initial_pages or {}).get(lp)
+        if html is None:
+            try:
+                resp = safe_http_get(lp, allowed_domains=allowed_domains or None, timeout=10)
+                html = resp.text
+            except Exception as exc:
+                logger.debug("Discovery landing page fetch failed for %s (%s): %s", source_id, lp, exc)
+                continue
+        _scan_page(lp, html, allow_subpages=True)
+
+    # One level of same-domain linked pages (bounded to 5)
+    for sub in subpages_to_visit[:5]:
+        if sub in visited_pages or not check_domain_allowed(sub, allowed_domains):
+            continue
+        try:
+            resp = safe_http_get(sub, allowed_domains=allowed_domains or None, timeout=10)
+            ctype = (resp.headers.get("Content-Type") or "").lower()
+            if "html" in ctype or not ctype:
+                _scan_page(sub, resp.text, allow_subpages=False)
+        except Exception as exc:
+            logger.debug("Discovery sub-page fetch failed for %s (%s): %s", source_id, sub, exc)
+
+    ranked = sorted(scored.items(), key=lambda kv: (-kv[1], kv[0]))
+    return [u for u, _ in ranked]
 
 
 def load_sources_state() -> Dict[str, Any]:
@@ -828,18 +992,52 @@ class SourceManager:
             if spec.get("publication_date"):
                 entry["publication_date"] = str(spec["publication_date"])
 
-        # Check staleness based on last_verified_at vs max_age_days
+        # Check held-update expiry first, otherwise check staleness vs max_age_days
         max_age = spec.get("max_age_days", 7)
-        last_v_str = entry.get("last_verified_at", "")
-        if last_v_str:
-            try:
-                lv_dt = datetime.fromisoformat(last_v_str.replace("Z", "+00:00"))
-                age_days = (datetime.now(timezone.utc) - lv_dt).total_seconds() / 86400.0
-                if age_days > max_age:
-                    entry["state"] = STATE_STALE
-                    entry["note"] = f"Out of date: last verified {int(age_days)} days ago (max {max_age} days)"
-            except (ValueError, TypeError) as exc:
-                logger.debug("Invalid last_verified_at timestamp for %s: %s", source_id, exc)
+        if entry.get("state") == STATE_UPDATE_HELD:
+            held_at_str = (entry.get("held_update") or {}).get("held_at") or entry.get("last_verified_at", "")
+            if held_at_str:
+                try:
+                    h_dt = datetime.fromisoformat(held_at_str.replace("Z", "+00:00"))
+                    if (datetime.now(timezone.utc) - h_dt).total_seconds() / 86400.0 > max_age:
+                        entry["state"] = STATE_NOT_CHECKED
+                        entry["note"] = f"Held update exceeded allowed age ({max_age} days); marked Not checked"
+                except (ValueError, TypeError):
+                    pass
+        else:
+            last_v_str = entry.get("last_verified_at", "")
+            if last_v_str:
+                try:
+                    lv_dt = datetime.fromisoformat(last_v_str.replace("Z", "+00:00"))
+                    age_days = (datetime.now(timezone.utc) - lv_dt).total_seconds() / 86400.0
+                    if age_days > max_age:
+                        entry["state"] = STATE_STALE
+                        entry["note"] = f"Out of date: last verified {int(age_days)} days ago (max {max_age} days)"
+                except (ValueError, TypeError) as exc:
+                    logger.debug("Invalid last_verified_at timestamp for %s: %s", source_id, exc)
+
+        # Check scheduled manual checks (Part E)
+        try:
+            from modules.common.manual_checks import load_manual_checks, evaluate_manual_check_status
+            src_checks = [c for c in load_manual_checks() if c.get("source_id") == source_id]
+            if src_checks:
+                entry["manual_checks"] = src_checks
+                for chk in src_checks:
+                    ev = evaluate_manual_check_status(chk, max_age_days=max_age)
+                    if ev["is_not_checked"]:
+                        entry["state"] = STATE_NOT_CHECKED
+                        entry["note"] = f"Manual check overdue ({ev['overdue_days']}d > {max_age}d); marked Not checked"
+                        break
+                    elif chk.get("update_alert_pending"):
+                        if entry.get("state") == STATE_OK:
+                            entry["state"] = STATE_STALE
+                        entry["note"] = f"Manual check found update (assigned to {chk.get('assignee')}); admin import pending"
+                    elif ev["is_overdue"]:
+                        if entry.get("state") == STATE_OK:
+                            entry["state"] = STATE_STALE
+                        entry["note"] = f"Manual check overdue ({ev['overdue_days']}d; assigned to {chk.get('assignee')})"
+        except Exception as exc:
+            logger.debug("Manual check status lookup skipped for %s: %s", source_id, exc)
 
         # Check FATF plenary calendar rule if configured
         if spec.get("plenary_rule"):
@@ -906,14 +1104,15 @@ class SourceManager:
         allowed_domains = spec.get("allowed_domains", [])
         closure_kws = spec.get("closure_keywords", DEFAULT_CLOSURE_KEYWORDS)
 
-        # 1. Check landing page if configured
+        # 1. Check landing page if configured (closure keywords & initial HTML cache)
         landing_url = spec.get("landing_page", "")
-        discovered_url = None
+        initial_pages: Dict[str, str] = {}
         if landing_url:
             try:
                 from modules.common.http_client import safe_http_get
                 resp = safe_http_get(landing_url, allowed_domains=allowed_domains or None, timeout=10)
                 page_html = resp.text
+                initial_pages[landing_url] = page_html
                 closure_match = check_closure_keywords(page_html, closure_kws)
                 if closure_match:
                     current_state["state"] = STATE_CLOSED_SUSPECTED
@@ -921,15 +1120,6 @@ class SourceManager:
                     log_source_event(source_id, "CLOSED_SUSPECTED", landing_url, "", count_before, count_before, hash_before, hash_before, current_state["note"])
                     save_sources_state(self.state)
                     return STATE_CLOSED_SUSPECTED, current_state["note"]
-
-                # Discovery regex
-                disc_pattern = spec.get("discovery")
-                if disc_pattern:
-                    m = re.search(disc_pattern, page_html, re.IGNORECASE)
-                    if m:
-                        discovered_url = m.group(1)
-                        if not discovered_url.startswith("http"):
-                            discovered_url = urllib.parse.urljoin(landing_url, discovered_url)
             except requests.HTTPError as he:
                 if he.response is not None and he.response.status_code == 410:
                     current_state["state"] = STATE_CLOSED_SUSPECTED
@@ -940,127 +1130,256 @@ class SourceManager:
             except Exception as e:
                 logger.debug(f"Landing page check for {source_id}: {e}")
 
-        # 2. Compile ordered candidate URLs
-        candidate_urls = list(spec.get("candidate_urls", []))
-        if discovered_url and discovered_url not in candidate_urls:
-            candidate_urls.insert(0, discovered_url)
+        # 2. Compile ordered routes: pinned -> learned -> admin -> configured routes
+        admin_data = load_admin_routes()
+        approved_domains = list(allowed_domains) + list(admin_data.get("approved_domains", {}).keys())
+        rejected_urls = set(admin_data.get("rejected_urls", {}).get(source_id, []))
 
-        # 3. Attempt download across candidates
+        route_queue: List[Tuple[str, str]] = []
+        seen_urls: set = set()
+
+        def _enqueue(role: str, u: str) -> None:
+            if u and u not in seen_urls and u not in rejected_urls:
+                seen_urls.add(u)
+                route_queue.append((role, u))
+
+        pinned_u = admin_data.get("pinned_urls", {}).get(source_id)
+        if pinned_u:
+            _enqueue("admin_pinned", pinned_u)
+
+        learned_u = current_state.get("learned_url", "")
+        if learned_u:
+            _enqueue("learned", learned_u)
+
+        for ar in admin_data.get("routes", {}).get(source_id, []):
+            if isinstance(ar, dict) and ar.get("url"):
+                _enqueue("admin", ar["url"])
+
+        cfg_routes = spec.get("routes")
+        cfg_cands = list(spec.get("candidate_urls", []))
+        if isinstance(cfg_routes, list) and cfg_routes and all(u in [r.get("url") for r in cfg_routes if isinstance(r, dict)] for u in cfg_cands):
+            for r in cfg_routes:
+                if not isinstance(r, dict) or not r.get("url"):
+                    continue
+                role = str(r.get("role", "primary"))
+                if role == "cross_check":
+                    continue
+                req_env = r.get("requires_key_env")
+                if req_env and not os.environ.get(req_env):
+                    continue
+                _enqueue(role, r["url"])
+        else:
+            for idx, u in enumerate(cfg_cands):
+                _enqueue("primary" if idx == 0 else "mirror", u)
+
+        # 3. Attempt download across ordered routes (with lazy A2 discovery on failure)
         downloaded_tmp = None
         successful_url = None
+        successful_role = "primary"
         last_modified_hdr = None
         address_changed = False
+        discovered_used = False
+        discovery_ran = False
+        saw_410_url = None
+        saw_403_url = None
         rejection_reason = None
         validation_rejected = False
         attempt_errors: List[str] = []
+        routes_tried: List[Dict[str, str]] = []
+        last_vres: Dict[str, Any] = {}
+
+        def _maybe_run_discovery() -> None:
+            nonlocal discovery_ran
+            if discovery_ran:
+                return
+            discovery_ran = True
+            for d_url in discover_candidate_urls(source_id, spec, allowed_domains, initial_pages=initial_pages):
+                _enqueue("discovered", d_url)
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_path = Path(tmp_dir) / f"{source_id}.download.tmp"
 
-            for url in candidate_urls:
+            q_idx = 0
+            while q_idx < len(route_queue):
+                role, url = route_queue[q_idx]
+                q_idx += 1
+                effective_domains = approved_domains if role in ("admin", "admin_pinned") else allowed_domains
+
                 # Security: Enforce allowed_domains
-                if not check_domain_allowed(url, allowed_domains):
-                    msg = f"URL domain rejected: '{url}' not in allowed_domains {allowed_domains}"
+                if not check_domain_allowed(url, effective_domains):
+                    msg = f"URL domain rejected: '{url}' not in allowed_domains {effective_domains}"
                     logger.warning(msg)
                     log_source_event(source_id, "DOMAIN_REJECTED", url, "", count_before, count_before, hash_before, hash_before, msg)
                     rejection_reason = msg
                     validation_rejected = True
+                    routes_tried.append({"role": role, "url": url, "error": msg})
                     continue
 
                 try:
                     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-                    opener = urllib.request.build_opener(SafeRedirectHandler(allowed_domains))
+                    opener = urllib.request.build_opener(SafeRedirectHandler(effective_domains))
                     with opener.open(req, timeout=25) as resp:
-                        # Check HTTP status
                         if resp.status == 410:
-                            current_state["state"] = STATE_CLOSED_SUSPECTED
-                            current_state["note"] = f"Download URL returned HTTP 410 Gone ({url})"
-                            log_source_event(source_id, "CLOSED_SUSPECTED", url, "", count_before, count_before, hash_before, hash_before, current_state["note"])
-                            save_sources_state(self.state)
-                            return STATE_CLOSED_SUSPECTED, current_state["note"]
+                            saw_410_url = url
+                            err_m = f"HTTP 410 Gone ({url})"
+                            attempt_errors.append(f"{url}: {err_m}")
+                            routes_tried.append({"role": role, "url": url, "error": err_m})
+                            _maybe_run_discovery()
+                            continue
 
                         final_url = resp.geturl()
-                        # Verify redirected URL domain
-                        if not check_domain_allowed(final_url, allowed_domains):
+                        if not check_domain_allowed(final_url, effective_domains):
                             msg = f"Redirect domain rejected: '{final_url}' not in allowed_domains"
                             log_source_event(source_id, "DOMAIN_REJECTED", url, final_url, count_before, count_before, hash_before, hash_before, msg)
                             rejection_reason = msg
                             validation_rejected = True
+                            routes_tried.append({"role": role, "url": url, "error": msg})
                             continue
 
-                        # Save content to temp
                         last_modified_hdr = resp.headers.get("Last-Modified")
+                        resp_ctype = (resp.headers.get("Content-Type") or "").lower()
                         with open(tmp_path, "wb") as out_f:
                             shutil.copyfileobj(resp, out_f)
 
+                    # Detect HTML page returned when a data file was expected -> trigger discovery
+                    expected_fmt = str(spec.get("expected", {}).get("format", "")).lower()
+                    if expected_fmt and expected_fmt != "html":
+                        head_bytes = tmp_path.read_bytes()[:512].lstrip().lower()
+                        if "text/html" in resp_ctype or head_bytes.startswith((b"<!doctype html", b"<html")):
+                            if _is_bot_challenge(head_bytes):
+                                saw_403_url = url
+                                routes_tried.append({"role": role, "url": url, "error": "bot challenge"})
+                                attempt_errors.append(f"{url}: bot challenge")
+                                _maybe_run_discovery()
+                                continue
+                            routes_tried.append({"role": role, "url": url, "error": "returned HTML page instead of file"})
+                            attempt_errors.append(f"{url}: returned HTML page instead of {expected_fmt}")
+                            _maybe_run_discovery()
+                            continue
+
                     _normalize_fallback_to_csv(tmp_path, final_url, spec)
-                    # Validate file
-                    is_valid, v_msg, count_after = validate_file(tmp_path, spec, last_good_count=count_before)
-                    if not is_valid:
-                        rejection_reason = f"Validation failed: {v_msg}"
+                    from modules.common.resilient_validation import validate_file_resilient
+                    prev_size = current_file.stat().st_size if current_file.is_file() else 0
+                    vres = validate_file_resilient(
+                        tmp_path,
+                        spec,
+                        prev_file=current_file if current_file.is_file() else None,
+                        last_good_count=count_before,
+                        last_good_size=prev_size,
+                        expected_sha256=spec.get("expected_sha256"),
+                        notice_confirmed=bool(spec.get("notice_confirmed", False)),
+                    )
+                    if vres.get("reject"):
+                        rejection_reason = f"Validation failed: {vres['reason']}"
                         attempt_errors.append(f"{url}: {rejection_reason}")
                         validation_rejected = True
-                        log_source_event(source_id, "VALIDATION_FAILED", url, final_url, count_before, count_after, hash_before, "", v_msg)
+                        routes_tried.append({"role": role, "url": url, "error": rejection_reason})
+                        log_source_event(source_id, "VALIDATION_FAILED", url, final_url, count_before, vres.get("record_count", 0), hash_before, "", vres["reason"])
                         continue
+                    if vres.get("hold"):
+                        held_dir = get_sources_state_file().parent / "held"
+                        held_dir.mkdir(parents=True, exist_ok=True)
+                        staged_held = held_dir / f"{source_id}.staged"
+                        shutil.copy2(tmp_path, staged_held)
+                        held_note = f"{vres['reason']}. Using copy from {current_state.get('publication_date', 'Not stated by publisher')}."
+                        current_state["state"] = STATE_UPDATE_HELD
+                        current_state["note"] = held_note
+                        current_state["held_update"] = {
+                            "held_at": datetime.now(timezone.utc).isoformat(),
+                            "reason": vres["reason"],
+                            "staged_path": str(staged_held),
+                            "url": final_url,
+                            "old_count": count_before,
+                            "new_count": vres.get("record_count", 0),
+                            "old_size": prev_size,
+                            "new_size": vres.get("size_bytes", 0),
+                            "old_format": spec.get("expected", {}).get("format", ""),
+                            "new_format": vres.get("detected_fmt", ""),
+                            "records_added": vres.get("added_count", 0),
+                            "records_removed": vres.get("removed_count", 0),
+                            "records_changed": vres.get("changed_count", 0),
+                        }
+                        save_sources_state(self.state)
+                        log_source_event(source_id, "UPDATE_HELD", url, final_url, count_before, vres.get("record_count", 0), hash_before, "", held_note)
+                        return STATE_UPDATE_HELD, held_note
 
-                    # Download and validation successful!
+                    count_after = vres.get("record_count", 0)
+                    last_vres = vres
+
                     downloaded_tmp = tmp_path
                     successful_url = final_url
-                    if url != spec.get("candidate_urls", [""])[0]:
+                    successful_role = role
+                    primary_url = cfg_cands[0] if cfg_cands else ""
+                    if role == "discovered":
+                        discovered_used = True
+                        address_changed = True
+                    elif primary_url and url != primary_url:
                         address_changed = True
                     break
 
                 except urllib.error.HTTPError as he:
                     if he.code == 410:
-                        current_state["state"] = STATE_CLOSED_SUSPECTED
-                        current_state["note"] = f"Download endpoint returned HTTP 410 Gone ({url})"
-                        log_source_event(source_id, "CLOSED_SUSPECTED", url, "", count_before, count_before, hash_before, hash_before, current_state["note"])
-                        save_sources_state(self.state)
-                        return STATE_CLOSED_SUSPECTED, current_state["note"]
+                        saw_410_url = url
+                        err_m = f"HTTP 410: {he.reason}"
+                        attempt_errors.append(f"{url}: {err_m}")
+                        routes_tried.append({"role": role, "url": url, "error": err_m})
+                        _maybe_run_discovery()
+                        continue
+                    if he.code == 404:
+                        err_m = f"HTTP 404: {he.reason}"
+                        rejection_reason = err_m
+                        attempt_errors.append(f"{url}: {err_m}")
+                        routes_tried.append({"role": role, "url": url, "error": err_m})
+                        _maybe_run_discovery()
+                        continue
                     if he.code == 403 and "domain rejected" not in str(he).lower():
-                        if check_domain_allowed(url, allowed_domains):
+                        if check_domain_allowed(url, effective_domains):
                             logger.info("Source %s: HTTP 403 with %s on %s; retrying once with browser User-Agent.", source_id, USER_AGENT, url)
                             log_source_event(source_id, "USER_AGENT_FALLBACK", url, url, count_before, count_before, hash_before, hash_before, f"HTTP 403 with {USER_AGENT}; retrying once with browser User-Agent")
                             try:
                                 req_fb = urllib.request.Request(url, headers={"User-Agent": BROWSER_USER_AGENT})
                                 with opener.open(req_fb, timeout=25) as resp_fb:
                                     fb_final_url = resp_fb.geturl()
-                                    if not check_domain_allowed(fb_final_url, allowed_domains):
+                                    if not check_domain_allowed(fb_final_url, effective_domains):
                                         rejection_reason = f"Redirect domain rejected: '{fb_final_url}'"
                                         validation_rejected = True
+                                        routes_tried.append({"role": role, "url": url, "error": rejection_reason})
                                         continue
                                     last_modified_hdr = resp_fb.headers.get("Last-Modified")
                                     with open(tmp_path, "wb") as out_f:
                                         shutil.copyfileobj(resp_fb, out_f)
                                 with open(tmp_path, "rb") as chk_f:
                                     if _is_bot_challenge(chk_f.read(8192)):
-                                        current_state["state"] = STATE_UPDATE_NEEDS_HELP
-                                        current_state["note"] = f"Update needs help (bot challenge detected). Download directly from official site: {spec.get('verify_url') or url}"
-                                        log_source_event(source_id, "UPDATE_NEEDS_HELP", url, "", count_before, count_before, hash_before, hash_before, current_state["note"])
-                                        save_sources_state(self.state)
-                                        return STATE_UPDATE_NEEDS_HELP, current_state["note"]
+                                        saw_403_url = url
+                                        err_m = "bot challenge detected"
+                                        routes_tried.append({"role": role, "url": url, "error": err_m})
+                                        attempt_errors.append(f"{url}: {err_m}")
+                                        continue
                                 _normalize_fallback_to_csv(tmp_path, fb_final_url, spec)
                                 is_valid, v_msg, count_after = validate_file(tmp_path, spec, last_good_count=count_before)
                                 if is_valid:
                                     downloaded_tmp = tmp_path
                                     successful_url = fb_final_url
-                                    if url != spec.get("candidate_urls", [""])[0]:
+                                    successful_role = role
+                                    if cfg_cands and url != cfg_cands[0]:
                                         address_changed = True
                                     break
                             except urllib.error.HTTPError as he2:
                                 if he2.code != 403:
                                     rejection_reason = f"HTTP {he2.code}: {he2.reason}"
                                     attempt_errors.append(f"{url}: {rejection_reason}")
+                                    routes_tried.append({"role": role, "url": url, "error": rejection_reason})
                                     continue
                             except Exception as fb_ex:
                                 rejection_reason = str(fb_ex)
                                 attempt_errors.append(f"{url}: {rejection_reason}")
+                                routes_tried.append({"role": role, "url": url, "error": rejection_reason})
                                 continue
-                        current_state["state"] = STATE_UPDATE_NEEDS_HELP
-                        current_state["note"] = f"Update needs help (HTTP 403 Forbidden). Download directly from official site: {spec.get('verify_url') or url}"
-                        log_source_event(source_id, "UPDATE_NEEDS_HELP", url, "", count_before, count_before, hash_before, hash_before, current_state["note"])
-                        save_sources_state(self.state)
-                        return STATE_UPDATE_NEEDS_HELP, current_state["note"]
+                        saw_403_url = url
+                        err_m = "HTTP 403 Forbidden"
+                        routes_tried.append({"role": role, "url": url, "error": err_m})
+                        attempt_errors.append(f"{url}: {err_m}")
+                        continue
                     if he.code == 429:
                         retry_after = he.headers.get("Retry-After", "60") if hasattr(he, "headers") else "60"
                         rejection_reason = f"HTTP 429 Rate Limited (Retry-After: {retry_after}s)"
@@ -1153,7 +1472,42 @@ class SourceManager:
                 )
 
                 new_state = STATE_ADDRESS_CHANGED if address_changed else STATE_OK
-                note = f"Source address changed to {successful_url}" if address_changed else "List verified and updated"
+                if discovered_used:
+                    old_u = cfg_cands[0] if cfg_cands else ""
+                    note = f"Source address changed (found automatically): {successful_url}"
+                    current_state["learned_url"] = successful_url
+                    log_source_event(
+                        source=source_id,
+                        event="FILE_MOVED",
+                        old_url=old_u,
+                        new_url=successful_url,
+                        count_before=count_before,
+                        count_after=new_count,
+                        hash_before=hash_before,
+                        hash_after=new_hash,
+                        message=f"file moved: {old_u} -> {successful_url}",
+                    )
+                elif successful_role not in ("primary", "learned"):
+                    note = f"List verified and updated (via {successful_role}: {successful_url})"
+                elif address_changed:
+                    note = f"Source address changed to {successful_url}"
+                else:
+                    note = "List verified and updated"
+
+                current_state["route_role"] = successful_role
+                current_state["route_used"] = successful_url
+                current_state["routes_tried"] = routes_tried
+                if last_vres:
+                    current_state["last_delta"] = {
+                        "added": last_vres.get("added_count", 0),
+                        "removed": last_vres.get("removed_count", 0),
+                        "changed": last_vres.get("changed_count", 0),
+                    }
+                    if last_vres.get("info_messages"):
+                        info_str = "; ".join(last_vres["info_messages"])
+                        note = f"{note} ({info_str})"
+                        if last_vres.get("format_changed"):
+                            log_source_event(source_id, "FORMAT_CHANGED", successful_url, successful_url, count_before, new_count, hash_before, new_hash, info_str)
 
                 # Item 3: Automatic FATF cross-check against IFSCA, RBI, and Singapore MinLaw on FATF refresh
                 cc_extra: Dict[str, Any] = {}
@@ -1234,6 +1588,22 @@ class SourceManager:
                 return new_state, note
 
             # If download or validation failed:
+            if saw_410_url and not validation_rejected:
+                current_state["state"] = STATE_CLOSED_SUSPECTED
+                current_state["note"] = f"Download endpoint returned HTTP 410 Gone ({saw_410_url})"
+                current_state["routes_tried"] = routes_tried
+                log_source_event(source_id, "CLOSED_SUSPECTED", saw_410_url, "", count_before, count_before, hash_before, hash_before, current_state["note"])
+                save_sources_state(self.state)
+                return STATE_CLOSED_SUSPECTED, current_state["note"]
+
+            if saw_403_url and not validation_rejected:
+                current_state["state"] = STATE_UPDATE_NEEDS_HELP
+                current_state["note"] = f"Update needs help (HTTP 403 / access check). Download directly from official site: {spec.get('verify_url') or saw_403_url}"
+                current_state["routes_tried"] = routes_tried
+                log_source_event(source_id, "UPDATE_NEEDS_HELP", saw_403_url, "", count_before, count_before, hash_before, hash_before, current_state["note"])
+                save_sources_state(self.state)
+                return STATE_UPDATE_NEEDS_HELP, current_state["note"]
+
             if current_file.is_file() and current_file.stat().st_size > 0:
                 # Check if last good copy is within max_age_days
                 max_age = spec.get("max_age_days", 7)
@@ -1251,7 +1621,7 @@ class SourceManager:
                     note = f"Update rejected ({rejection_reason}); using copy dated {current_state.get('publication_date', 'Not stated by publisher')}"
                 elif age_days > max_age:
                     new_state = STATE_STALE
-                    note = f"Out of date ({int(age_days)} days old); update failed: {rejection_reason}"
+                    note = f"No working route: administrator review needed ({int(age_days)} days old; tried: {rejection_reason})"
                 else:
                     new_state = STATE_OFFLINE_NOTE
                     note = f"Could not check for updates ({rejection_reason}); using copy dated {current_state.get('publication_date', 'Not stated by publisher')}"
@@ -1259,6 +1629,7 @@ class SourceManager:
                 current_state["state"] = new_state
                 current_state["note"] = note
                 current_state["last_error"] = rejection_reason
+                current_state["routes_tried"] = routes_tried
                 save_sources_state(self.state)
 
                 log_source_event(
@@ -1276,11 +1647,205 @@ class SourceManager:
 
             # No copy exists at all
             current_state["state"] = STATE_FAILED_NO_COPY
-            current_state["note"] = f"No valid copy available. Download failed: {rejection_reason}"
+            current_state["note"] = f"No working route: administrator review needed ({rejection_reason})"
             current_state["last_error"] = rejection_reason
+            current_state["routes_tried"] = routes_tried
             save_sources_state(self.state)
             log_source_event(source_id, "FAILED_NO_COPY", "", "", 0, 0, "", "", current_state["note"])
             return STATE_FAILED_NO_COPY, current_state["note"]
+
+    # ------------------------------------------------------------------
+    # Administrator-approved domains, routes, and learned URLs
+    # ------------------------------------------------------------------
+
+    def approve_publisher_domain(
+        self, domain: str, reason: str, actor: str, is_admin: bool = True
+    ) -> Tuple[bool, str]:
+        if not is_admin:
+            log_source_event("admin", "ADMIN_DENIED", "", "", 0, 0, "", "", f"Non-admin {actor} attempted domain approval: {domain}")
+            return False, "Administrator privileges required."
+        if not str(reason or "").strip():
+            return False, "A reason is required to approve a publisher domain."
+        clean_dom = str(domain or "").strip().lower().lstrip(".")
+        if not clean_dom or "." not in clean_dom:
+            return False, "Invalid publisher domain."
+        data = load_admin_routes()
+        data["approved_domains"][clean_dom] = {
+            "approved_by": actor,
+            "approved_at": datetime.now(timezone.utc).isoformat(),
+            "reason": reason.strip(),
+        }
+        save_admin_routes(data)
+        log_source_event("admin", "ADMIN_DOMAIN_APPROVED", "", clean_dom, 0, 0, "", "", f"Approved by {actor}: {reason.strip()}")
+        return True, f"Domain '{clean_dom}' approved."
+
+    def add_admin_route(
+        self,
+        source_id: str,
+        url: str,
+        reason: str,
+        actor: str,
+        is_admin: bool = True,
+        validate_now: bool = True,
+    ) -> Tuple[bool, str]:
+        if not is_admin:
+            log_source_event(source_id, "ADMIN_DENIED", "", url, 0, 0, "", "", f"Non-admin {actor} attempted to add route")
+            return False, "Administrator privileges required."
+        if not str(reason or "").strip():
+            return False, "A reason is required to add a route."
+        spec = self.registry.get(source_id)
+        if not spec:
+            return False, f"Unknown source '{source_id}'."
+
+        data = load_admin_routes()
+        allowed = list(spec.get("allowed_domains", [])) + list(data.get("approved_domains", {}).keys())
+        if not check_domain_allowed(url, allowed):
+            return False, f"Domain for '{url}' is not in approved publisher domains."
+
+        if validate_now:
+            current_state = self.get_source_state(source_id)
+            count_before = current_state.get("record_count", 0)
+            with tempfile.TemporaryDirectory() as td:
+                tmp_p = Path(td) / f"{source_id}_admin_test.tmp"
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+                    opener = urllib.request.build_opener(SafeRedirectHandler(allowed))
+                    with opener.open(req, timeout=25) as resp:
+                        if not check_domain_allowed(resp.geturl(), allowed):
+                            return False, "Redirect domain not approved."
+                        with open(tmp_p, "wb") as f:
+                            shutil.copyfileobj(resp, f)
+                    _normalize_fallback_to_csv(tmp_p, url, spec)
+                    ok, v_msg, _ = validate_file(tmp_p, spec, last_good_count=count_before)
+                    if not ok:
+                        return False, f"Route file failed validation: {v_msg}"
+                except Exception as exc:
+                    return False, f"Route verification failed: {exc}"
+
+        routes_list = data["routes"].setdefault(source_id, [])
+        if not any(r.get("url") == url for r in routes_list if isinstance(r, dict)):
+            routes_list.append({
+                "url": url,
+                "role": "admin",
+                "added_by": actor,
+                "added_at": datetime.now(timezone.utc).isoformat(),
+                "reason": reason.strip(),
+            })
+        save_admin_routes(data)
+        log_source_event(source_id, "ADMIN_ROUTE_ADDED", "", url, 0, 0, "", "", f"Added by {actor}: {reason.strip()}")
+        return True, f"Route added and validated for {source_id}."
+
+    def remove_admin_route(
+        self, source_id: str, url: str, reason: str, actor: str, is_admin: bool = True
+    ) -> Tuple[bool, str]:
+        if not is_admin:
+            return False, "Administrator privileges required."
+        data = load_admin_routes()
+        before = len(data["routes"].get(source_id, []))
+        data["routes"][source_id] = [r for r in data["routes"].get(source_id, []) if r.get("url") != url]
+        if len(data["routes"][source_id]) == before:
+            return False, "Route not found."
+        save_admin_routes(data)
+        log_source_event(source_id, "ADMIN_ROUTE_REMOVED", url, "", 0, 0, "", "", f"Removed by {actor}: {reason.strip()}")
+        return True, "Route removed."
+
+    def pin_learned_url(
+        self, source_id: str, url: str, actor: str, reason: str = "", is_admin: bool = True
+    ) -> Tuple[bool, str]:
+        if not is_admin:
+            return False, "Administrator privileges required."
+        data = load_admin_routes()
+        data["pinned_urls"][source_id] = url
+        save_admin_routes(data)
+        log_source_event(source_id, "ADMIN_URL_PINNED", "", url, 0, 0, "", "", f"Pinned by {actor}: {reason}")
+        return True, f"Pinned URL for {source_id}."
+
+    def reject_learned_url(
+        self, source_id: str, url: str, actor: str, reason: str = "", is_admin: bool = True
+    ) -> Tuple[bool, str]:
+        if not is_admin:
+            return False, "Administrator privileges required."
+        data = load_admin_routes()
+        rej = data["rejected_urls"].setdefault(source_id, [])
+        if url not in rej:
+            rej.append(url)
+        if data["pinned_urls"].get(source_id) == url:
+            data["pinned_urls"].pop(source_id, None)
+        st = self.state.get(source_id, {})
+        if st.get("learned_url") == url:
+            st.pop("learned_url", None)
+            save_sources_state(self.state)
+        save_admin_routes(data)
+        log_source_event(source_id, "ADMIN_URL_REJECTED", url, "", 0, 0, "", "", f"Rejected by {actor}: {reason}")
+        return True, f"Rejected URL for {source_id}."
+
+    # ------------------------------------------------------------------
+    # Part B3: Admin approve / reject held update
+    # ------------------------------------------------------------------
+
+    def approve_held_update(
+        self, source_id: str, actor: str, reason: str = "", is_admin: bool = True
+    ) -> Tuple[bool, str]:
+        if not is_admin:
+            log_source_event(source_id, "ADMIN_DENIED", "", "", 0, 0, "", "", f"Non-admin {actor} attempted to approve held update")
+            return False, "Administrator privileges required."
+        st = self.state.get(source_id) or {}
+        held = st.get("held_update")
+        if not held or not held.get("staged_path"):
+            return False, "No held update found for this source."
+        staged = Path(held["staged_path"])
+        if not staged.is_file():
+            return False, "Staged held file no longer exists."
+
+        current_file = get_source_file_path(source_id)
+        archive_version(source_id, current_file)
+        current_file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(staged, current_file)
+        try:
+            staged.unlink()
+        except OSError:
+            pass
+
+        now_iso = datetime.now(timezone.utc).isoformat()
+        new_hash = compute_sha256(current_file)
+        new_count = held.get("new_count", 0)
+        st.update({
+            "state": STATE_OK,
+            "sha256": new_hash,
+            "record_count": new_count,
+            "downloaded_at": now_iso,
+            "last_verified_at": now_iso,
+            "note": f"Held update approved by {actor}: {reason}".strip(": "),
+        })
+        st.pop("held_update", None)
+        self.state[source_id] = st
+        save_sources_state(self.state)
+        log_source_event(source_id, "HELD_UPDATE_APPROVED", "", held.get("url", ""), held.get("old_count", 0), new_count, "", new_hash, st["note"])
+        return True, st["note"]
+
+    def reject_held_update(
+        self, source_id: str, actor: str, reason: str = "", is_admin: bool = True
+    ) -> Tuple[bool, str]:
+        if not is_admin:
+            log_source_event(source_id, "ADMIN_DENIED", "", "", 0, 0, "", "", f"Non-admin {actor} attempted to reject held update")
+            return False, "Administrator privileges required."
+        st = self.state.get(source_id) or {}
+        held = st.get("held_update")
+        if not held:
+            return False, "No held update found for this source."
+        staged = Path(held.get("staged_path", ""))
+        if staged.is_file():
+            try:
+                staged.unlink()
+            except OSError:
+                pass
+        st["state"] = STATE_UPDATE_REJECTED
+        st["note"] = f"Held update rejected by {actor}: {reason}".strip(": ")
+        st.pop("held_update", None)
+        self.state[source_id] = st
+        save_sources_state(self.state)
+        log_source_event(source_id, "HELD_UPDATE_REJECTED", "", held.get("url", ""), held.get("old_count", 0), held.get("new_count", 0), "", "", st["note"])
+        return True, st["note"]
 
     def import_source_file(
         self,
@@ -1289,12 +1854,35 @@ class SourceManager:
         filename: str = "",
         provenance_notes: str = "",
         rebuild_index: bool = True,
+        actor: str = "",
+        stated_route: str = "",
+        is_admin: Optional[bool] = None,
     ) -> Tuple[bool, str]:
         """
-        User-assisted import of a downloaded source file.
-        Performs format & schema validation, creates 3-version archive,
-        performs atomic swap, updates sources_state.json, and logs provenance event.
+        Administrator-assisted import of a downloaded source file.
+        Refuses non-administrators, performs full validation (admins cannot skip validation),
+        creates 3-version archive, performs atomic swap, updates sources_state.json,
+        and logs user, time, file name, SHA-256, stated route, and validation result.
         """
+        from modules.common.admin_auth import get_current_windows_user, is_current_user_admin
+
+        resolved_actor = actor or get_current_windows_user()
+        allowed_admin = is_current_user_admin() if is_admin is None else bool(is_admin)
+        if not allowed_admin:
+            msg = f"Administrator privileges required to import list files (user: {resolved_actor})."
+            log_source_event(
+                source=source_id,
+                event="ADMIN_IMPORT_DENIED",
+                old_url=stated_route,
+                new_url=f"local_import://{filename or 'uploaded_file'}",
+                count_before=0,
+                count_after=0,
+                hash_before="",
+                hash_after="",
+                message=msg,
+            )
+            return False, msg
+
         spec = self.registry.get(source_id)
         if not spec:
             return False, f"Unknown source ID: '{source_id}'"
@@ -1320,7 +1908,7 @@ class SourceManager:
                 update_fields["publication_date"] = str(spec["publication_date"])
             current_state.update(update_fields)
             save_sources_state(self.state)
-            return STATE_OK, current_state["note"]
+            return True, current_state["note"]
         count_before = current_state.get("record_count", 0)
         hash_before = current_state.get("sha256", "")
 
@@ -1334,6 +1922,17 @@ class SourceManager:
 
             is_valid, v_msg, count_after = validate_file(tmp_path, spec, last_good_count=count_before)
             if not is_valid:
+                log_source_event(
+                    source=source_id,
+                    event="ADMIN_IMPORT_VALIDATION_FAILED",
+                    old_url=stated_route,
+                    new_url=f"local_import://{filename or 'uploaded_file'}",
+                    count_before=count_before,
+                    count_after=count_after,
+                    hash_before=hash_before,
+                    hash_after="",
+                    message=f"Admin {resolved_actor} import failed validation: {v_msg}",
+                )
                 return False, f"File validation failed: {v_msg}"
 
             # Valid! Archive previous version and atomic swap
@@ -1346,7 +1945,12 @@ class SourceManager:
         new_hash = compute_sha256(current_file)
         pub_date, pub_date_src = extract_publication_date(source_id, current_file)
         now_iso = datetime.now(timezone.utc).isoformat()
-        note = f"User-assisted import on {now_iso[:10]}: {provenance_notes or 'Official publication imported'}"
+        route_note = stated_route or spec.get("verify_url") or spec.get("landing_page") or "manual_upload"
+        note = (
+            f"User-assisted import on {now_iso[:10]} by {resolved_actor} "
+            f"(file={filename or 'uploaded_file'}, route={route_note}, sha256={new_hash[:12]}...): "
+            f"{provenance_notes or 'Official publication imported'}"
+        )
 
         current_state.update({
             "state": STATE_OK,
@@ -1358,13 +1962,21 @@ class SourceManager:
             "sha256": new_hash,
             "note": note,
             "last_error": None,
+            "last_import": {
+                "user": resolved_actor,
+                "time": now_iso,
+                "filename": filename or "uploaded_file",
+                "sha256": new_hash,
+                "stated_route": route_note,
+                "validation_result": "OK",
+            },
         })
         save_sources_state(self.state)
 
         log_source_event(
             source=source_id,
             event="USER_IMPORT_SUCCESS",
-            old_url="",
+            old_url=route_note,
             new_url=f"local_import://{filename or 'uploaded_file'}",
             count_before=count_before,
             count_after=count_after,

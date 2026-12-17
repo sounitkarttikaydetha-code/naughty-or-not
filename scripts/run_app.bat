@@ -6,7 +6,7 @@ cd /d "%~dp0"
 set "PYTHONPATH=%~dp0;%PYTHONPATH%"
 
 echo =======================================================
-echo          Starting Naughty or not (Sanction checK)      
+echo          Starting Clearance Check (Sanction checK)
 echo =======================================================
 
 echo [1/4] Checking Docker status...
@@ -39,7 +39,7 @@ echo [2/4] Starting Screening Engine container...
 docker compose up -d
 
 echo [3/4] Waiting for Screening Engine service health check (http://127.0.0.1:8084/ping)...
-set /a WAIT_WATCHMAN=0
+set /a WAIT_ENGINE=0
 :wait_screening_engine_loop
 curl -s http://127.0.0.1:8084/ping | findstr "PONG" >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
@@ -47,8 +47,8 @@ if %ERRORLEVEL% EQU 0 (
     goto launch_app
 )
 timeout /t 2 /nobreak >nul
-set /a WAIT_WATCHMAN+=2
-if !WAIT_WATCHMAN! GEQ 180 (
+set /a WAIT_ENGINE+=2
+if !WAIT_ENGINE! GEQ 180 (
     echo [ERROR] Timed out after 3 minutes waiting for Screening Engine service.
     echo Please check container logs with 'docker compose logs screening_engine'.
     pause

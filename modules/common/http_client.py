@@ -44,20 +44,46 @@ def safe_http_get(
     headers: Optional[Dict[str, str]] = None,
     timeout: int = 25,
     stream: bool = False,
+    max_redirects: int = 5,
 ) -> requests.Response:
-    """Download an https:// URL via requests with TLS verification and 403 User-Agent fallback."""
-    if not is_allowed_https_url(url, allowed_domains=allowed_domains):
-        raise ValueError(f"Disallowed URL scheme or domain: {url}")
+    """Download an https:// URL via requests with TLS verification, redirect domain checks, and 403 User-Agent fallback."""
+    from urllib.parse import urljoin
+
+    def _fetch_with_redirect_check(target_url: str, req_hdrs: Dict[str, str]) -> requests.Response:
+        cur = target_url
+        for _ in range(max_redirects + 1):
+            if not is_allowed_https_url(cur, allowed_domains=allowed_domains):
+                raise ValueError(f"Disallowed URL scheme or domain: {cur}")
+            resp = requests.get(
+                cur,
+                headers=req_hdrs,
+                timeout=timeout,
+                stream=stream,
+                verify=True,
+                allow_redirects=False,
+            )
+            if resp.status_code in (301, 302, 303, 307, 308):
+                loc = resp.headers.get("Location", "")
+                resp.close()
+                if not loc:
+                    raise ValueError(f"Redirect without Location header from {cur}")
+                next_url = urljoin(cur, loc)
+                if not is_allowed_https_url(next_url, allowed_domains=allowed_domains):
+                    raise ValueError(f"Redirect domain rejected: '{next_url}' not in allowed_domains")
+                cur = next_url
+                continue
+            return resp
+        raise ValueError(f"Too many redirects ({max_redirects}) for {target_url}")
 
     req_headers = {"User-Agent": USER_AGENT, "Accept": "*/*"}
     if headers:
         req_headers.update(headers)
 
-    resp = requests.get(url, headers=req_headers, timeout=timeout, stream=stream, verify=True)
+    resp = _fetch_with_redirect_check(url, req_headers)
     if resp.status_code == 403:
         resp.close()
         fb_headers = dict(req_headers)
         fb_headers["User-Agent"] = BROWSER_USER_AGENT
-        resp = requests.get(url, headers=fb_headers, timeout=timeout, stream=stream, verify=True)
+        resp = _fetch_with_redirect_check(url, fb_headers)
     resp.raise_for_status()
     return resp
