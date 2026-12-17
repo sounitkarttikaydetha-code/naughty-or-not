@@ -355,6 +355,7 @@ class PythonEngine:
                 cache_payload = {
                     "records_by_source": serializable_records,
                     "token_index_by_source": self.token_index_by_source,
+                    "orig_token_index_by_source": self.orig_token_index_by_source,
                     "prefix_index_by_source": self.prefix_index_by_source,
                     "phonetic_index_by_source": self.phonetic_index_by_source,
                     "id_index_by_source": self.id_index_by_source,
@@ -366,7 +367,7 @@ class PythonEngine:
                 with open(tmp_cache, "wb") as f:
                     f.write(cache_bytes)
                 os.replace(tmp_cache, cache_file)
-                hash_file = cache_dir / f"engine_index_{cache_key}.sha256"
+                hash_file = cache_dir / f"engine_index_v2_{cache_key}.sha256"
                 hash_file.write_text(cache_sha, encoding="utf-8")
                 # Clean up older caches (including legacy .pkl)
                 for old_c in cache_dir.glob("engine_index_*.*"):
