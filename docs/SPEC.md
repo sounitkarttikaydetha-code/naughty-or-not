@@ -1,4 +1,4 @@
-# Clearance Check — Product & Technical Specification (v1.2.0)
+# Clearance Check — Product & Technical Specification (v1.2.15-rc3)
 
 **Application Name:** Clearance Check  
 **Main Screen Title:** Sanction checK  

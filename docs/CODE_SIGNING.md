@@ -40,5 +40,5 @@ signtool.exe sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /csp "
 Users and IT teams can verify a signed download in PowerShell:
 
 ```powershell
-signtool verify /pa /v "ClearanceCheck_Setup_v1.2.7.exe"
+signtool verify /pa /v "ClearanceCheck_Setup_v1.2.15-rc3.exe"
 ```

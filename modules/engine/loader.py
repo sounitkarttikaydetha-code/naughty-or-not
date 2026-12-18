@@ -221,6 +221,12 @@ def load_ofac_sdn(path: Path) -> Tuple[List[EntityRecord], str]:
                 mapped_type = "business"
                 disp_name = raw_name
 
+            ofac_dobs = [
+                m.strip()
+                for m in re.findall(r"(?i)(?:^|[;\s])(?:alt\.\s*)?DOB\s+([^;\n]+)", remarks or "")
+                if m.strip()
+            ]
+
             # Load-time alias splitting on listed name
             disp_parts = split_alias_parts(disp_name)
             primary_disp = disp_parts[0] if disp_parts else disp_name
@@ -289,7 +295,10 @@ def load_ofac_sdn(path: Path) -> Tuple[List[EntityRecord], str]:
                 "sourceList": "us_ofac",
                 "source": "us_ofac",
                 "sourceID": ent_num,
-                "person": {"name": primary_disp, "altNames": alts_combined} if mapped_type == "person" else None,
+                "person": (
+                    {"name": primary_disp, "altNames": alts_combined, **({"birthDate": ofac_dobs[0]} if ofac_dobs else {})}
+                    if mapped_type == "person" else None
+                ),
                 "business": {"name": primary_disp, "altNames": alts_combined} if mapped_type == "business" else None,
                 "aircraft": {"name": primary_disp, "altNames": alts_combined} if mapped_type == "aircraft" else None,
                 "vessel": {"name": primary_disp, "altNames": alts_combined} if mapped_type == "vessel" else None,
@@ -307,6 +316,7 @@ def load_ofac_sdn(path: Path) -> Tuple[List[EntityRecord], str]:
                     "vesselFlag": flag_c,
                     "vesselOwner": owner_c,
                     "remarks": remarks,
+                    **({"birthDates": ofac_dobs} if ofac_dobs else {}),
                 },
                 "raw_fields": {k: v for k, v in raw_fields.items() if v and v != "-0- "},
             }
@@ -369,7 +379,14 @@ def load_us_csl(path: Path) -> Tuple[List[EntityRecord], str]:
             rec_id = row[0].strip()
             name = row[5].strip() if len(row) > 5 else ""
             csl_type = row[3].strip().lower() if len(row) > 3 and row[3].strip() else "business"
-            mapped_type = "person" if csl_type == "individual" else ("vessel" if csl_type == "vessel" else "business")
+            if csl_type == "individual":
+                mapped_type = "person"
+            elif csl_type == "vessel":
+                mapped_type = "vessel"
+            elif csl_type == "aircraft":
+                mapped_type = "aircraft"
+            else:
+                mapped_type = "business"
             alt_names = [a.strip() for a in (row[22].split(";") if len(row) > 22 else []) if a.strip()]
             programs = [row[4].strip()] if len(row) > 4 and row[4].strip() else []
             remarks = row[20].strip() if len(row) > 20 else ""
@@ -409,13 +426,18 @@ def load_us_csl(path: Path) -> Tuple[List[EntityRecord], str]:
                 for i in range(min(len(header), len(row)))
                 if row[i].strip() and row[i].strip() not in ["-0-", "None", "null"]
             }
+            csl_dob_raw = raw_fields.get("dates_of_birth") or ""
+            csl_dobs = [p.strip() for p in re.split(r"[;\n]+", str(csl_dob_raw)) if p.strip()]
             raw_dict = {
                 "name": name,
                 "entityType": mapped_type,
                 "sourceList": "us_csl",
                 "source": "us_csl",
                 "sourceID": rec_id,
-                "person": {"name": primary_name, "altNames": alts_combined} if mapped_type == "person" else None,
+                "person": (
+                    {"name": primary_name, "altNames": alts_combined, **({"birthDate": csl_dobs[0]} if csl_dobs else {})}
+                    if mapped_type == "person" else None
+                ),
                 "business": {"name": primary_name, "altNames": alts_combined} if mapped_type == "business" else None,
                 "aircraft": {"name": primary_name, "altNames": alts_combined} if mapped_type == "aircraft" else None,
                 "vessel": {"name": primary_name, "altNames": alts_combined} if mapped_type == "vessel" else None,
@@ -431,6 +453,7 @@ def load_us_csl(path: Path) -> Tuple[List[EntityRecord], str]:
                     "vesselFlag": raw_fields.get("vessel_flag", ""),
                     "vesselOwner": raw_fields.get("vessel_owner", ""),
                     "tonnage": raw_fields.get("gross_tonnage", ""),
+                    **({"birthDates": csl_dobs} if csl_dobs else {}),
                     "grossRegisteredTonnage": raw_fields.get("gross_registered_tonnage", ""),
                     "remarks": remarks,
                 },
@@ -522,20 +545,28 @@ def load_uk_csl(path: Path) -> Tuple[List[EntityRecord], str]:
                 row[i].strip() for i in name_cols if i < len(row) and row[i].strip()
             ).strip()
 
-            gender = _get(row, "Gender").lower()
-            dob = _get(row, "D.O.B.", "DOB", "Date of Birth")
-            passport = _get(row, "Passport Number", "Passport Details")
-            ent_type_col = _get(row, "Group Type", "Type", "Entity Type").lower()
-            ship_type = _get(row, "Ship Type", "Vessel Type")
-
-            if gender in ["male", "female"] or dob or passport or "individual" in ent_type_col:
+            desig_type = _get(row, "Designation Type", "Group Type", "Type", "Entity Type").lower()
+            if desig_type == "individual":
                 mapped_type = "person"
-            elif ship_type or "ship" in ent_type_col or "vessel" in ent_type_col:
+            elif desig_type in ("ship", "vessel"):
                 mapped_type = "vessel"
-            elif "aircraft" in ent_type_col:
+            elif desig_type == "aircraft":
                 mapped_type = "aircraft"
-            else:
+            elif desig_type == "entity":
                 mapped_type = "business"
+            else:
+                gender = _get(row, "Gender").lower()
+                dob = _get(row, "D.O.B", "D.O.B.", "DOB", "Date of Birth")
+                passport = _get(row, "Passport Number", "Passport Details")
+                ship_type = _get(row, "Type of ship", "Ship Type", "Vessel Type")
+                if gender in ("male", "female") or dob or passport or "individual" in desig_type:
+                    mapped_type = "person"
+                elif ship_type or "ship" in desig_type or "vessel" in desig_type:
+                    mapped_type = "vessel"
+                elif "aircraft" in desig_type:
+                    mapped_type = "aircraft"
+                else:
+                    mapped_type = "business"
 
             regime = _get(row, "Regime Name", "Regime")
 
@@ -622,13 +653,18 @@ def load_uk_csl(path: Path) -> Tuple[List[EntityRecord], str]:
                     if p:
                         uk_identifications.append({"type": id_type, "idNumber": p})
 
+        uk_dob_raw = rf.get("D.O.B") or rf.get("D.O.B.") or rf.get("DOB") or rf.get("Date of Birth") or ""
+        uk_dobs = [p.strip() for p in re.split(r"[;\n]+", str(uk_dob_raw)) if p.strip()]
         raw_dict = {
             "name": primary_name,
             "entityType": d["entityType"],
             "sourceList": "uk_csl",
             "source": "uk_csl",
             "sourceID": uid,
-            "person": {"name": norm_primary, "altNames": alts_combined} if d["entityType"] == "person" else None,
+            "person": (
+                {"name": norm_primary, "altNames": alts_combined, **({"birthDate": uk_dobs[0]} if uk_dobs else {})}
+                if d["entityType"] == "person" else None
+            ),
             "business": {"name": norm_primary, "altNames": alts_combined} if d["entityType"] == "business" else None,
             "aircraft": {"name": norm_primary, "altNames": alts_combined} if d["entityType"] == "aircraft" else None,
             "vessel": {"name": norm_primary, "altNames": alts_combined} if d["entityType"] == "vessel" else None,
@@ -640,6 +676,7 @@ def load_uk_csl(path: Path) -> Tuple[List[EntityRecord], str]:
                 "name": primary_name,
                 "program": sorted(list(d["programs"])),
                 "remarks": rf.get("UK Statement of Reasons") or rf.get("Other Information", ""),
+                **({"birthDates": uk_dobs} if uk_dobs else {}),
             },
             "raw_fields": rf,
         }
@@ -754,13 +791,24 @@ def load_eu_csl(path: Path) -> Tuple[List[EntityRecord], str]:
                             "country": id_el.attrib.get("countryIso2Code", ""),
                         })
 
+                eu_bdate_raw = eu_raw.get("birthdate")
+                eu_bdate_items = eu_bdate_raw if isinstance(eu_bdate_raw, list) else ([eu_bdate_raw] if isinstance(eu_bdate_raw, dict) else [])
+                eu_dobs = []
+                for bd in eu_bdate_items:
+                    if isinstance(bd, dict):
+                        val = bd.get("birthdate") or bd.get("year")
+                        if val and str(val).strip():
+                            eu_dobs.append(str(val).strip())
                 raw_dict = {
                     "name": primary_name,
                     "entityType": mapped_type,
                     "sourceList": "eu_csl",
                     "source": "eu_csl",
                     "sourceID": logical_id,
-                    "person": {"name": norm_primary, "altNames": alts_combined} if mapped_type == "person" else None,
+                    "person": (
+                        {"name": norm_primary, "altNames": alts_combined, **({"birthDate": eu_dobs[0]} if eu_dobs else {})}
+                        if mapped_type == "person" else None
+                    ),
                     "business": {"name": norm_primary, "altNames": alts_combined} if mapped_type == "business" else None,
                     "aircraft": {"name": norm_primary, "altNames": alts_combined} if mapped_type == "aircraft" else None,
                     "vessel": {"name": norm_primary, "altNames": alts_combined} if mapped_type == "vessel" else None,
@@ -773,6 +821,7 @@ def load_eu_csl(path: Path) -> Tuple[List[EntityRecord], str]:
                         "program": ["EU-SANCTIONS"],
                         "remark": eu_raw.get("remark", ""),
                         "publicationUrl": eu_raw.get("publicationUrl", ""),
+                        **({"birthDates": eu_dobs} if eu_dobs else {}),
                     },
                     "raw_fields": eu_raw,
                 }
@@ -887,13 +936,26 @@ def load_un_csl(path: Path) -> Tuple[List[EntityRecord], str]:
                         else:
                             un_raw[sub_tag] = [un_raw[sub_tag], val]
 
+                un_dob_raw = un_raw.get("INDIVIDUAL_DATE_OF_BIRTH")
+                un_dob_items = un_dob_raw if isinstance(un_dob_raw, list) else ([un_dob_raw] if isinstance(un_dob_raw, dict) else [])
+                un_dobs = []
+                for bd in un_dob_items:
+                    if isinstance(bd, dict):
+                        for dk in ("DATE", "YEAR", "NOTE"):
+                            val = bd.get(dk)
+                            if val and str(val).strip():
+                                un_dobs.append(str(val).strip())
+                                break
                 raw_dict = {
                     "name": full_name,
                     "entityType": mapped_type,
                     "sourceList": "un_csl",
                     "source": "un_csl",
                     "sourceID": source_id,
-                    "person": {"name": norm_primary, "altNames": alts_combined} if mapped_type == "person" else None,
+                    "person": (
+                        {"name": norm_primary, "altNames": alts_combined, **({"birthDate": un_dobs[0]} if un_dobs else {})}
+                        if mapped_type == "person" else None
+                    ),
                     "business": {"name": norm_primary, "altNames": alts_combined} if mapped_type == "business" else None,
                     "aircraft": {"name": norm_primary, "altNames": alts_combined} if mapped_type == "aircraft" else None,
                     "vessel": {"name": norm_primary, "altNames": alts_combined} if mapped_type == "vessel" else None,
@@ -904,6 +966,7 @@ def load_un_csl(path: Path) -> Tuple[List[EntityRecord], str]:
                         "name": full_name,
                         "program": ["UN-SANCTIONS"],
                         "comments": un_raw.get("COMMENTS1", ""),
+                        **({"birthDates": un_dobs} if un_dobs else {}),
                     },
                     "raw_fields": un_raw,
                 }
