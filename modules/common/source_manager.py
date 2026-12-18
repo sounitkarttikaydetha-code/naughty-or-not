@@ -233,6 +233,25 @@ def save_admin_routes(data: Dict[str, Any]) -> None:
     os.replace(tmp, p)
 
 
+def _extract_date_from_url(url: str) -> Optional[str]:
+    """Extract YYYY-MM-DD date from a URL or filename (supports YYYY-MM-DD, DDMMYYYY, YYYYMMDD)."""
+    u = str(url or "")
+    m_iso = re.search(r"(20[1-3]\d)[-_](\d{2})[-_](\d{2})", u)
+    if m_iso:
+        y, mo, d = int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3))
+        if 1 <= mo <= 12 and 1 <= d <= 31:
+            return f"{y:04d}-{mo:02d}-{d:02d}"
+    for d_s, m_s, y_s in re.findall(r"(?<!\d)(\d{2})(\d{2})(20[1-3]\d)(?!\d)", u):
+        d, mo, y = int(d_s), int(m_s), int(y_s)
+        if 1 <= mo <= 12 and 1 <= d <= 31:
+            return f"{y:04d}-{mo:02d}-{d:02d}"
+    for y_s, m_s, d_s in re.findall(r"(?<!\d)(20[1-3]\d)(\d{2})(\d{2})(?!\d)", u):
+        y, mo, d = int(y_s), int(m_s), int(d_s)
+        if 1 <= mo <= 12 and 1 <= d <= 31:
+            return f"{y:04d}-{mo:02d}-{d:02d}"
+    return None
+
+
 def _extract_links_from_html(html_text: str, base_url: str) -> List[Tuple[str, str]]:
     """Extract (absolute_url, anchor_text) pairs from HTML."""
     out: List[Tuple[str, str]] = []
@@ -310,7 +329,12 @@ def discover_candidate_urls(
             for kw in keywords:
                 if kw in low_url or kw in low_txt:
                     score += 15
-            if re.search(r"202[5-9]", low_url) or re.search(r"202[5-9]", low_txt):
+            url_date = _extract_date_from_url(abs_url) or ""
+            if url_date >= "2025-01-01":
+                score += 20
+            elif url_date >= "2024-01-01":
+                score += 10
+            elif re.search(r"202[5-9]", low_url) or re.search(r"202[5-9]", low_txt):
                 score += 10
             if score >= 35:
                 scored[abs_url] = max(scored.get(abs_url, 0), score)
@@ -344,7 +368,10 @@ def discover_candidate_urls(
         except Exception as exc:
             logger.debug("Discovery sub-page fetch failed for %s (%s): %s", source_id, sub, exc)
 
-    ranked = sorted(scored.items(), key=lambda kv: (-kv[1], kv[0]))
+    ranked = sorted(
+        scored.items(),
+        key=lambda kv: (-kv[1], -int((_extract_date_from_url(kv[0]) or "0000-00-00").replace("-", "")), kv[0]),
+    )
     return [u for u, _ in ranked]
 
 
@@ -966,9 +993,15 @@ def extract_publication_date(
         except (ValueError, TypeError, ImportError, OSError) as exc:
             logger.debug("Error extracting publication date for %s: %s", source_id, exc)
             if source_id.startswith("in_mha_"):
+                url_d = _extract_date_from_url(source_url)
+                if url_d:
+                    return url_d, "MHA filename/URL date"
                 return "Not stated by publisher", "Not stated by publisher"
 
     if source_id.startswith("in_mha_"):
+        url_d = _extract_date_from_url(source_url)
+        if url_d:
+            return url_d, "MHA filename/URL date"
         return "Not stated by publisher", "Not stated by publisher"
 
     lm_date = _parse_http_last_modified(http_last_modified)
