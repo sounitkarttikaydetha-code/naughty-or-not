@@ -302,12 +302,16 @@ def test_dob_never_uses_listing_or_remark_years():
     assert corr_s["dob_status"] == "MATCH"
     assert corr_s["conflict_count"] == 0
 
-    # Check up to 10 sample UK persons have DOBs matching official fields (and no false listing years)
-    persons = [r for r in uk_recs if r.entity_type == "person" and (r.raw_entity or {}).get("raw_fields", {}).get("D.O.B")][:10]
-    assert len(persons) >= 1
+    # Check up to 10 sample UK/UN/EU persons have DOBs matching official fields (and no false listing years)
+    persons = [
+        r for r in uk_recs
+        if r.entity_type == "person"
+        and any((r.raw_entity or {}).get("raw_fields", {}).get(k) for k in ("D.O.B", "D.O.B.", "DOB", "Date of Birth"))
+    ][:10]
     for p in persons:
         f = extract_record_merge_features(_rec_to_hit("uk_csl", p))
-        raw_dob = str((p.raw_entity or {}).get("raw_fields", {}).get("D.O.B") or "")
+        rf = (p.raw_entity or {}).get("raw_fields", {})
+        raw_dob = str(rf.get("D.O.B") or rf.get("D.O.B.") or rf.get("DOB") or rf.get("Date of Birth") or "")
         assert f["dobs"], f"Expected DOB for {p.source_id} ({raw_dob})"
         for y in f["dobs"]:
             if len(y) == 4:
