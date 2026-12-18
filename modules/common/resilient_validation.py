@@ -354,9 +354,13 @@ def validate_file_resilient(
             result["reason"] = f"Publisher checksum mismatch: expected {expected_sha256}, got {actual_sha}"
             return result
 
-    # Size decrease tolerance check (increases never hold)
+    detected_fmt = detect_format_by_content(path)
+    prev_fmt = detect_format_by_content(prev_file) if (prev_file and prev_file.is_file()) else ""
+    format_changed_from_prev = bool(prev_fmt and detected_fmt and prev_fmt != detected_fmt)
+
+    # Size decrease tolerance check (increases never hold; skip when format changed e.g. PDF -> HTML)
     max_size_drop_pct = float(expected.get("max_size_drop_pct", DEFAULT_MAX_SIZE_DROP_PCT))
-    if last_good_size > 0:
+    if last_good_size > 0 and not format_changed_from_prev:
         size_delta = size - last_good_size
         if size_delta > 0:
             result["info_messages"].append(f"+{size_delta} bytes")
@@ -369,7 +373,6 @@ def validate_file_resilient(
                 )
                 return result
 
-    detected_fmt = detect_format_by_content(path)
     work_path = path
     temp_inner_bytes: Optional[bytes] = None
     if detected_fmt == "zip":

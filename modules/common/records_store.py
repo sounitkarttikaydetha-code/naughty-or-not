@@ -499,39 +499,155 @@ def build_structured_record_sections(
     add("Identity", "Parent / Front organisation", record.get("parent_organization") or sdata.get("parent_organization"))
     add("Identity", "Father's name", record.get("father_name") or sdata.get("father_name") or raw_fields.get("father_name"))
 
-    alts = (
+    def _as_list(v: Any) -> List[Any]:
+        if v is None:
+            return []
+        return v if isinstance(v, list) else [v]
+
+    def _clean_aliases(raw_alts: Any, primary: str) -> List[str]:
+        out: List[str] = []
+        seen: set[str] = set()
+        p_cf = str(primary or "").strip().casefold()
+        for item in _as_list(raw_alts):
+            if isinstance(item, dict):
+                nm = str(item.get("wholeName") or item.get("ALIAS_NAME") or item.get("name") or "").strip()
+            else:
+                nm = str(item or "").strip()
+            if nm and nm.casefold() != p_cf and nm.casefold() not in seen:
+                seen.add(nm.casefold())
+                out.append(nm)
+        return out
+
+    def _clean_addresses(raw_addrs: Any) -> List[str]:
+        out: List[str] = []
+        seen: set[str] = set()
+        for item in _as_list(raw_addrs):
+            if isinstance(item, dict):
+                rem = item.get("remark")
+                rem_txt = rem.get("_text", "") if isinstance(rem, dict) else (str(rem) if rem else "")
+                parts = [
+                    str(item.get("street") or item.get("STREET") or "").strip().rstrip(","),
+                    str(item.get("city") or item.get("CITY") or "").strip().rstrip(","),
+                    str(item.get("region") or item.get("STATE_PROVINCE") or rem_txt or "").strip().rstrip(","),
+                    str(item.get("zipCode") or item.get("ZIP_CODE") or "").strip(),
+                    str(item.get("countryDescription") or item.get("COUNTRY") or "").strip(),
+                ]
+                s = ", ".join(p for p in parts if p and p.upper() != "UNKNOWN")
+            else:
+                s = str(item or "").strip()
+            if s and s.casefold() not in seen:
+                seen.add(s.casefold())
+                out.append(s)
+        return out
+
+    def _clean_identifications(raw_ids: Any) -> List[str]:
+        out: List[str] = []
+        seen: set[str] = set()
+        for item in _as_list(raw_ids):
+            if isinstance(item, dict):
+                num = str(item.get("idNumber") or item.get("number") or item.get("NUMBER") or "").strip()
+                if not num:
+                    continue
+                rem = item.get("remark")
+                rem_txt = rem.get("_text", "") if isinstance(rem, dict) else (str(rem) if rem else "")
+                kind = str(
+                    rem_txt
+                    or item.get("identificationTypeDescription")
+                    or item.get("TYPE_OF_DOCUMENT")
+                    or item.get("type")
+                    or item.get("identificationTypeCode")
+                    or "ID"
+                ).strip()
+                ctry = str(item.get("countryDescription") or item.get("country") or item.get("ISSUING_COUNTRY") or "").strip()
+                ctry_part = f" ({ctry})" if ctry and ctry not in ("00", "UNKNOWN") else ""
+                s = f"{kind}: {num}{ctry_part}"
+            else:
+                s = str(item or "").strip()
+            if s and s.casefold() not in seen:
+                seen.add(s.casefold())
+                out.append(s)
+        return out
+
+    def _clean_dobs(raw_dobs: Any) -> List[str]:
+        out: List[str] = []
+        seen: set[str] = set()
+        for item in _as_list(raw_dobs):
+            if isinstance(item, dict):
+                s = str(item.get("birthdate") or item.get("DATE") or item.get("year") or item.get("YEAR") or item.get("NOTE") or "").strip()
+            else:
+                s = str(item or "").strip()
+            if s and s.casefold() not in seen:
+                seen.add(s.casefold())
+                out.append(s)
+        return out
+
+    def _clean_pobs(raw_pobs: Any) -> List[str]:
+        out: List[str] = []
+        seen: set[str] = set()
+        for item in _as_list(raw_pobs):
+            if isinstance(item, dict):
+                parts = [
+                    str(item.get("city") or item.get("CITY") or "").strip(),
+                    str(item.get("region") or item.get("STATE_PROVINCE") or "").strip(),
+                    str(item.get("countryDescription") or item.get("COUNTRY") or "").strip(),
+                ]
+                s = ", ".join(p for p in parts if p and p.upper() != "UNKNOWN")
+            else:
+                s = str(item or "").strip()
+            if s and s.casefold() not in seen:
+                seen.add(s.casefold())
+                out.append(s)
+        return out
+
+    # Extract any EU nameAlias function/remark narrative into remarks if remarks is empty
+    eu_alias_notes: List[str] = []
+    for item in _as_list(raw_fields.get("nameAlias")):
+        if isinstance(item, dict):
+            fn = str(item.get("function") or "").strip()
+            rem = item.get("remark")
+            rem_txt = rem.get("_text", "") if isinstance(rem, dict) else (str(rem) if rem else "")
+            for txt in (fn, rem_txt):
+                if txt and txt not in eu_alias_notes:
+                    eu_alias_notes.append(txt)
+    if not rems_str and eu_alias_notes:
+        rems_str = "; ".join(eu_alias_notes)
+
+    alts = _clean_aliases(
         person.get("altNames")
         or biz.get("altNames")
         or record.get("aliases")
         or raw_fields.get("alt_names")
         or raw_fields.get("nameAlias")
         or raw_fields.get("INDIVIDUAL_ALIAS")
-        or raw_fields.get("ENTITY_ALIAS")
+        or raw_fields.get("ENTITY_ALIAS"),
+        str(p_name or ""),
     )
-    add("Names and aliases", "Aliases", alts)
+    add("Names and aliases", "Aliases", "; ".join(alts) if alts else "")
     if rem_facts["aliases"]:
         add("Names and aliases", "Aliases (from remarks)", "; ".join(rem_facts["aliases"]))
     add("Names and aliases", "Alias type / strength", raw_fields.get("alt_types") or raw_fields.get("Alias strength"))
     add("Names and aliases", "Original script name", raw_fields.get("Name non-latin script"))
 
-    dobs = person.get("datesOfBirth") or record.get("dob") or sdata.get("dob") or raw_fields.get("dates_of_birth") or raw_fields.get("D.O.B") or raw_fields.get("dob") or raw_fields.get("birthdate") or raw_fields.get("INDIVIDUAL_DATE_OF_BIRTH")
-    pobs = person.get("placesOfBirth") or raw_fields.get("places_of_birth") or raw_fields.get("Town of birth") or raw_fields.get("Country of birth") or raw_fields.get("INDIVIDUAL_PLACE_OF_BIRTH")
-    add("Date and place of birth", "Date of birth", dobs or "; ".join(rem_facts["dob"]))
-    add("Date and place of birth", "Place of birth", pobs or "; ".join(rem_facts["pob"]))
+    dobs = _clean_dobs(person.get("datesOfBirth") or record.get("dob") or sdata.get("dob") or raw_fields.get("dates_of_birth") or raw_fields.get("D.O.B") or raw_fields.get("dob") or raw_fields.get("birthdate") or raw_fields.get("INDIVIDUAL_DATE_OF_BIRTH"))
+    pobs = _clean_pobs(person.get("placesOfBirth") or raw_fields.get("places_of_birth") or raw_fields.get("Town of birth") or raw_fields.get("Country of birth") or raw_fields.get("INDIVIDUAL_PLACE_OF_BIRTH"))
+    add("Date and place of birth", "Date of birth", "; ".join(dobs) if dobs else "; ".join(rem_facts["dob"]))
+    add("Date and place of birth", "Place of birth", "; ".join(pobs) if pobs else "; ".join(rem_facts["pob"]))
 
     nats = person.get("nationalities") or record.get("nationality") or sdata.get("nationality") or raw_fields.get("nationalities") or raw_fields.get("Nationality(/ies)") or raw_fields.get("nationality") or raw_fields.get("NATIONALITY")
     cits = person.get("citizenships") or raw_fields.get("citizenships") or raw_fields.get("citizenship")
     add("Nationality and citizenship", "Nationality", nats or "; ".join(rem_facts["nationality"]))
     add("Nationality and citizenship", "Citizenship", cits or "; ".join(rem_facts["citizenship"]))
 
-    addrs = record.get("addresses") or record.get("address") or sdata.get("address") or raw_fields.get("addresses") or raw_fields.get("address") or raw_fields.get("INDIVIDUAL_ADDRESS") or raw_fields.get("ENTITY_ADDRESS")
+    raw_addrs = record.get("addresses") or record.get("address") or sdata.get("address") or raw_fields.get("addresses") or raw_fields.get("address") or raw_fields.get("INDIVIDUAL_ADDRESS") or raw_fields.get("ENTITY_ADDRESS")
+    addrs = _clean_addresses(raw_addrs)
     uk_addr_cols = [c for c in raw_fields if c.startswith("Address Line") or c in ["Address Postal Code", "Address Country"]]
     if uk_addr_cols and not addrs:
         addrs = [f"{c}: {raw_fields[c]}" for c in uk_addr_cols if raw_fields[c]]
-    add("Addresses", "Addresses", addrs)
+    add("Addresses", "Addresses", "; ".join(addrs) if addrs else "")
 
-    ids = record.get("identifications") or raw_fields.get("ids") or raw_fields.get("National Identifier number") or raw_fields.get("Passport number") or raw_fields.get("identification") or raw_fields.get("INDIVIDUAL_DOCUMENT") or raw_fields.get("passport_or_id")
-    add("Identity documents", "Documents", ids)
+    raw_ids = record.get("identifications") or raw_fields.get("ids") or raw_fields.get("National Identifier number") or raw_fields.get("Passport number") or raw_fields.get("identification") or raw_fields.get("INDIVIDUAL_DOCUMENT") or raw_fields.get("passport_or_id")
+    ids = _clean_identifications(raw_ids)
+    add("Identity documents", "Documents", "; ".join(ids) if ids else "")
     if rem_facts["id_docs"]:
         add("Identity documents", "Documents (from remarks)", "; ".join(rem_facts["id_docs"]))
 
