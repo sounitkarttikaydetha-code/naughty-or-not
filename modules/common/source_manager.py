@@ -840,6 +840,39 @@ def check_closure_keywords(content: str, keywords: Optional[List[str]] = None) -
     return None
 
 
+def _windows_safe_replace(src: Path, dst: Path, attempts: int = 6) -> None:
+    """Replace dst with src, retrying transient Windows Defender / sharing locks (WinError 5/32)."""
+    import stat
+    delays = (0.1, 0.2, 0.4, 0.8, 1.5, 2.0)
+    last_err: Optional[Exception] = None
+    for idx in range(attempts):
+        try:
+            if dst.exists():
+                try:
+                    os.chmod(dst, stat.S_IWRITE | stat.S_IREAD)
+                except OSError:
+                    pass
+            os.replace(src, dst)
+            return
+        except PermissionError as exc:
+            last_err = exc
+            if idx < len(delays):
+                time.sleep(delays[idx])
+    # Final fallback: if another reader holds FILE_SHARE_WRITE or delete-lock, overwrite contents in-place
+    try:
+        with open(src, "rb") as fin, open(dst, "wb") as fout:
+            shutil.copyfileobj(fin, fout)
+        try:
+            src.unlink()
+        except OSError:
+            pass
+        return
+    except OSError:
+        if last_err is not None:
+            raise last_err
+        raise
+
+
 def archive_version(source_id: str, current_file: Path) -> None:
     """Keep previous 3 versions of a source in lists/archive/<source_id>/."""
     if not current_file.is_file() or current_file.stat().st_size == 0:
@@ -1147,30 +1180,35 @@ class SourceManager:
         if pinned_u:
             _enqueue("admin_pinned", pinned_u)
 
-        learned_u = current_state.get("learned_url", "")
-        if learned_u:
-            _enqueue("learned", learned_u)
-
         for ar in admin_data.get("routes", {}).get(source_id, []):
             if isinstance(ar, dict) and ar.get("url"):
                 _enqueue("admin", ar["url"])
 
         cfg_routes = spec.get("routes")
         cfg_cands = list(spec.get("candidate_urls", []))
+        learned_u = current_state.get("learned_url", "")
         if isinstance(cfg_routes, list) and cfg_routes and all(u in [r.get("url") for r in cfg_routes if isinstance(r, dict)] for u in cfg_cands):
-            for r in cfg_routes:
-                if not isinstance(r, dict) or not r.get("url"):
-                    continue
-                role = str(r.get("role", "primary"))
-                if role == "cross_check":
-                    continue
+            primary_routes = [r for r in cfg_routes if isinstance(r, dict) and r.get("url") and str(r.get("role", "primary")) == "primary"]
+            other_routes = [r for r in cfg_routes if isinstance(r, dict) and r.get("url") and str(r.get("role", "primary")) not in ("primary", "cross_check")]
+            for r in primary_routes:
                 req_env = r.get("requires_key_env")
                 if req_env and not os.environ.get(req_env):
                     continue
-                _enqueue(role, r["url"])
+                _enqueue("primary", r["url"])
+            if learned_u:
+                _enqueue("learned", learned_u)
+            for r in other_routes:
+                req_env = r.get("requires_key_env")
+                if req_env and not os.environ.get(req_env):
+                    continue
+                _enqueue(str(r.get("role", "mirror")), r["url"])
         else:
-            for idx, u in enumerate(cfg_cands):
-                _enqueue("primary" if idx == 0 else "mirror", u)
+            if cfg_cands:
+                _enqueue("primary", cfg_cands[0])
+            if learned_u:
+                _enqueue("learned", learned_u)
+            for u in cfg_cands[1:]:
+                _enqueue("mirror", u)
 
         # 3. Attempt download across ordered routes (with lazy A2 discovery on failure)
         downloaded_tmp = None
@@ -1217,7 +1255,7 @@ class SourceManager:
 
                 try:
                     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-                    opener = urllib.request.build_opener(SafeRedirectHandler(effective_domains))
+                    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(), SafeRedirectHandler(effective_domains))
                     with opener.open(req, timeout=25) as resp:
                         if resp.status == 410:
                             saw_410_url = url
@@ -1228,6 +1266,11 @@ class SourceManager:
                             continue
 
                         final_url = resp.geturl()
+                        if source_id == "eu_csl" and "ecas.ec.europa.eu" in final_url.lower():
+                            msg = "EU Financial Sanctions Database requires a personal EU Login crawler token (webgate.ec.europa.eu/fsd/fsf#!/files) or manual XML import"
+                            attempt_errors.append(f"{url}: {msg}")
+                            routes_tried.append({"role": role, "url": url, "error": msg})
+                            continue
                         if not check_domain_allowed(final_url, effective_domains):
                             msg = f"Redirect domain rejected: '{final_url}' not in allowed_domains"
                             log_source_event(source_id, "DOMAIN_REJECTED", url, final_url, count_before, count_before, hash_before, hash_before, msg)
@@ -1242,8 +1285,9 @@ class SourceManager:
                             shutil.copyfileobj(resp, out_f)
 
                     # Detect HTML page returned when a data file was expected -> trigger discovery
+                    # (MHA 4th Schedule and Unlawful Associations publish live tables as HTML)
                     expected_fmt = str(spec.get("expected", {}).get("format", "")).lower()
-                    if expected_fmt and expected_fmt != "html":
+                    if expected_fmt and expected_fmt != "html" and source_id not in ("in_mha_fourth_schedule", "in_mha_unlawful_assoc"):
                         head_bytes = tmp_path.read_bytes()[:512].lstrip().lower()
                         if "text/html" in resp_ctype or head_bytes.startswith((b"<!doctype html", b"<html")):
                             if _is_bot_challenge(head_bytes):
@@ -1421,6 +1465,14 @@ class SourceManager:
                             validation_rejected = True
                         rejection_reason = f"HTTP {he.code}: {he.reason}"
                         attempt_errors.append(f"{url}: {rejection_reason}")
+                except urllib.error.HTTPError as he:
+                    if source_id == "eu_csl" and he.code in (301, 302, 303, 307, 308, 401, 403):
+                        err_m = "EU Financial Sanctions Database requires a personal EU Login crawler token (webgate.ec.europa.eu/fsd/fsf#!/files) or manual XML import"
+                    else:
+                        err_m = str(he)
+                    attempt_errors.append(f"{url}: {err_m}")
+                    routes_tried.append({"role": role, "url": url, "error": err_m})
+                    continue
                 except Exception as e:
                     if "domain rejected" in str(e).lower():
                         validation_rejected = True
@@ -1438,7 +1490,7 @@ class SourceManager:
                 current_file.parent.mkdir(parents=True, exist_ok=True)
                 staged_tmp = current_file.with_suffix(current_file.suffix + ".tmp")
                 shutil.copy2(downloaded_tmp, staged_tmp)
-                os.replace(staged_tmp, current_file)
+                _windows_safe_replace(staged_tmp, current_file)
 
                 # Section 2.5: Download OFAC companion alt.csv and include in fingerprint
                 companion_hashes = [compute_sha256(current_file)]
@@ -1454,7 +1506,7 @@ class SourceManager:
                                 with open(alt_tmp, "wb") as af:
                                     shutil.copyfileobj(alt_resp, af)
                                 if alt_tmp.stat().st_size > 1000:
-                                    os.replace(alt_tmp, alt_target)
+                                    _windows_safe_replace(alt_tmp, alt_target)
                                 elif alt_tmp.is_file():
                                     alt_tmp.unlink()
                         except Exception as alt_ex:
@@ -1940,7 +1992,7 @@ class SourceManager:
             current_file.parent.mkdir(parents=True, exist_ok=True)
             staged_tmp = current_file.with_suffix(current_file.suffix + ".tmp")
             shutil.copy2(tmp_path, staged_tmp)
-            os.replace(staged_tmp, current_file)
+            _windows_safe_replace(staged_tmp, current_file)
 
         new_hash = compute_sha256(current_file)
         pub_date, pub_date_src = extract_publication_date(source_id, current_file)
