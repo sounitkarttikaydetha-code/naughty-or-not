@@ -18,7 +18,8 @@ class TestBranding(unittest.TestCase):
         self.assertEqual(APP_NAME, "Clearance Check")
         self.assertEqual(MAIN_TITLE, "Sanction checK", "Main title must strictly have capital K")
         self.assertEqual(SHORT_NAME, "ClearanceCheck")
-        self.assertEqual(VERSION_LABEL, "v1.2.11")
+        expected_ver = (PROJECT_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        self.assertEqual(VERSION_LABEL, expected_ver)
         self.assertEqual(CODENAME, "Naughty or not")
 
     def test_02_app_title_and_main_screen(self):

@@ -1,18 +1,18 @@
-# Deployment & Verification Guide — Clearance Check v1.2.3
+# Deployment & Verification Guide — Clearance Check v1.2.15-rc4
 
 Clearance Check is packaged as a standalone Windows desktop application (per-user installer recommended for regular use; portable ZIP archive also available for isolated testing).
 
 ## 1. Per-User Windows Installer (Recommended)
-1. Download `ClearanceCheck_Setup_v1.2.3.exe` and `SHA256.txt` from the GitHub Releases page.
+1. Download `ClearanceCheck_Setup_v1.2.15-rc4.exe` and `SHA256.txt` from the GitHub Releases page.
 2. Verify the SHA-256 checksum in PowerShell before running:
    ```powershell
-   Get-FileHash .\ClearanceCheck_Setup_v1.2.3.exe -Algorithm SHA256
+   Get-FileHash .\ClearanceCheck_Setup_v1.2.15-rc4.exe -Algorithm SHA256
    ```
-3. Run `ClearanceCheck_Setup_v1.2.3.exe`. It installs to `%LOCALAPPDATA%\Programs\ClearanceCheck` without administrator rights.
+3. Run `ClearanceCheck_Setup_v1.2.15-rc4.exe`. It installs to `%LOCALAPPDATA%\Programs\ClearanceCheck` without administrator rights.
 4. Runtime data, downloaded lists, activity logs (`screening.db`), and reports are stored per user under `%LOCALAPPDATA%\ClearanceCheck\`.
 
 ## 2. Portable ZIP Archive (For Evaluation)
-1. Download `ClearanceCheck_v1.2.3_Portable.zip` and verify its SHA-256 checksum against `SHA256.txt`.
+1. Download `ClearanceCheck_v1.2.15-rc4_Portable.zip` and verify its SHA-256 checksum against `SHA256.txt`.
 2. Extract the archive and launch `ClearanceCheck.exe`.
 3. To keep logs and reports inside the extracted folder instead of `%LOCALAPPDATA%\ClearanceCheck`, create an empty `.portable` file next to `ClearanceCheck.exe`.
 

@@ -379,7 +379,11 @@ def run_full_self_test(
 
     soft_notes = layer3.get("notes", []) + [n for n in layer2.get("notes", []) if "erroneously" not in n]
 
+    from modules.common.branding import VERSION_LABEL
+    logger.info("Self-test completed (%s): passed=%s, duration_ms=%.2f", VERSION_LABEL, all_passed, elapsed_ms)
+
     return {
+        "app_version": VERSION_LABEL,
         "passed": all_passed,
         "has_canary_failure": has_canary_failure,
         "duration_ms": round(elapsed_ms, 2),

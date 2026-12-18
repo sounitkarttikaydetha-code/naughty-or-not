@@ -7,11 +7,14 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import re
 import sqlite3
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from followthemoney import model as ftm_model
+from followthemoney.dataset import Dataset
 from followthemoney.proxy import EntityProxy
+from followthemoney.statement import Statement, StatementEntity
 
 from modules.common.paths import get_cache_dir
 
@@ -38,6 +41,12 @@ class StatementRecord:
     dataset: str
     first_seen: str
     last_seen: str
+    statement_id: str = ""
+    prop_type: str = ""
+    lang: Optional[str] = None
+    original_value: Optional[str] = None
+    external: bool = False
+    origin: Optional[str] = None
 
 
 class StatementStore:
@@ -61,20 +70,35 @@ class StatementStore:
                 """
                 CREATE TABLE IF NOT EXISTS ftm_statements (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    statement_id TEXT,
                     entity_id TEXT NOT NULL,
                     canonical_id TEXT NOT NULL,
                     schema TEXT NOT NULL,
                     prop TEXT NOT NULL,
+                    prop_type TEXT,
                     value TEXT NOT NULL,
                     dataset TEXT NOT NULL,
+                    lang TEXT,
+                    original_value TEXT,
                     first_seen TEXT NOT NULL,
                     last_seen TEXT NOT NULL,
+                    external INTEGER NOT NULL DEFAULT 0,
+                    origin TEXT,
                     UNIQUE(entity_id, prop, value, dataset)
                 );
                 CREATE INDEX IF NOT EXISTS idx_ftm_stmt_entity ON ftm_statements(entity_id);
                 CREATE INDEX IF NOT EXISTS idx_ftm_stmt_canon ON ftm_statements(canonical_id);
                 CREATE INDEX IF NOT EXISTS idx_ftm_stmt_ds ON ftm_statements(dataset);
                 CREATE INDEX IF NOT EXISTS idx_ftm_stmt_spv ON ftm_statements(schema, prop, value);
+
+                CREATE TABLE IF NOT EXISTS ftm_datasets (
+                    name TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    summary TEXT,
+                    url TEXT,
+                    updated_at TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL
+                );
 
                 CREATE TABLE IF NOT EXISTS ftm_resolver_decisions (
                     canonical_id TEXT NOT NULL,
@@ -95,6 +119,19 @@ class StatementStore:
                 );
                 """
             )
+            # Migrate 3.5.9 ftm_statements table in-place if upgrading an existing DB
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(ftm_statements)").fetchall()}
+            for col_name, col_def in (
+                ("statement_id", "TEXT"),
+                ("prop_type", "TEXT"),
+                ("lang", "TEXT"),
+                ("original_value", "TEXT"),
+                ("external", "INTEGER NOT NULL DEFAULT 0"),
+                ("origin", "TEXT"),
+            ):
+                if col_name not in cols:
+                    conn.execute(f"ALTER TABLE ftm_statements ADD COLUMN {col_name} {col_def}")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_ftm_stmt_id ON ftm_statements(statement_id)")
 
     def upsert_entities(
         self,
@@ -108,37 +145,107 @@ class StatementStore:
         ts = seen_at or _utc_now_iso()
         ds = (dataset or "unknown").strip()
         cmap = canonical_map or {}
-        rows: List[Tuple[str, str, str, str, str, str, str, str]] = []
+        rows: List[Tuple[Any, ...]] = []
         for proxy in proxies:
             if not proxy.id:
                 continue
             eid = str(proxy.id)
             cid = str(cmap.get(eid, eid))
-            schema_name = proxy.schema.name
-            for prop_name, vals in proxy.to_dict().get("properties", {}).items():
-                for val in vals:
-                    sval = str(val)
-                    if sval:
-                        rows.append((eid, cid, schema_name, prop_name, sval, ds, ts, ts))
+            for st in Statement.from_entity(proxy, dataset=ds, first_seen=ts, last_seen=ts):
+                if st.prop == "id" or not st.value:
+                    continue
+                stmt_id = Statement.make_key(ds, eid, st.prop, st.value, st.external)
+                rows.append((
+                    stmt_id,
+                    eid,
+                    cid,
+                    st.schema,
+                    st.prop,
+                    st.prop_type,
+                    st.value,
+                    ds,
+                    st.lang,
+                    st.original_value,
+                    ts,
+                    ts,
+                    1 if st.external else 0,
+                    st.origin,
+                ))
 
         if not rows and not replace_dataset:
             return 0
 
+        self.register_dataset(ds)
         with self._connect() as conn:
             if replace_dataset:
                 conn.execute("DELETE FROM ftm_statements WHERE dataset = ?", (ds,))
             conn.executemany(
                 """
-                INSERT INTO ftm_statements(entity_id, canonical_id, schema, prop, value, dataset, first_seen, last_seen)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO ftm_statements(
+                    statement_id, entity_id, canonical_id, schema, prop, prop_type,
+                    value, dataset, lang, original_value, first_seen, last_seen, external, origin
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(entity_id, prop, value, dataset) DO UPDATE SET
+                    statement_id = excluded.statement_id,
                     canonical_id = excluded.canonical_id,
                     schema = excluded.schema,
+                    prop_type = excluded.prop_type,
                     last_seen = excluded.last_seen
                 """,
                 rows,
             )
         return len(rows)
+
+    def register_dataset(
+        self,
+        name: str,
+        *,
+        title: Optional[str] = None,
+        summary: Optional[str] = None,
+        url: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Persist FtM 4.x Dataset metadata in ftm_datasets."""
+        ds_name = (name or "unknown").strip()
+        ds_slug = re.sub(r"[^a-z0-9_]+", "_", ds_name.lower()).strip("_") or "unknown"
+        ds_payload: Dict[str, Any] = {"name": ds_slug, "title": title or ds_name}
+        if summary:
+            ds_payload["summary"] = summary
+        if url:
+            ds_payload["url"] = url
+        ds_obj = Dataset.make(ds_payload)
+        meta = ds_obj.to_dict()
+        ts = _utc_now_iso()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO ftm_datasets(name, title, summary, url, updated_at, metadata_json)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(name) DO UPDATE SET
+                    title = COALESCE(NULLIF(excluded.title, ''), ftm_datasets.title),
+                    summary = COALESCE(NULLIF(excluded.summary, ''), ftm_datasets.summary),
+                    url = COALESCE(NULLIF(excluded.url, ''), ftm_datasets.url),
+                    updated_at = excluded.updated_at,
+                    metadata_json = excluded.metadata_json
+                """,
+                (ds_name, title or ds_name, summary or "", url or "", ts, json.dumps(meta, ensure_ascii=False)),
+            )
+        return meta
+
+    def get_datasets(self) -> List[Dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM ftm_datasets ORDER BY name").fetchall()
+            return [
+                {
+                    "name": r["name"],
+                    "title": r["title"],
+                    "summary": r["summary"],
+                    "url": r["url"],
+                    "updated_at": r["updated_at"],
+                    "metadata": json.loads(r["metadata_json"]),
+                }
+                for r in rows
+            ]
 
     def get_statements(
         self,
@@ -161,7 +268,11 @@ class StatementStore:
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with self._connect() as conn:
             cur = conn.execute(
-                f"SELECT entity_id, canonical_id, schema, prop, value, dataset, first_seen, last_seen FROM ftm_statements {where}",
+                f"""
+                SELECT statement_id, entity_id, canonical_id, schema, prop, prop_type,
+                       value, dataset, lang, original_value, first_seen, last_seen, external, origin
+                FROM ftm_statements {where}
+                """,
                 params,
             )
             return [
@@ -174,6 +285,12 @@ class StatementStore:
                     dataset=r["dataset"],
                     first_seen=r["first_seen"],
                     last_seen=r["last_seen"],
+                    statement_id=r["statement_id"] or "",
+                    prop_type=r["prop_type"] or "",
+                    lang=r["lang"],
+                    original_value=r["original_value"],
+                    external=bool(r["external"]),
+                    origin=r["origin"],
                 )
                 for r in cur.fetchall()
             ]

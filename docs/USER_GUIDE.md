@@ -1,4 +1,4 @@
-# User Guide — Clearance Check v1.2.3
+# User Guide — Clearance Check v1.2.15-rc4
 
 Clearance Check helps legal and compliance teams screen counterparties, individuals, airlines, aircraft, vessels, and countries against official sanctions, export-control, and aviation safety lists on a local Windows workstation.
 

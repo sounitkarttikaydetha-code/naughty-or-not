@@ -1,4 +1,4 @@
-# Third-Party Notices — Clearance Check v1.2.14
+# Third-Party Notices — Clearance Check v1.2.15-rc4
 
 This software incorporates open-source libraries, fonts, and logic derived from third-party open-source projects. All trademarks, service marks, and trade names are the property of their respective owners.
 
@@ -148,28 +148,26 @@ Binary distribution is permitted under the terms of the PyInstaller Bootloader E
 
 ## 17. FollowTheMoney (Library & Schema Only)
 
-FollowTheMoney (`followthemoney` 3.5.9) is licensed under the MIT License:
-Copyright (c) 2018-2024 Organized Crime and Corruption Reporting Project (OCCRP) and contributors.
-Clearance Check uses the `followthemoney` library and data schema only.
+FollowTheMoney (`followthemoney` 4.13.0) is licensed under the MIT License:
+Copyright (c) 2018-2026 Organized Crime and Corruption Reporting Project (OCCRP) and contributors.
+Clearance Check uses the `followthemoney` library and data schema only (with an `anyascii`-backed MIT/ISC `icu.Transliterator` shim on Windows).
 
 Supporting dependencies incorporated with FollowTheMoney:
-- `normality` 2.6.1 (MIT License)
-- `banal` 1.0.6 (MIT License)
-- `countrynames` 1.15.2 (MIT License)
+- `rigour` 2.7.0 (MIT License)
+- `normality` 3.1.0 (MIT License)
+- `banal` 1.1.2 (MIT License)
+- `countrynames` 1.17.0 (MIT License)
 - `languagecodes` 1.1.1 (MIT License)
-- `fingerprints` 1.2.3 (MIT License)
-- `prefixdate` 0.5.0 (MIT License)
+- `prefixdate` 0.6.1 (MIT License)
 - `pantomime` 0.6.1 (MIT License)
-- `stringcase` 1.2.0 (MIT License)
-- `phonenumbers` 8.13.50 (Apache License 2.0)
-- `python-stdnum` 1.20 (LGPL-2.1-or-later)
-- `rdflib` 7.0.0 (BSD 3-Clause License)
-- `networkx` 3.2.1 (BSD 3-Clause License)
+- `phonenumberslite` 9.0.45 (Apache License 2.0)
+- `python-stdnum` 2.2 (LGPL-2.1-or-later)
+- `rdflib` 7.6.0 (BSD 3-Clause License)
+- `networkx` 3.7 (BSD 3-Clause License)
 - `orjson` 3.13.0 (Apache License 2.0 / MIT License)
+- `pydantic` 2.14.4 (MIT License)
 - `SQLAlchemy` 2.1.10 (MIT License)
-- `jellyfish` 1.3.0 (BSD 2-Clause License)
-- `text-unidecode` 1.3 (Artistic License 1.0)
-- `Babel` 2.16.0 (BSD 3-Clause License)
+- `anyascii` 0.3.3 (ISC License)
 
 ---
 

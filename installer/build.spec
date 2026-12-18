@@ -44,6 +44,7 @@ datas = [
     ('../data/aviation', 'data/aviation'),
     ('../data/india', 'data/india'),
     ('../docs/USER_GUIDE.pdf', '.'),
+    ('../VERSION', '.'),
     ('../THIRD_PARTY_NOTICES.md', '.'),
     ('../LICENSE.md', '.'),
 ] + streamlit_datas + streamlit_metadata + webview_datas + reportlab_datas + reportlab_metadata + anyascii_datas + ftm_datas

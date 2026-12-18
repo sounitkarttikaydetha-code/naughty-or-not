@@ -44,7 +44,41 @@ def _install_mit_levenshtein_shim() -> None:
     sys.modules["Levenshtein"] = mod
 
 
+def _install_mit_icu_shim() -> None:
+    """Provide icu.Transliterator via anyascii (ISC/MIT) without C++ pyicu build deps on Windows."""
+    if "icu" in sys.modules:
+        return
+    try:
+        __import__("icu")
+        return
+    except ImportError:
+        pass
+
+    import unicodedata
+    from anyascii import anyascii
+
+    mod = types.ModuleType("icu")
+
+    class Transliterator:
+        def __init__(self, spec: str = ""):
+            self.spec = spec or ""
+
+        @classmethod
+        def createInstance(cls, spec: str) -> "Transliterator":
+            return cls(spec)
+
+        def transliterate(self, text: str) -> str:
+            s = anyascii(text or "")
+            if "ASCII" in self.spec.upper():
+                s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii")
+            return s
+
+    mod.Transliterator = Transliterator  # type: ignore[attr-defined]
+    sys.modules["icu"] = mod
+
+
 _install_mit_levenshtein_shim()
+_install_mit_icu_shim()
 
 from followthemoney import model as ftm_model
 

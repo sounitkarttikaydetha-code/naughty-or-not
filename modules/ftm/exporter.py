@@ -8,6 +8,7 @@ import logging
 from typing import Any, Dict, List, Optional, Sequence
 
 from followthemoney.proxy import EntityProxy
+from followthemoney.statement import Statement
 
 from modules.common.admin_auth import get_admin_status, is_current_user_admin
 from modules.ftm.mappers import map_ownership_graph_to_ftm, map_sanctions_entity_to_ftm
@@ -38,19 +39,27 @@ def _proxies_to_ftm_payload(
     for p in proxies:
         if not p.id:
             continue
-        for prop_name, vals in p.to_dict().get("properties", {}).items():
-            for val in vals:
-                stmts.append(
-                    {
-                        "entity_id": p.id,
-                        "schema": p.schema.name,
-                        "prop": prop_name,
-                        "value": str(val),
-                        "dataset": f"export_{export_kind}",
-                        "first_seen": ts,
-                        "last_seen": ts,
-                    }
-                )
+        for st in Statement.from_entity(p, dataset=f"export_{export_kind}", first_seen=ts, last_seen=ts):
+            if st.prop == "id" or not st.value:
+                continue
+            stmts.append(
+                {
+                    "id": Statement.make_key(f"export_{export_kind}", p.id, st.prop, st.value, st.external),
+                    "entity_id": p.id,
+                    "canonical_id": p.id,
+                    "schema": st.schema,
+                    "prop": st.prop,
+                    "prop_type": st.prop_type,
+                    "value": st.value,
+                    "dataset": f"export_{export_kind}",
+                    "lang": st.lang,
+                    "original_value": st.original_value,
+                    "first_seen": ts,
+                    "last_seen": ts,
+                    "external": st.external,
+                    "origin": st.origin,
+                }
+            )
     if store is not None and serialized:
         store.set_clearance_meta(
             f"export:{export_kind}:{ts}",
@@ -66,12 +75,13 @@ def _proxies_to_ftm_payload(
     logger.info("FtM JSON export kind=%s actor=%s entities=%d", export_kind, actor, len(serialized))
     return {
         "format": "followthemoney",
-        "ftm_version": "3.5.9",
+        "ftm_version": "4.13.0",
         "export_kind": export_kind,
         "exported_at": ts,
         "actor": actor,
         "query": query,
         "entity_count": len(serialized),
+        "datasets": store.get_datasets() if store is not None else [],
         "entities": serialized,
         "statements": stmts,
     }

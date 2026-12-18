@@ -845,10 +845,11 @@ with st.sidebar:
             "• Append-only audit logging\n"
             "• Zero external query leakage\n\n"
             "**Documentation & Notices:**\n"
-            "- [User Guide](docs/USER_GUIDE.md)\n"
+            "- [User Guide (Markdown)](docs/USER_GUIDE.md)\n"
+            "- [User Guide (PDF)](docs/USER_GUIDE.pdf)\n"
             "- [Terms of Use](docs/TERMS_OF_USE.md)\n"
             "- [Privacy Notice](docs/PRIVACY_NOTICE.md)\n"
-            "- [Third-Party Notices](deliverables/licence_matrix.xlsx)\n"
+            "- [Third-Party Notices](THIRD_PARTY_NOTICES.md)\n"
         )
         with st.popover("…"):
             # Easter egg - Hard Rule 9: Signature is NEVER altered

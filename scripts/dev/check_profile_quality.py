@@ -64,17 +64,27 @@ def _extract_years_and_dobs(rec: Any) -> Set[str]:
     ent = getattr(rec, "raw_entity", None) or {}
     raw = ent.get("raw_fields") or getattr(rec, "raw_fields", None) or {}
     candidates: List[str] = []
-    for k in ("dob", "dobs", "dates_of_birth", "Date of Birth", "DOB", "birthdate", "BIRTH_DATE"):
+    for k in ("dob", "dobs", "dates_of_birth", "Date of Birth", "DOB", "D.O.B", "D.O.B.", "birthdate", "BIRTH_DATE", "INDIVIDUAL_DATE_OF_BIRTH"):
         v = raw.get(k) or ent.get(k)
         if isinstance(v, list):
-            candidates.extend(str(x) for x in v)
+            for x in v:
+                if isinstance(x, dict):
+                    for dk in ("DATE", "YEAR", "NOTE", "birthdate", "year"):
+                        if x.get(dk):
+                            candidates.append(str(x[dk]))
+                elif x:
+                    candidates.append(str(x))
         elif isinstance(v, dict):
-            candidates.append(json.dumps(v))
+            for dk in ("DATE", "YEAR", "NOTE", "birthdate", "year"):
+                if v.get(dk):
+                    candidates.append(str(v[dk]))
         elif v:
             candidates.append(str(v))
     for c in candidates:
         for m in _DOB_FULL_RE.findall(c):
             out.add(f"{m[0]}-{int(m[1]):02d}-{int(m[2]):02d}")
+        for d, mo, y in re.findall(r"\b(\d{1,2})[-/](\d{1,2})[-/](19\d{2}|20[0-2]\d)\b", c):
+            out.add(f"{y}-{int(mo):02d}-{int(d):02d}")
         for y in _DOB_YEAR_RE.findall(c):
             out.add(y)
     return out
@@ -459,7 +469,8 @@ def run_profile_quality_check(
     total_merged_expected = sum(pair_hits.values())
     overall_recall = round(total_merged_expected / max(1, total_expected), 4)
 
-    # Precision check: every merged pair in profiles must NOT conflict on DOB and must be valid
+    # Precision check: every merged pair in profiles must NOT conflict on DOB,
+    # own-UN reference number, or entity type (person vs organisation).
     merged_pairs_total = 0
     wrong_merges: List[Dict[str, str]] = []
     for p in profiles:
@@ -473,8 +484,15 @@ def run_profile_quality_check(
                     continue
                 merged_pairs_total += 1
                 if k1 in rec_lookup and k2 in rec_lookup:
-                    d1 = rec_lookup[k1][1]
-                    d2 = rec_lookup[k2][1]
+                    r1, d1, x1 = rec_lookup[k1]
+                    r2, d2, x2 = rec_lookup[k2]
+                    u1, u2 = x1.get("un_ref", set()), x2.get("un_ref", set())
+                    t1 = str(getattr(r1, "entity_type", "") or "").lower()
+                    t2 = str(getattr(r2, "entity_type", "") or "").lower()
+                    is_mixed_type = (
+                        (t1 == "person" and t2 in ("business", "organisation", "organization"))
+                        or (t2 == "person" and t1 in ("business", "organisation", "organization"))
+                    )
                     if _dobs_conflict(d1, d2):
                         wrong_merges.append({
                             "profile_id": p["profile_id"],
@@ -482,6 +500,22 @@ def run_profile_quality_check(
                             "key_b": f"{k2[0]}:{k2[1]}",
                             "reason": "conflicting_dob",
                         })
+                    elif u1 and u2 and not (u1 & u2):
+                        wrong_merges.append({
+                            "profile_id": p["profile_id"],
+                            "key_a": f"{k1[0]}:{k1[1]}",
+                            "key_b": f"{k2[0]}:{k2[1]}",
+                            "reason": "conflicting_un_ref",
+                        })
+                    elif is_mixed_type:
+                        wrong_merges.append({
+                            "profile_id": p["profile_id"],
+                            "key_a": f"{k1[0]}:{k1[1]}",
+                            "key_b": f"{k2[0]}:{k2[1]}",
+                            "reason": "mixed_person_organisation",
+                        })
+
+    largest_cluster_size = max((len(p["record_keys"]) for p in profiles), default=0)
 
     precision = round((merged_pairs_total - len(wrong_merges)) / max(1, merged_pairs_total), 4)
 
@@ -597,6 +631,8 @@ def run_profile_quality_check(
         "recall_by_list_pair": recall_by_pair,
         "precision": precision,
         "merged_pairs_evaluated": merged_pairs_total,
+        "largest_cluster_size": largest_cluster_size,
+        "wrong_merges_count": len(wrong_merges),
         "wrong_merges": wrong_merges[:10],
         "missed_merges_examples": missed_examples,
         "same_name_different_dob_merged": same_name_merged,
@@ -638,7 +674,7 @@ def main() -> int:
         max_xref_groups=args.max_xref_groups,
     )
     print(f"Answer-key recall: {report['answer_key_merged_pairs']}/{report['answer_key_expected_pairs']} ({report['overall_recall']*100:.2f}%)")
-    print(f"Precision: {report['precision']*100:.2f}% (wrong_merges={len(report['wrong_merges'])})")
+    print(f"Precision: {report['precision']*100:.2f}% (wrong_merges={report['wrong_merges_count']}, largest_cluster_size={report['largest_cluster_size']})")
     print(f"Same-name/different-DOB merged: {report['same_name_different_dob_merged']}")
     print(f"Human sample: {report['human_sample']['merged_profiles_exported']} merged + {report['human_sample']['near_miss_pairs_exported']} near-miss -> {report['human_sample']['path']}")
     print(f"MHA: loaded={report['mha']['mha_records_loaded']}, exact_global_matches={report['mha']['exact_name_matches_vs_global']}, merged_with_global={report['mha']['mha_merged_with_global']}, suggestions={report['mha']['possibly_same_as_suggestions']}")

@@ -1,5 +1,31 @@
 # Clearance Check — Release Notes
 
+## v1.2.15-rc4 (18 Dec 2026)
+Upgrades the FollowTheMoney open-standard data layer from `3.5.9` to `4.13.0` with zero screening or profile-quality differences from `v1.2.15-rc3`.
+
+New & Improved
+- **FollowTheMoney 4.13.0 upgrade:** Upgraded `followthemoney` to `4.13.0` (MIT) using an `anyascii`-backed MIT/ISC `icu.Transliterator` shim on Windows, native 4.x `Statement` format (`statement_id`, `prop_type`, `external`, `origin`), and `Dataset` metadata (`ftm_datasets`).
+- **Control & Territory/Risk schemas (4.11+):** Adopted the FtM `Control` schema for SOP control rights in ownership checks, and `Territory` + `Risk` entities for FATF black/grey, EU high-risk third countries, and comprehensive-sanctions territories.
+- **Lossless 3.x → 4.x migration & rollback:** Added `migrate_ftm_store_3x_to_4x` and `rollback_ftm_store` with count/SHA-256 verification and automatic `.rc3.bak.db` backup.
+- **CI canary & lockfile:** Pinned `followthemoney==4.13.0` with SHA-256 hashes in `requirements.lock` and added a non-blocking CI canary job for future FtM releases.
+
+Checksums: see SHA256.txt in the assets.
+
+---
+
+## v1.2.15-rc3 (18 Dec 2026)
+Demo build fixing cross-list profile merging, entity type mapping, official date-of-birth extraction, and version/documentation consistency.
+
+New & Improved
+- **Accurate profile merging:** UN reference numbers are now read strictly from each record's own UN reference field (never from remarks or linked-party text), with a consistency guard that splits any cluster with conflicting own-UN reference numbers or mixed person/organisation records (100.0% recall, 100.0% precision, 0 wrong merges, largest cluster reduced from 126 to 4).
+- **Entity type mapping:** Mapped person, organisation, vessel, and aircraft types directly from each source's official type field (including UK `Designation Type` and US CSL `Aircraft`).
+- **Official dates of birth:** Extracted DOBs strictly from each source's official DOB fields so listing or amendment years in remarks never cause false DOB conflicts.
+- **Version & user guide consistency:** Unified the release version into a single `VERSION` source of truth across the UI, installer, reports, self-test, README, notices, and docs, and regenerated the 2-page PDF User Guide (`docs/USER_GUIDE.pdf`).
+
+Checksums: see SHA256.txt in the assets.
+
+---
+
 ## v1.2.15-rc2 (18 Dec 2026)
 Full release candidate adding reliable PDF exports, FollowTheMoney open-standard storage with full source history, MCA/GLEIF/BODS/SEC/NSE-BSE corroboration, SEBI debarred entities, improved matching, and measured profile quality.
 

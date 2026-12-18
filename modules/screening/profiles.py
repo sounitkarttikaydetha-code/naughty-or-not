@@ -73,13 +73,77 @@ def _norm_name(name: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", (name or "").casefold())).strip()
 
 
+_MONTH_MAP = {
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+    "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
+}
+
+
 def _extract_dobs(text: str) -> Set[str]:
     out: Set[str] = set()
-    for m in re.findall(r"\b(19\d{2}|20[0-2]\d)(?:[-/]\d{1,2}(?:[-/]\d{1,2})?)?\b", text or ""):
-        out.add(m[:4])  # year-level canonical key for safe DOB comparison
-    for m in re.findall(r"\b(\d{4}-\d{2}-\d{2})\b", text or ""):
+    s = text or ""
+    for m in re.findall(r"\b(19\d{2}|20[0-2]\d)[-/](\d{1,2})[-/](\d{1,2})\b", s):
+        out.add(f"{m[0]}-{int(m[1]):02d}-{int(m[2]):02d}")
+        out.add(m[0])
+    for d, mo, y in re.findall(r"\b(\d{1,2})[-/](\d{1,2})[-/](19\d{2}|20[0-2]\d)\b", s):
+        out.add(f"{y}-{int(mo):02d}-{int(d):02d}")
+        out.add(y)
+    for d, mon, y in re.findall(r"\b(\d{1,2})\s+([A-Za-z]{3,9})\.?\s+(19\d{2}|20[0-2]\d)\b", s):
+        m_num = _MONTH_MAP.get(mon[:3].lower())
+        if m_num:
+            out.add(f"{y}-{m_num:02d}-{int(d):02d}")
+        out.add(y)
+    for m in re.findall(r"\b(19\d{2}|20[0-2]\d)\b", s):
         out.add(m)
     return out
+
+
+def _extract_record_dobs(
+    rf: Dict[str, Any],
+    sdata: Dict[str, Any],
+    person: Optional[Dict[str, Any]] = None,
+) -> Set[str]:
+    """Extract DOBs strictly from official DOB fields (never listing/amendment/remark dates)."""
+    chunks: List[str] = []
+    if isinstance(person, dict) and person.get("birthDate"):
+        chunks.append(str(person["birthDate"]))
+    if isinstance(sdata, dict):
+        if sdata.get("DOB"):
+            chunks.append(str(sdata["DOB"]))
+        for k in ("birthDates", "birthYears"):
+            vals = sdata.get(k)
+            if isinstance(vals, list):
+                chunks.extend(str(v) for v in vals if v)
+            elif vals:
+                chunks.append(str(vals))
+
+    for k in ("dob", "DOB", "D.O.B", "D.O.B.", "Date of Birth", "date_of_birth", "DATES_OF_BIRTH", "dates_of_birth"):
+        v = rf.get(k)
+        if isinstance(v, list):
+            chunks.extend(str(x) for x in v if x)
+        elif v:
+            chunks.append(str(v))
+
+    un_dob = rf.get("INDIVIDUAL_DATE_OF_BIRTH")
+    for item in (un_dob if isinstance(un_dob, list) else ([un_dob] if isinstance(un_dob, dict) else [])):
+        if isinstance(item, dict):
+            for dk in ("DATE", "YEAR", "NOTE"):
+                if item.get(dk):
+                    chunks.append(str(item[dk]))
+
+    eu_dob = rf.get("birthdate")
+    for item in (eu_dob if isinstance(eu_dob, list) else ([eu_dob] if isinstance(eu_dob, dict) else [])):
+        if isinstance(item, dict):
+            for dk in ("birthdate", "year"):
+                if item.get(dk):
+                    chunks.append(str(item[dk]))
+
+    # OFAC SDN encodes DOB inside remarks strictly prefixed by "DOB " or "alt. DOB "
+    remarks = f"{sdata.get('remarks') or ''} ; {rf.get('remarks') or ''}"
+    for m in re.findall(r"(?i)(?:^|[;\n])\s*(?:alt\.\s*)?DOB\s+([^;\n]+)", remarks):
+        chunks.append(m.strip())
+
+    return _extract_dobs(" ; ".join(c for c in chunks if c))
 
 
 def _classify_alias_quality(alias_meta: str, cfg: Dict[str, Any]) -> str:
@@ -105,7 +169,6 @@ def _extract_strong_ids(hit: Dict[str, Any]) -> Dict[str, Set[str]]:
         str(hit.get("matched_id") or ""),
         str(sdata.get("remarks") or ""),
         str(rf.get("remarks") or ""),
-        str(rf.get("UN Reference Number") or rf.get("un_ref") or rf.get("REFERENCE_NUMBER") or rf.get("unitedNationId") or ""),
         str(rf.get("Other Information") or ""),
         str(rf.get("Group ID") or ""),
         str(rf.get("id_numbers") or ""),
@@ -115,8 +178,22 @@ def _extract_strong_ids(hit: Dict[str, Any]) -> Dict[str, Set[str]]:
     ]
     blob = " ; ".join(c for c in chunks if c)
 
-    for m in _UN_REF_RE.findall(blob):
-        ids["un_reference_no"].add(m.upper())
+    # UN reference numbers are extracted ONLY from each record's own UN reference field
+    # (never from remarks, Other Information, associated-with, or linked-party text).
+    for un_k in ("un_reference_no", "UN Reference Number", "un_ref", "REFERENCE_NUMBER", "unitedNationId"):
+        val = rf.get(un_k) or sdata.get(un_k)
+        if val:
+            matches = _UN_REF_RE.findall(str(val))
+            if matches:
+                for m in matches:
+                    n = normalize_id(m)
+                    if n:
+                        ids["un_reference_no"].add(n)
+            else:
+                n = normalize_id(str(val))
+                if n:
+                    ids["un_reference_no"].add(n)
+
     for m in _CIN_RE.findall(blob):
         ids["cin"].add(m.upper())
         ids["registration_no"].add(m.upper())
@@ -139,7 +216,6 @@ def _extract_strong_ids(hit: Dict[str, Any]) -> Dict[str, Set[str]]:
         (("passport", "Passport", "passport_no"), "passport"),
         (("national_id", "National ID"), "national_id"),
         (("registration_no", "cin", "CIN", "Registration Number"), "registration_no"),
-        (("un_reference_no", "UN Reference Number", "un_ref", "REFERENCE_NUMBER", "unitedNationId"), "un_reference_no"),
         (("tail_number", "registration"), "tail_number"),
         (("msn", "MSN"), "msn"),
     ):
@@ -198,14 +274,8 @@ def extract_record_merge_features(hit: Dict[str, Any], cfg: Optional[Dict[str, A
         elif isinstance(ov, str) and ov.strip():
             native_script_names.append({"name": ov.strip(), "source": _SOURCE_LABELS.get(src, src)})
 
-    # DOBs
-    dob_blob = " ".join(
-        str(x) for x in (
-            rf.get("dob"), rf.get("DOB"), rf.get("date_of_birth"), rf.get("DATES_OF_BIRTH"),
-            sdata.get("remarks"), rf.get("remarks"),
-        ) if x
-    )
-    dobs = _extract_dobs(dob_blob)
+    # DOBs (strictly from official DOB fields, never listing/amendment/remark dates)
+    dobs = _extract_record_dobs(rf, sdata, ent.get("person"))
 
     # Linked parties
     linked_parties: List[Dict[str, str]] = []
@@ -255,6 +325,42 @@ def extract_record_merge_features(hit: Dict[str, Any], cfg: Optional[Dict[str, A
     }
 
 
+def _is_person_type(etype: str) -> bool:
+    return (etype or "").strip().lower() == "person"
+
+
+def _is_org_type(etype: str) -> bool:
+    return (etype or "").strip().lower() in ("business", "organisation", "organization")
+
+
+def _cluster_pair_conflicts(a: Dict[str, Any], b: Dict[str, Any], cfg: Dict[str, Any]) -> Optional[str]:
+    """Return conflict reason if two records may never share a profile, else None."""
+    # Consistency guard (a): two records with different own-UN reference numbers
+    un_a = a["strong_ids"].get("un_reference_no", set())
+    un_b = b["strong_ids"].get("un_reference_no", set())
+    if un_a and un_b and not (un_a & un_b):
+        return "conflicting_un_reference_no"
+
+    # Consistency guard (b): a person and an organisation may never share a profile
+    ta, tb = a.get("entity_type", ""), b.get("entity_type", "")
+    if (_is_person_type(ta) and _is_org_type(tb)) or (_is_org_type(ta) and _is_person_type(tb)):
+        return "mixed_person_and_organisation"
+
+    rules = cfg.get("merge_rules") or {}
+    if rules.get("split_on_conflicting_dob", True) and a["dobs"] and b["dobs"]:
+        if not (a["dobs"] & b["dobs"]):
+            return "conflicting_dob"
+
+    if rules.get("split_on_conflicting_exclusive_ids", True):
+        for ex_type in rules.get("exclusive_id_types", []):
+            va = a["strong_ids"].get(ex_type, set())
+            vb = b["strong_ids"].get(ex_type, set())
+            if va and vb and not (va & vb):
+                return f"conflicting_{ex_type}"
+
+    return None
+
+
 def _records_can_merge(a: Dict[str, Any], b: Dict[str, Any], cfg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Return merge evidence dict if a and b share strong evidence without conflict, else None."""
     if a["source"] == b["source"] and a["source_id"] == b["source_id"]:
@@ -264,18 +370,16 @@ def _records_can_merge(a: Dict[str, Any], b: Dict[str, Any], cfg: Dict[str, Any]
     if (a["source"].startswith("mha") or b["source"].startswith("mha")) and a["source"] != b["source"]:
         return None
 
-    rules = cfg.get("merge_rules") or {}
-    # Conflict check first: never merge if DOBs conflict or exclusive IDs conflict
-    if rules.get("split_on_conflicting_dob", True) and a["dobs"] and b["dobs"]:
-        if not (a["dobs"] & b["dobs"]):
-            return None
-
-    if rules.get("split_on_conflicting_exclusive_ids", True):
-        for ex_type in rules.get("exclusive_id_types", []):
-            va = a["strong_ids"].get(ex_type, set())
-            vb = b["strong_ids"].get(ex_type, set())
-            if va and vb and not (va & vb):
-                return None
+    conflict_reason = _cluster_pair_conflicts(a, b, cfg)
+    if conflict_reason is not None:
+        if conflict_reason in ("conflicting_un_reference_no", "mixed_person_and_organisation"):
+            logger.warning(
+                "Consistency guard prevented merge (%s): %s:%s vs %s:%s",
+                conflict_reason,
+                a.get("source"), a.get("source_id"),
+                b.get("source"), b.get("source_id"),
+            )
+        return None
 
     # 1. Shared strong identifier
     for id_type, vals_a in a["strong_ids"].items():
@@ -563,26 +667,55 @@ def build_consolidated_profiles(
                     # Verify no pairwise conflict across existing clusters before union
                     cluster_i = [k for k in range(n) if find(k) == ri]
                     cluster_j = [k for k in range(n) if find(k) == rj]
-                    conflict = False
+                    conflict_reason: Optional[str] = None
                     for ci in cluster_i:
                         for cj in cluster_j:
-                            rules = cfg.get("merge_rules") or {}
-                            if rules.get("split_on_conflicting_dob", True) and features[ci]["dobs"] and features[cj]["dobs"]:
-                                if not (features[ci]["dobs"] & features[cj]["dobs"]):
-                                    conflict = True
-                            if rules.get("split_on_conflicting_exclusive_ids", True):
-                                for ex_type in rules.get("exclusive_id_types", []):
-                                    va = features[ci]["strong_ids"].get(ex_type, set())
-                                    vb = features[cj]["strong_ids"].get(ex_type, set())
-                                    if va and vb and not (va & vb):
-                                        conflict = True
-                    if not conflict:
+                            reason = _cluster_pair_conflicts(features[ci], features[cj], cfg)
+                            if reason is not None:
+                                conflict_reason = reason
+                                break
+                        if conflict_reason is not None:
+                            break
+                    if conflict_reason is None:
                         parent[rj] = ri
                         merge_evidences[(i, j)] = ev
+                    else:
+                        logger.warning(
+                            "Consistency guard prevented merge (%s): %s:%s vs %s:%s",
+                            conflict_reason,
+                            features[i]["source"], features[i]["source_id"],
+                            features[j]["source"], features[j]["source_id"],
+                        )
 
-    clusters: Dict[int, List[int]] = defaultdict(list)
+    raw_clusters: Dict[int, List[int]] = defaultdict(list)
     for i in range(n):
-        clusters[find(i)].append(i)
+        raw_clusters[find(i)].append(i)
+
+    # Post-clustering consistency guard: split any cluster containing conflicting
+    # own-UN reference numbers or mixed person/organisation records and log the split.
+    clusters: Dict[int, List[int]] = {}
+    for root_idx, idxs in raw_clusters.items():
+        if len(idxs) <= 1:
+            clusters[root_idx] = idxs
+            continue
+        sub_groups: List[List[int]] = []
+        for idx in idxs:
+            placed = False
+            for grp in sub_groups:
+                if all(_cluster_pair_conflicts(features[idx], features[g], cfg) is None for g in grp):
+                    grp.append(idx)
+                    placed = True
+                    break
+            if not placed:
+                sub_groups.append([idx])
+        if len(sub_groups) > 1:
+            logger.warning(
+                "Consistency guard split mixed cluster (%d records -> %d profiles)",
+                len(idxs),
+                len(sub_groups),
+            )
+        for grp in sub_groups:
+            clusters[grp[0]] = grp
 
     # Check for automatic splits vs previously recorded profile memberships
     db_p = _get_profile_history_db(history_db_path)
