@@ -143,6 +143,9 @@ def map_sanctions_entity_to_ftm(
     _add_if(sanc, "recordId", sid)
     for prog in programs or []:
         _add_if(sanc, "program", prog)
+    unsc_id = raw.get("UN Reference Number") or raw.get("REFERENCE_NUMBER") or raw.get("unitedNationId") or raw.get("un_ref")
+    if unsc_id:
+        _add_if(sanc, "unscId", unsc_id)
     _add_if(sanc, "listingDate", listing_date or raw.get("start_date") or raw.get("publication_date"))
     _add_if(sanc, "sourceUrl", source_url or raw.get("source_list_url") or raw.get("source_url") or _SOURCE_URL_MAP.get(ds))
     _add_if(sanc, "reason", remarks[:500] if remarks else None)
@@ -303,17 +306,54 @@ def map_aviation_record_to_ftm(rec: Dict[str, Any], dataset: str) -> List[Entity
     )
 
 
+def map_territory_risk_to_ftm(
+    *,
+    country_name: str,
+    country_code: str = "",
+    authority: str = "FATF",
+    program: str = "",
+    program_url: str = "",
+    status: str = "",
+    listing_date: Optional[str] = None,
+    reason: str = "",
+    dataset: str = "territory_risk",
+) -> List[EntityProxy]:
+    """Map a high-risk or sanctioned jurisdiction into FtM Territory + Risk entities (FtM 4.11+)."""
+    if not country_name:
+        return []
+    slug = country_name.strip().lower().replace(" ", "_")
+    terr = ftm_model.make_entity("Territory")
+    terr.id = deterministic_entity_id(dataset, f"terr:{slug}", prefix="tr")
+    _add_if(terr, "name", country_name)
+    _add_if(terr, "country", country_code or country_name)
+    _add_if(terr, "territoryCode", country_code)
+    _add_if(terr, "program", program or status)
+    _add_if(terr, "topics", "sanction")
+
+    risk = ftm_model.make_entity("Risk")
+    risk.id = deterministic_entity_id(dataset, f"risk:{authority.lower()}:{slug}:{(program or status).lower()}", prefix="rk")
+    _add_if(risk, "entity", terr.id)
+    _add_if(risk, "authority", authority)
+    _add_if(risk, "program", program or status)
+    _add_if(risk, "programUrl", program_url)
+    _add_if(risk, "listingDate", listing_date)
+    _add_if(risk, "reason", reason or status)
+    _add_if(risk, "status", status)
+    _add_if(risk, "sourceUrl", program_url)
+    _add_if(risk, "topics", "sanction")
+    return [terr, risk]
+
+
 def map_fatf_record_to_ftm(country_name: str, status: str, publication_date: Optional[str] = None, source_url: Optional[str] = None) -> List[EntityProxy]:
-    """Map an FATF jurisdiction entry into FtM LegalEntity + Sanction."""
-    return map_sanctions_entity_to_ftm(
-        dataset="fatf",
-        source_id=country_name.lower().replace(" ", "_"),
-        name=country_name,
-        entity_type="organization",
-        programs=[f"FATF {status}"],
-        countries=[country_name],
+    """Map an FATF jurisdiction entry into FtM Territory + Risk entities."""
+    return map_territory_risk_to_ftm(
+        country_name=country_name,
+        authority="FATF High-Risk & Monitored Jurisdictions",
+        program=f"FATF {status}",
+        program_url=source_url or _SOURCE_URL_MAP.get("fatf", ""),
+        status=status,
         listing_date=publication_date,
-        source_url=source_url,
+        dataset="fatf",
     )
 
 
@@ -397,16 +437,20 @@ def map_ownership_graph_to_ftm(
         tgt_name = getattr(cr, "target_name", None) or (cr.get("target_name") if isinstance(cr, dict) else counterparty_name)
         ctype = getattr(cr, "control_type", "control") if not isinstance(cr, dict) else cr.get("control_type", "control")
         desc = getattr(cr, "description", "") if not isinstance(cr, dict) else cr.get("description", "")
+        legal_basis = getattr(cr, "legal_basis", "") if not isinstance(cr, dict) else cr.get("legal_basis", "")
         if not ctrl_name:
             continue
         ctrl_id = _get_or_make_party(ctrl_name, etype="company")
         tgt_id = _get_or_make_party(tgt_name, etype="company")
-        rep = ftm_model.make_entity("Representation")
-        rep.id = deterministic_entity_id(f"ubo:{check_id}", f"ctrl:{idx}:{ctrl_name}:{tgt_name}", prefix="rep")
-        _add_if(rep, "agent", ctrl_id)
-        _add_if(rep, "client", tgt_id)
-        _add_if(rep, "role", ctype)
-        _add_if(rep, "summary", desc)
-        entities.append(rep)
+        ctrl = ftm_model.make_entity("Control")
+        ctrl.id = deterministic_entity_id(f"ubo:{check_id}", f"ctrl:{idx}:{ctrl_name}:{tgt_name}", prefix="ctl")
+        _add_if(ctrl, "controller", ctrl_id)
+        _add_if(ctrl, "controlled", tgt_id)
+        _add_if(ctrl, "controlType", ctype)
+        _add_if(ctrl, "role", ctype)
+        _add_if(ctrl, "summary", desc)
+        _add_if(ctrl, "description", desc)
+        _add_if(ctrl, "legalBasis", legal_basis)
+        entities.append(ctrl)
 
     return entities

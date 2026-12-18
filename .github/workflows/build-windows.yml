@@ -56,6 +56,30 @@ jobs:
         run: |
           .\.ci-venv\Scripts\python.exe scripts/run_query_set.py
 
+  ftm_next_canary:
+    name: Next FollowTheMoney Release Canary (Non-blocking)
+    needs: evidence_integrity
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Install current lockfile and upgrade followthemoney to latest
+        run: |
+          python -m venv .ci-ftm-next
+          .\.ci-ftm-next\Scripts\pip.exe install --require-hashes --no-deps -r requirements.lock
+          .\.ci-ftm-next\Scripts\pip.exe install --upgrade --no-deps followthemoney rigour normality countrynames
+          .\.ci-ftm-next\Scripts\pip.exe install pytest anyascii
+      - name: Run FtM compatibility tests against latest release
+        env:
+          ENGINE: python
+        run: |
+          .\.ci-ftm-next\Scripts\python.exe -m pytest tests/test_v1215_part_a.py tests/test_ftm_4x_upgrade.py -v
+
   test_and_build:
     name: Test, Verify & Package
     needs: evidence_integrity

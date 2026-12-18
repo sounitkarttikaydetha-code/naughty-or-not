@@ -5,10 +5,12 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import sqlite3
 from typing import Any, Dict, List, Optional
 
 from followthemoney import model as ftm_model
+from followthemoney.statement import Statement
 
 from modules.common.paths import get_logs_dir
 from modules.ftm.mappers import map_ownership_graph_to_ftm
@@ -152,3 +154,93 @@ def migrate_existing_data_to_ftm(
         conn.close()
 
     return summary
+
+
+def migrate_ftm_store_3x_to_4x(
+    store: Optional[StatementStore] = None,
+    backup_path: Optional[Path] = None,
+    db_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Migrate a 3.5.9 ftm_statements.db to 4.13.0 Statement & Dataset format with backup rollback."""
+    if db_path is not None:
+        resolved_db = Path(db_path)
+    elif store is not None:
+        resolved_db = Path(store.db_path)
+    else:
+        resolved_db = Path(get_default_ftm_store().db_path)
+    bak = Path(backup_path) if backup_path else resolved_db.with_name(f"{resolved_db.stem}.rc3.bak{resolved_db.suffix}")
+    if resolved_db.is_file():
+        bak.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(resolved_db, bak)
+    target = store or StatementStore(resolved_db)
+
+    src_rows: List[str] = []
+    src_decisions = 0
+    src_meta = 0
+    if bak.is_file():
+        bconn = sqlite3.connect(str(bak))
+        bconn.row_factory = sqlite3.Row
+        try:
+            for r in bconn.execute("SELECT entity_id, canonical_id, schema, prop, value, dataset FROM ftm_statements").fetchall():
+                src_rows.append(f"{r['entity_id']}|{r['canonical_id']}|{r['schema']}|{r['prop']}|{r['value']}|{r['dataset']}")
+            src_decisions = int(bconn.execute("SELECT COUNT(*) FROM ftm_resolver_decisions").fetchone()[0])
+            src_meta = int(bconn.execute("SELECT COUNT(*) FROM ftm_clearance_meta").fetchone()[0])
+        finally:
+            bconn.close()
+
+    target._init_schema()
+    datasets_seen: set[str] = set()
+    updates: List[tuple] = []
+    with target._connect() as conn:
+        rows = conn.execute("SELECT id, entity_id, schema, prop, value, dataset, external FROM ftm_statements").fetchall()
+        for r in rows:
+            ds = r["dataset"]
+            datasets_seen.add(ds)
+            schema_obj = ftm_model.get(r["schema"])
+            prop_obj = schema_obj.properties.get(r["prop"]) if schema_obj else None
+            ptype = prop_obj.type.name if prop_obj else ""
+            sid = Statement.make_key(ds, r["entity_id"], r["prop"], r["value"], bool(r["external"]))
+            updates.append((sid, ptype, r["id"]))
+        if updates:
+            conn.executemany("UPDATE ftm_statements SET statement_id = ?, prop_type = ? WHERE id = ?", updates)
+
+    for ds in sorted(datasets_seen):
+        target.register_dataset(ds)
+
+    mig_rows: List[str] = []
+    with target._connect() as conn:
+        for r in conn.execute("SELECT entity_id, canonical_id, schema, prop, value, dataset FROM ftm_statements").fetchall():
+            mig_rows.append(f"{r['entity_id']}|{r['canonical_id']}|{r['schema']}|{r['prop']}|{r['value']}|{r['dataset']}")
+        mig_decisions = int(conn.execute("SELECT COUNT(*) FROM ftm_resolver_decisions").fetchone()[0])
+        mig_meta = int(conn.execute("SELECT COUNT(*) FROM ftm_clearance_meta").fetchone()[0])
+
+    src_hash = _sha256_sorted(src_rows)
+    mig_hash = _sha256_sorted(mig_rows)
+    return {
+        "backup_path": str(bak),
+        "source_counts": {"statements": len(src_rows), "resolver_decisions": src_decisions, "clearance_meta": src_meta},
+        "migrated_counts": {"statements": len(mig_rows), "resolver_decisions": mig_decisions, "clearance_meta": mig_meta, "datasets": len(datasets_seen)},
+        "source_hash": src_hash,
+        "migrated_hash": mig_hash,
+        "parity_ok": (len(src_rows) == len(mig_rows) and src_decisions == mig_decisions and src_meta == mig_meta and src_hash == mig_hash),
+    }
+
+
+def rollback_ftm_store(
+    store: Optional[StatementStore] = None,
+    backup_path: Optional[Path] = None,
+) -> bool:
+    """One-click rollback of ftm_statements.db to the pre-migration rc3 backup."""
+    target = store or get_default_ftm_store()
+    db_path = Path(target.db_path)
+    bak = Path(backup_path) if backup_path else db_path.with_name(f"{db_path.stem}.rc3.bak{db_path.suffix}")
+    if not bak.is_file():
+        return False
+    src_con = sqlite3.connect(str(bak))
+    dst_con = sqlite3.connect(str(db_path))
+    try:
+        src_con.backup(dst_con)
+    finally:
+        dst_con.close()
+        src_con.close()
+    return True

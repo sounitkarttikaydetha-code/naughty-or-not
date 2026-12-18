@@ -43,11 +43,13 @@ def test_a1_all_sources_load_into_valid_ftm_entities_with_provenance(tmp_path: P
         first = proxies[0]
         assert first.id
         assert first.schema.name in ftm_model.schemata
-        assert any(p.schema.name == "Sanction" for p in proxies), f"Expected Sanction entity for {src}"
-        assert any(
-            p.schema.name == "Identification" and p.get("recordId")
-            for p in proxies
-        ), f"Expected original recordId Identification for {src}"
+        expected_schemas = ("Sanction", "Risk") if src == "fatf" else ("Sanction",)
+        assert any(p.schema.name in expected_schemas for p in proxies), f"Expected {expected_schemas} entity for {src}"
+        if src != "fatf":
+            assert any(
+                p.schema.name == "Identification" and p.get("recordId")
+                for p in proxies
+            ), f"Expected original recordId Identification for {src}"
 
         stmts = store.get_statements(entity_id=first.id)
         assert stmts, f"Expected stored statements for {src}"
@@ -114,7 +116,7 @@ def test_a3_ownership_graph_in_ftm_preserves_verdicts(tmp_path: Path):
     store = StatementStore(db_path=tmp_path / "ftm_ubo.db")
     proxies = eng.to_ftm_graph(res, persist=True, store=store)
     schemas = {p.schema.name for p in proxies}
-    assert {"Company", "Person", "Ownership", "Directorship", "Representation"}.issubset(schemas)
+    assert {"Company", "Person", "Ownership", "Directorship", "Control"}.issubset(schemas)
     meta = store.get_clearance_meta(f"ownership:{res.target_name}", "ubo_verdicts")
     assert len(meta) == 1
     assert res.ofac_verdict["criteria_met"] is True

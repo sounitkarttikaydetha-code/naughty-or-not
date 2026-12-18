@@ -1,5 +1,18 @@
 # Clearance Check — Release Notes
 
+## v1.2.15-rc4 (18 Dec 2026)
+Upgrades the FollowTheMoney open-standard data layer from `3.5.9` to `4.13.0` with zero screening or profile-quality differences from `v1.2.15-rc3`.
+
+New & Improved
+- **FollowTheMoney 4.13.0 upgrade:** Upgraded `followthemoney` to `4.13.0` (MIT) using an `anyascii`-backed MIT/ISC `icu.Transliterator` shim on Windows, native 4.x `Statement` format (`statement_id`, `prop_type`, `external`, `origin`), and `Dataset` metadata (`ftm_datasets`).
+- **Control & Territory/Risk schemas (4.11+):** Adopted the FtM `Control` schema for SOP control rights in ownership checks, and `Territory` + `Risk` entities for FATF black/grey, EU high-risk third countries, and comprehensive-sanctions territories.
+- **Lossless 3.x → 4.x migration & rollback:** Added `migrate_ftm_store_3x_to_4x` and `rollback_ftm_store` with count/SHA-256 verification and automatic `.rc3.bak.db` backup.
+- **CI canary & lockfile:** Pinned `followthemoney==4.13.0` with SHA-256 hashes in `requirements.lock` and added a non-blocking CI canary job for future FtM releases.
+
+Checksums: see SHA256.txt in the assets.
+
+---
+
 ## v1.2.15-rc3 (18 Dec 2026)
 Demo build fixing cross-list profile merging, entity type mapping, official date-of-birth extraction, and version/documentation consistency.
 

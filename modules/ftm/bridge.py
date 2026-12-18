@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from followthemoney.proxy import EntityProxy
 
-from modules.ftm.mappers import map_sanctions_entity_to_ftm
+from modules.ftm.mappers import map_sanctions_entity_to_ftm, map_territory_risk_to_ftm
 from modules.ftm.store import StatementStore, deterministic_entity_id, get_default_ftm_store
 
 
@@ -117,3 +117,59 @@ def sync_consolidated_profiles_to_ftm(
             },
         )
     return count
+
+
+def sync_territory_risks_to_ftm(
+    *,
+    country_name: str,
+    iso2: str = "",
+    fatf_status: Optional[str] = None,
+    fatf_url: str = "",
+    eu_high_risk: bool = False,
+    eu_act_ref: str = "",
+    eu_url: str = "",
+    comprehensive_sanctions: Optional[Sequence[Dict[str, Any]]] = None,
+    store: Optional[StatementStore] = None,
+) -> int:
+    """Persist FATF, EU high-risk, and comprehensive-sanctions territories as FtM Territory + Risk entities."""
+    target = store or get_default_ftm_store()
+    proxies: List[EntityProxy] = []
+    if fatf_status and str(fatf_status).upper() not in ("NONE", "CLEAR", "NOT_LISTED", ""):
+        proxies.extend(
+            map_territory_risk_to_ftm(
+                country_name=country_name,
+                country_code=iso2,
+                authority="FATF",
+                program=f"FATF {fatf_status}",
+                program_url=fatf_url,
+                status=str(fatf_status),
+                dataset="territory_risk",
+            )
+        )
+    if eu_high_risk:
+        proxies.extend(
+            map_territory_risk_to_ftm(
+                country_name=country_name,
+                country_code=iso2,
+                authority="European Union",
+                program=eu_act_ref or "EU High-Risk Third Countries",
+                program_url=eu_url,
+                status="High-Risk Third Country",
+                dataset="territory_risk",
+            )
+        )
+    for reg in comprehensive_sanctions or []:
+        proxies.extend(
+            map_territory_risk_to_ftm(
+                country_name=country_name,
+                country_code=iso2,
+                authority=str(reg.get("authority") or "Sanctions Authority"),
+                program=str(reg.get("program") or "Comprehensive Sanctions"),
+                program_url=str(reg.get("source_url") or ""),
+                status="Comprehensive Sanctions",
+                dataset="territory_risk",
+            )
+        )
+    if not proxies:
+        return 0
+    return target.upsert_entities(proxies, dataset="territory_risk")
