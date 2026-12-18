@@ -28,6 +28,7 @@ except Exception:
 from modules.common.source_manager import (
     USER_AGENT,
     BROWSER_USER_AGENT,
+    SafeRedirectHandler,
     SourceManager,
     check_domain_allowed,
     compute_sha256,
