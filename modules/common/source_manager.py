@@ -939,6 +939,7 @@ def extract_publication_date(
     source_id: str,
     file_path: Optional[Path],
     http_last_modified: Optional[str] = None,
+    source_url: Optional[str] = None,
 ) -> Tuple[str, str]:
     """
     Extract real publication / last-updated date from source file content,
@@ -993,13 +994,13 @@ def extract_publication_date(
         except (ValueError, TypeError, ImportError, OSError) as exc:
             logger.debug("Error extracting publication date for %s: %s", source_id, exc)
             if source_id.startswith("in_mha_"):
-                url_d = _extract_date_from_url(source_url)
+                url_d = _extract_date_from_url(source_url or str(file_path or ""))
                 if url_d:
                     return url_d, "MHA filename/URL date"
                 return "Not stated by publisher", "Not stated by publisher"
 
     if source_id.startswith("in_mha_"):
-        url_d = _extract_date_from_url(source_url)
+        url_d = _extract_date_from_url(source_url or str(file_path or ""))
         if url_d:
             return url_d, "MHA filename/URL date"
         return "Not stated by publisher", "Not stated by publisher"
@@ -1213,13 +1214,16 @@ class SourceManager:
         if pinned_u:
             _enqueue("admin_pinned", pinned_u)
 
+        learned_u = current_state.get("learned_url", "")
+        if learned_u and not source_id.startswith("in_mha_"):
+            _enqueue("learned", learned_u)
+
         for ar in admin_data.get("routes", {}).get(source_id, []):
             if isinstance(ar, dict) and ar.get("url"):
                 _enqueue("admin", ar["url"])
 
         cfg_routes = spec.get("routes")
         cfg_cands = list(spec.get("candidate_urls", []))
-        learned_u = current_state.get("learned_url", "")
         if isinstance(cfg_routes, list) and cfg_routes and all(u in [r.get("url") for r in cfg_routes if isinstance(r, dict)] for u in cfg_cands):
             primary_routes = [r for r in cfg_routes if isinstance(r, dict) and r.get("url") and str(r.get("role", "primary")) == "primary"]
             other_routes = [r for r in cfg_routes if isinstance(r, dict) and r.get("url") and str(r.get("role", "primary")) not in ("primary", "cross_check")]
@@ -1228,7 +1232,7 @@ class SourceManager:
                 if req_env and not os.environ.get(req_env):
                     continue
                 _enqueue("primary", r["url"])
-            if learned_u:
+            if learned_u and source_id.startswith("in_mha_"):
                 _enqueue("learned", learned_u)
             for r in other_routes:
                 req_env = r.get("requires_key_env")
@@ -1238,7 +1242,7 @@ class SourceManager:
         else:
             if cfg_cands:
                 _enqueue("primary", cfg_cands[0])
-            if learned_u:
+            if learned_u and source_id.startswith("in_mha_"):
                 _enqueue("learned", learned_u)
             for u in cfg_cands[1:]:
                 _enqueue("mirror", u)
