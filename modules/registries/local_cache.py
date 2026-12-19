@@ -310,7 +310,8 @@ def fetch_gleif_record_to_cache(
         ("ultimate-parent", "IS_ULTIMATELY_CONSOLIDATED_BY", f"Ultimate {GLEIF_RELATION_DISCLAIMER}"),
     ):
         rel_obj = rels.get(rel_key) or {}
-        related_url = ((rel_obj.get("links") or {}).get("related")) or ""
+        links = rel_obj.get("links") or {}
+        related_url = links.get("lei-record") or links.get("related") or ""
         if not related_url or not _is_allowed_gleif_url(related_url):
             continue
         try:
