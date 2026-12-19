@@ -1788,6 +1788,57 @@ with tab_screened:
                     else:
                         st.info("Full details are not available on this computer. Use the official link above to verify.")
 
+                # Part 3: Offline Ownership structure panel (organisations only)
+                if is_org_hit:
+                    from modules.ownership.panel import build_ownership_panel_data
+                    _rec_panel = get_record(src_id, rec_id)
+                    _panel_data = build_ownership_panel_data(
+                        entity_name=primary_name,
+                        entity_type=raw_etype or "organisation",
+                        source_id=src_id,
+                        record_id=str(rec_id),
+                        record=_rec_panel,
+                    )
+                    if _panel_data is not None:
+                        _own_lbl = "Ownership structure"
+                        if _panel_data.get("owner_flagged"):
+                            _own_lbl = "Ownership structure — Owner flagged"
+                        with st.expander(_own_lbl, expanded=False):
+                            st.caption(_panel_data["header"])
+                            if _panel_data.get("owner_flagged"):
+                                st.warning("Owner flagged (for information only — this does not change the match result above).")
+                            if _panel_data.get("items"):
+                                st.dataframe(
+                                    [
+                                        {
+                                            "Party": it["party"],
+                                            "Relationship": it["relationship"],
+                                            "Source": it["source"],
+                                            "Date": it["date"],
+                                            "Status": it["verification"],
+                                        }
+                                        for it in _panel_data["items"]
+                                    ],
+                                    use_container_width=True,
+                                    hide_index=True,
+                                )
+                            else:
+                                st.info(_panel_data["empty_text"])
+                            if st.button("Run ownership check from panel", key=f"own_pnl_{src_id}_{rec_id}_{len(matched_name)}"):
+                                from modules.ownership.examples import build_prefill_from_hit
+                                from modules.ownership.ui import _apply_structure_to_state
+                                _prefill = build_prefill_from_hit(
+                                    name=primary_name,
+                                    source_id=src_id,
+                                    record_id=str(rec_id),
+                                    record=_rec_panel,
+                                    country=str(countries or ""),
+                                )
+                                _apply_structure_to_state(_prefill)
+                                st.session_state["ownership_privacy_acknowledged"] = True
+                                st.query_params["tab"] = "ownership"
+                                st.rerun()
+
                 # Technical details (closed by default)
                 with st.expander("Technical details (for IT)", expanded=False):
                     st.markdown(
