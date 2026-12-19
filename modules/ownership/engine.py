@@ -485,7 +485,7 @@ class UBOEngine:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
         safe_target = "".join(c if c.isalnum() else "_" for c in result.target_name)
 
-        excel_path = out_dir / f"ClearanceCheck_UBO_{safe_target}_{stamp}.xlsx"
+        excel_path = out_dir / f"Niti_UBO_{safe_target}_{stamp}.xlsx"
         export_ownership_workbook(result, excel_path)
 
         try:
