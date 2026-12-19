@@ -350,32 +350,68 @@ def render_ownership_tab() -> None:
     cp_curr.registration_number = target_reg
     st.session_state["ubo_counterparty"] = cp_curr
 
-    # Optional explicit online fetch from GLEIF (CC0) — saved to local offline cache
-    if target_name.strip():
-        gf_col1, gf_col2 = st.columns([2.2, 3.8])
-        with gf_col1:
-            if st.button("Fetch parents from GLEIF", key="btn_fetch_gleif_online", use_container_width=True):
-                with st.spinner("Checking public GLEIF registry and saving offline…"):
-                    from modules.registries.local_cache import fetch_gleif_record_to_cache
-                    gf_res = fetch_gleif_record_to_cache(target_name.strip())
-                    if not gf_res.get("ok"):
-                        st.warning(gf_res.get("error") or "Could not reach GLEIF right now.")
-                    else:
-                        new_edges = gf_res.get("edges") or []
-                        if new_edges:
-                            existing = list(st.session_state.get("ubo_linked_edges") or [])
-                            seen_from = {str(e.get("from") or "").lower() for e in existing}
-                            for ne in new_edges:
-                                if str(ne.get("from") or "").lower() not in seen_from:
-                                    existing.append(ne)
-                                    seen_from.add(str(ne.get("from") or "").lower())
-                            st.session_state["ubo_linked_edges"] = existing
-                        st.info(gf_res.get("message") or "GLEIF check complete.")
-        with gf_col2:
-            st.caption(
-                "Optional: fetches public accounting parent records from GLEIF (CC0) and saves them on this computer for future offline checks. "
-                "Never sent automatically during screening."
+    # Optional explicit online fetch from public ownership registries — saved to local offline cache
+    with st.expander("Registry sources & offline cache (GLEIF, Open Ownership, MCA, SEC EDGAR, SEBI)", expanded=False):
+        st.caption(
+            "Screening never sends queries automatically. Use the buttons below only when you want to fetch "
+            "public registry data for the current counterparty and save it on this computer for offline reuse."
+        )
+        from modules.registries.local_cache import (
+            fetch_gleif_record_to_cache,
+            fetch_mca_from_datagov,
+            fetch_sec_edgar_to_cache,
+            get_ownership_sources_status,
+        )
+        reg_status = get_ownership_sources_status()
+        if reg_status:
+            st.dataframe(
+                [
+                    {
+                        "Registry": r["name"],
+                        "Local cache": r["status"],
+                        "How it updates": r["fetch_mode"],
+                        "Official link": r["landing_page"],
+                    }
+                    for r in reg_status
+                ],
+                use_container_width=True,
+                hide_index=True,
             )
+        if target_name.strip():
+            fb1, fb2, fb3 = st.columns(3)
+            with fb1:
+                if st.button("Fetch parents from GLEIF", key="btn_fetch_gleif_online", use_container_width=True):
+                    with st.spinner("Checking public GLEIF registry and saving offline…"):
+                        gf_res = fetch_gleif_record_to_cache(target_name.strip())
+                        if not gf_res.get("ok"):
+                            st.warning(gf_res.get("error") or "Could not reach GLEIF right now.")
+                        else:
+                            new_edges = gf_res.get("edges") or []
+                            if new_edges:
+                                existing = list(st.session_state.get("ubo_linked_edges") or [])
+                                seen_from = {str(e.get("from") or "").lower() for e in existing}
+                                for ne in new_edges:
+                                    if str(ne.get("from") or "").lower() not in seen_from:
+                                        existing.append(ne)
+                                        seen_from.add(str(ne.get("from") or "").lower())
+                                st.session_state["ubo_linked_edges"] = existing
+                            st.info(gf_res.get("message") or "GLEIF check complete.")
+            with fb2:
+                if st.button("Fetch from SEC EDGAR", key="btn_fetch_sec_online", use_container_width=True):
+                    with st.spinner("Checking US SEC EDGAR and saving offline…"):
+                        sec_res = fetch_sec_edgar_to_cache(target_name.strip())
+                        if not sec_res.get("ok"):
+                            st.warning(sec_res.get("error") or "Could not reach SEC EDGAR right now.")
+                        else:
+                            st.info(sec_res.get("message") or "SEC EDGAR check complete.")
+            with fb3:
+                if st.button("Check MCA (data.gov.in)", key="btn_fetch_mca_online", use_container_width=True):
+                    with st.spinner("Checking India MCA on data.gov.in…"):
+                        mca_res = fetch_mca_from_datagov(target_name.strip())
+                        if not mca_res.get("ok"):
+                            st.warning(mca_res.get("error") or "Could not reach data.gov.in right now.")
+                        else:
+                            st.info(mca_res.get("message") or "MCA check complete.")
 
     # Input method tabs
     in_tab_upload, in_tab_word, in_tab_mappings = st.tabs(

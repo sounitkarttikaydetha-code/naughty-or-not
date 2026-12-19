@@ -79,6 +79,31 @@ sources:
     short: "EU high-risk countries"
     authority: "European Commission"
     help: "Non-EU countries listed by the European Commission as higher risk."
+  gleif_golden_copy:
+    label: "GLEIF Global LEI Registry"
+    short: "GLEIF LEI"
+    authority: "Global Legal Entity Identifier Foundation"
+    help: "Public company identity and accounting parent records."
+  open_ownership_bods:
+    label: "Open Ownership Register"
+    short: "Open Ownership"
+    authority: "Open Ownership"
+    help: "Public beneficial ownership disclosures from participating countries."
+  in_mca_master:
+    label: "India MCA Company Master Data"
+    short: "India MCA (data.gov.in)"
+    authority: "Ministry of Corporate Affairs, India"
+    help: "Indian company master records published on data.gov.in."
+  us_sec_edgar:
+    label: "US SEC EDGAR Company Registry"
+    short: "US SEC EDGAR"
+    authority: "US Securities and Exchange Commission"
+    help: "Public filings and identifiers for US-listed companies."
+  in_sebi_debarred:
+    label: "India SEBI / Exchange Disclosures"
+    short: "India SEBI"
+    authority: "Securities and Exchange Board of India"
+    help: "Indian listed-company and regulatory order disclosures."
 
 tiers:
   POTENTIAL_MATCH:

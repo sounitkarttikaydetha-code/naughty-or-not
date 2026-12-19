@@ -97,3 +97,36 @@ def test_gleif_url_allowlist_enforced():
     assert _is_allowed_gleif_url("https://api.gleif.org/api/v1/lei-records/253400MSLG0NS4C3NB96") is True
     assert _is_allowed_gleif_url("http://api.gleif.org/api/v1/lei-records/253400MSLG0NS4C3NB96") is False
     assert _is_allowed_gleif_url("https://evil.example.com/api/v1/lei-records") is False
+
+
+def test_ownership_sources_config_and_user_text_parity():
+    from modules.common.user_text import friendly_source_name
+    from modules.registries.local_cache import (
+        fetch_mca_from_datagov,
+        get_ownership_sources_status,
+        load_ownership_sources_config,
+    )
+
+    sources = load_ownership_sources_config()
+    ids = {s["id"] for s in sources}
+    assert ids == {
+        "gleif_golden_copy",
+        "open_ownership_bods",
+        "in_mca_master",
+        "us_sec_edgar",
+        "in_sebi_debarred",
+    }
+    for sid in ids:
+        assert friendly_source_name(sid) != "Details unavailable", f"Missing user_text for {sid}"
+
+    mca = next(s for s in sources if s["id"] == "in_mca_master")
+    assert mca["landing_page"] == "https://www.data.gov.in/catalog/company-master-data"
+
+    with tempfile.TemporaryDirectory() as td:
+        st_rows = get_ownership_sources_status(registry_dir=Path(td))
+        assert len(st_rows) == 5
+        assert all(r["status"] == "Not downloaded yet" for r in st_rows)
+
+        res = fetch_mca_from_datagov("Example Ltd", registry_dir=Path(td))
+        assert res["ok"] is True
+        assert "data.gov.in/catalog/company-master-data" in res["message"]

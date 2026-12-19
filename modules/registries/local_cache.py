@@ -360,3 +360,217 @@ def fetch_gleif_record_to_cache(
             else f"Fetched LEI {lei} ({legal_name}) from GLEIF. No public accounting parent records were listed."
         ),
     }
+
+
+OWNERSHIP_SOURCES_YAML = Path(__file__).resolve().parent.parent.parent / "config" / "ownership_sources.yaml"
+
+
+def load_ownership_sources_config() -> List[Dict[str, Any]]:
+    """Load ownership registry sources config (parity with config/sources.yaml)."""
+    if not OWNERSHIP_SOURCES_YAML.is_file():
+        return []
+    try:
+        import yaml
+        data = yaml.safe_load(OWNERSHIP_SOURCES_YAML.read_text(encoding="utf-8")) or {}
+        return list(data.get("sources") or [])
+    except Exception as exc:
+        logger.debug("Failed reading ownership_sources.yaml: %s", exc)
+        return []
+
+
+def _is_allowed_host(url: str, allowed_hosts: Tuple[str, ...]) -> bool:
+    from urllib.parse import urlparse
+    parsed = urlparse(str(url or ""))
+    host = (parsed.hostname or "").lower()
+    return parsed.scheme == "https" and any(host == h or host.endswith("." + h) for h in allowed_hosts)
+
+
+def get_ownership_sources_status(registry_dir: Optional[Path] = None) -> List[Dict[str, Any]]:
+    """Return friendly status row for every configured ownership registry source."""
+    dirs = [registry_dir] if registry_dir is not None else get_default_registry_dirs()
+    all_files: List[Path] = []
+    for d in dirs:
+        if d is not None and d.is_dir():
+            all_files.extend(p for p in d.iterdir() if p.is_file())
+
+    prefix_map = {
+        "gleif_golden_copy": "gleif",
+        "open_ownership_bods": "bods",
+        "in_mca_master": "mca",
+        "us_sec_edgar": "sec",
+        "in_sebi_debarred": "sebi",
+    }
+    mode_labels = {
+        "direct_api_and_bulk": "Fetch button or bulk file",
+        "direct_api": "Fetch button",
+        "bulk_download": "Bulk file download",
+        "api_key_or_manual_snapshot": "data.gov.in API key or CSV snapshot",
+        "manual_snapshot": "Manual snapshot",
+    }
+
+    rows: List[Dict[str, Any]] = []
+    for src in load_ownership_sources_config():
+        sid = str(src.get("id") or "")
+        pref = prefix_map.get(sid, sid)
+        matched = [p for p in all_files if p.name.lower().startswith(pref)]
+        if matched:
+            newest = max(matched, key=lambda p: p.stat().st_mtime)
+            from datetime import datetime, timezone
+            dt = datetime.fromtimestamp(newest.stat().st_mtime, tz=timezone.utc).strftime("%d %b %Y")
+            status = f"Cached locally ({len(matched)} file(s), updated {dt})"
+        else:
+            status = "Not downloaded yet"
+        rows.append({
+            "id": sid,
+            "name": str(src.get("name") or sid),
+            "status": status,
+            "fetch_mode": mode_labels.get(str(src.get("fetch_mode") or ""), "Manual snapshot"),
+            "landing_page": str(src.get("landing_page") or ""),
+            "licence": str(src.get("licence") or ""),
+            "disclaimer": str(src.get("disclaimer") or ""),
+        })
+    return rows
+
+
+def fetch_sec_edgar_to_cache(
+    entity_name: str,
+    registry_dir: Optional[Path] = None,
+    timeout: float = 15.0,
+) -> Dict[str, Any]:
+    """Fetch a US-listed company's CIK and basic filing info from SEC EDGAR (public domain)."""
+    import requests
+
+    q = (entity_name or "").strip()
+    if not q:
+        return {"ok": False, "error": "Please enter a company name first."}
+
+    target_dir = registry_dir or get_default_registry_dirs()[0]
+    sec_hosts = ("sec.gov", "www.sec.gov", "data.sec.gov")
+    tickers_url = "https://www.sec.gov/files/company_tickers.json"
+    if not _is_allowed_host(tickers_url, sec_hosts):
+        return {"ok": False, "error": "SEC EDGAR URL blocked by allow-list."}
+
+    try:
+        resp = requests.get(
+            tickers_url,
+            headers={"User-Agent": "Niti/1.2.17 (compliance@local)"},
+            timeout=timeout,
+        )
+        if resp.status_code != 200:
+            return {"ok": False, "error": f"SEC EDGAR returned status {resp.status_code}."}
+        raw = resp.json() or {}
+    except Exception as exc:
+        logger.debug("SEC EDGAR fetch failed: %s", exc)
+        return {"ok": False, "error": "Could not reach SEC EDGAR right now."}
+
+    q_low = q.lower()
+    match = None
+    for entry in raw.values():
+        if isinstance(entry, dict) and q_low in str(entry.get("title") or "").lower():
+            match = entry
+            break
+    if not match:
+        return {"ok": True, "found": False, "message": f"No US SEC-listed company matched '{q}'."}
+
+    cik = str(match.get("cik_str") or "").zfill(10)
+    title = str(match.get("title") or q)
+    ticker = str(match.get("ticker") or "")
+    _merge_json_list(
+        target_dir / "sec_edgar.json",
+        "cik",
+        [{"cik": cik, "company_name": title, "ticker": ticker, "search_query": q}],
+    )
+    clear_registry_cache()
+    return {
+        "ok": True,
+        "found": True,
+        "cik": cik,
+        "company_name": title,
+        "message": f"Saved SEC EDGAR record: {title} (CIK {cik}" + (f", ticker {ticker}" if ticker else "") + ").",
+    }
+
+
+def fetch_mca_from_datagov(
+    query_or_cin: str,
+    registry_dir: Optional[Path] = None,
+    resource_id: Optional[str] = None,
+    timeout: float = 15.0,
+) -> Dict[str, Any]:
+    """Query India MCA Company Master Data via data.gov.in API if DATA_GOV_IN_API_KEY is set.
+
+    Catalog: https://www.data.gov.in/catalog/company-master-data
+    Never scrapes mca.gov.in directly (portal enforces login/anti-bot controls).
+    """
+    import os
+    import requests
+
+    api_key = os.getenv("DATA_GOV_IN_API_KEY", "").strip()
+    catalog_url = "https://www.data.gov.in/catalog/company-master-data"
+    if not api_key:
+        return {
+            "ok": True,
+            "found": False,
+            "catalog_url": catalog_url,
+            "message": (
+                "No data.gov.in API key is configured. Download the state-wise CSV snapshot from "
+                "https://www.data.gov.in/catalog/company-master-data and place it in "
+                f"{registry_dir or get_default_registry_dirs()[0]} (or set DATA_GOV_IN_API_KEY)."
+            ),
+        }
+
+    res_id = (resource_id or os.getenv("DATA_GOV_IN_MCA_RESOURCE_ID", "")).strip()
+    if not res_id:
+        return {
+            "ok": True,
+            "found": False,
+            "catalog_url": catalog_url,
+            "message": (
+                "Set DATA_GOV_IN_MCA_RESOURCE_ID to a state dataset resource ID from "
+                "https://www.data.gov.in/catalog/company-master-data to query the API directly."
+            ),
+        }
+
+    url = f"https://api.data.gov.in/resource/{res_id}"
+    if not _is_allowed_host(url, ("api.data.gov.in",)):
+        return {"ok": False, "error": "data.gov.in URL blocked by allow-list."}
+
+    try:
+        resp = requests.get(
+            url,
+            params={"api-key": api_key, "format": "json", "limit": 10},
+            headers={"User-Agent": "Niti/1.2.17 (+compliance)"},
+            timeout=timeout,
+        )
+        if resp.status_code != 200:
+            return {"ok": False, "error": f"data.gov.in returned status {resp.status_code}."}
+        recs = (resp.json() or {}).get("records") or []
+    except Exception as exc:
+        logger.debug("data.gov.in MCA fetch failed: %s", exc)
+        return {"ok": False, "error": "Could not reach data.gov.in right now."}
+
+    target_dir = registry_dir or get_default_registry_dirs()[0]
+    norm = []
+    q_low = (query_or_cin or "").strip().lower()
+    for r in recs:
+        if not isinstance(r, dict):
+            continue
+        blob = json.dumps(r).lower()
+        if q_low and q_low not in blob:
+            continue
+        nm = str(r.get("company_name") or r.get("CompanyName") or "").strip()
+        cin = str(r.get("cin") or r.get("CIN") or "").strip()
+        if nm or cin:
+            norm.append({"cin": cin or nm, "company_name": nm, "raw": r})
+    if norm:
+        _merge_json_list(target_dir / "mca_datagov.json", "cin", norm)
+        clear_registry_cache()
+    return {
+        "ok": True,
+        "found": bool(norm),
+        "count": len(norm),
+        "message": (
+            f"Saved {len(norm)} MCA record(s) from data.gov.in to offline cache."
+            if norm
+            else "No matching MCA record found in the selected data.gov.in resource."
+        ),
+    }
