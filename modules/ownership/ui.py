@@ -522,7 +522,13 @@ def render_ownership_tab() -> None:
             st.error("Please enter a counterparty name before running the check.")
             return
         if not holdings_curr and not linked_edges:
-            st.error("Please load an example or add at least one shareholding link.")
+            if meta.get("key") == "from_hit":
+                st.info(
+                    f"No shareholding percentages or offline registry parents (GLEIF, MCA, or Open Ownership) are loaded locally for **{target_name}**. "
+                    "Click **Load example** above, or upload a spreadsheet / Word table to run the check."
+                )
+            else:
+                st.error("Please load an example or add at least one shareholding link.")
             return
 
         with st.spinner("Screening every party and applying ownership rules…"):

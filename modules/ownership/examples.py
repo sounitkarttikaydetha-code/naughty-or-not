@@ -366,8 +366,14 @@ def build_prefill_from_hit(
     record_id: str = "",
     record: Optional[Dict[str, Any]] = None,
     country: str = "",
+    registry_dir: Optional[Any] = None,
 ) -> Dict[str, Any]:
-    """Build session-state prefill data when clicking 'Run ownership check' on an organisation hit."""
+    """Build session-state prefill data when clicking 'Run ownership check' on an organisation hit.
+
+    Pulls offline links from:
+      1. List record ('Linked To:' references)
+      2. Offline local registry cache (GLEIF Golden Copy, BODS, MCA) if present
+    """
     cp = Counterparty(
         name=(name or "").strip(),
         jurisdiction=(country or "").strip(),
@@ -375,7 +381,9 @@ def build_prefill_from_hit(
     )
     linked_parties = extract_linked_parties_from_record(record)
     linked_edges: List[Dict[str, Any]] = []
+    seen = set()
     for lp in linked_parties:
+        seen.add(lp.lower())
         linked_edges.append({
             "from": lp,
             "to": cp.name,
@@ -384,10 +392,34 @@ def build_prefill_from_hit(
             "source_quality": f"From list record ({source_id} {record_id})".strip(),
             "entity_type": "company",
         })
+
+    # Also pull offline GLEIF / BODS / MCA parents if local bulk files are loaded
+    try:
+        from modules.registries.local_cache import lookup_registry_relationships
+        for reg in lookup_registry_relationships(cp.name, registry_dir=registry_dir):
+            owner = str(reg.get("owner") or "").strip()
+            if owner and owner.lower() not in seen:
+                seen.add(owner.lower())
+                linked_edges.append({
+                    "from": owner,
+                    "to": cp.name,
+                    "edge_type": "linked",
+                    "label": str(reg.get("relationship") or "linked (from local registry, unverified)"),
+                    "source_quality": str(reg.get("source") or "Local registry cache"),
+                    "entity_type": "company",
+                })
+    except Exception:
+        pass
+
+    label = (
+        "Pre-filled from a screening hit and available offline records. Add verified shareholding percentages from official documents."
+        if linked_edges
+        else "Pre-filled from a screening hit. No linked parties or offline registry records (GLEIF/MCA/BODS) were found locally — load an example or upload a spreadsheet."
+    )
     return {
         "key": "from_hit",
         "title": f"Pre-filled from hit: {cp.name}",
-        "label": "Pre-filled from a screening hit. Add verified shareholding percentages from official documents.",
+        "label": label,
         "counterparty": cp,
         "holdings": [],
         "control_relations": [],

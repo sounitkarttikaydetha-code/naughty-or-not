@@ -165,6 +165,13 @@ def build_ownership_panel_data(
             items.append(rel)
 
     # 3. Local registry data (MCA / GLEIF / Open Ownership) if loaded
+    if registry_rows is None:
+        try:
+            from modules.registries.local_cache import lookup_registry_relationships
+            registry_rows = lookup_registry_relationships(entity_name)
+        except Exception as exc:
+            logger.debug("Local registry lookup skipped for %s: %s", entity_name, exc)
+            registry_rows = []
     for reg in _extract_registry_relationships(entity_name, registry_rows=registry_rows):
         key = reg["party"].lower()
         if key not in seen_parties:
