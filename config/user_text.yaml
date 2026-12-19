@@ -100,10 +100,20 @@ sources:
     authority: "US Securities and Exchange Commission"
     help: "Public filings and identifiers for US-listed companies."
   in_sebi_debarred:
-    label: "India SEBI / Exchange Disclosures"
+    label: "India SEBI Regulatory Orders"
     short: "India SEBI"
     authority: "Securities and Exchange Board of India"
-    help: "Indian listed-company and regulatory order disclosures."
+    help: "Indian regulatory orders and debarred entity disclosures."
+  in_nse_reg31:
+    label: "NSE Shareholding Pattern (Reg 31 / SBO)"
+    short: "NSE India (Reg 31)"
+    authority: "National Stock Exchange of India"
+    help: "Quarterly shareholding and significant beneficial owner filings (manual import)."
+  in_bse_reg31:
+    label: "BSE Shareholding Pattern (Reg 31 / SBO)"
+    short: "BSE India (Reg 31)"
+    authority: "BSE Limited"
+    help: "Quarterly shareholding and significant beneficial owner filings (manual import)."
 
 tiers:
   POTENTIAL_MATCH:

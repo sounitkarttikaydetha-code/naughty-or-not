@@ -93,8 +93,8 @@ sources:
     disclaimer: "Covers US-listed and SEC-reporting companies only."
 
   - id: in_sebi_debarred
-    name: "India SEBI / Exchange Disclosures"
-    authority: "Securities and Exchange Board of India / NSE / BSE"
+    name: "India SEBI Regulatory Orders"
+    authority: "Securities and Exchange Board of India (SEBI)"
     licence: "Public Regulatory Disclosures"
     landing_page: "https://www.sebi.gov.in/"
     verify_url: "https://www.sebi.gov.in/"
@@ -105,9 +105,43 @@ sources:
     allowed_domains:
       - sebi.gov.in
       - www.sebi.gov.in
-      - nseindia.com
-      - bseindia.com
     routes:
       - role: primary
         url: "https://www.sebi.gov.in/"
-    disclaimer: "Indian listed entities and regulatory orders only; loaded from local snapshot."
+    disclaimer: "Indian regulatory orders and debarred entities; loaded from local snapshot."
+
+  - id: in_nse_reg31
+    name: "NSE Shareholding Pattern (Reg 31 / SBO)"
+    authority: "National Stock Exchange of India (NSE)"
+    licence: "Exchange Terms of Use (no automated scraping)"
+    landing_page: "https://www.nseindia.com/companies-listing/corporate-filings-shareholding-pattern"
+    verify_url: "https://www.nseindia.com/companies-listing/corporate-filings-shareholding-pattern"
+    fetch_mode: "manual_snapshot"
+    max_age_days: 90
+    expected:
+      format: json
+    allowed_domains:
+      - nseindia.com
+      - www.nseindia.com
+    routes:
+      - role: manual_link
+        url: "https://www.nseindia.com/companies-listing/corporate-filings-shareholding-pattern"
+    disclaimer: "NSE terms prohibit automated scraping; use the official link and admin manual import for Reg 31 / SBO filings."
+
+  - id: in_bse_reg31
+    name: "BSE Shareholding Pattern (Reg 31 / SBO)"
+    authority: "BSE Limited (Bombay Stock Exchange)"
+    licence: "Exchange Terms of Use (no automated scraping)"
+    landing_page: "https://www.bseindia.com/corporates/ShareholdingPattern.html"
+    verify_url: "https://www.bseindia.com/corporates/ShareholdingPattern.html"
+    fetch_mode: "manual_snapshot"
+    max_age_days: 90
+    expected:
+      format: json
+    allowed_domains:
+      - bseindia.com
+      - www.bseindia.com
+    routes:
+      - role: manual_link
+        url: "https://www.bseindia.com/corporates/ShareholdingPattern.html"
+    disclaimer: "BSE terms prohibit automated scraping; use the official link and admin manual import for Reg 31 / SBO filings."

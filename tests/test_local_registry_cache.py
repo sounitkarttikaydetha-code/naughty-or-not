@@ -115,6 +115,8 @@ def test_ownership_sources_config_and_user_text_parity():
         "in_mca_master",
         "us_sec_edgar",
         "in_sebi_debarred",
+        "in_nse_reg31",
+        "in_bse_reg31",
     }
     for sid in ids:
         assert friendly_source_name(sid) != "Details unavailable", f"Missing user_text for {sid}"
@@ -124,7 +126,7 @@ def test_ownership_sources_config_and_user_text_parity():
 
     with tempfile.TemporaryDirectory() as td:
         st_rows = get_ownership_sources_status(registry_dir=Path(td))
-        assert len(st_rows) == 5
+        assert len(st_rows) == 7
         assert all(r["status"] == "Not downloaded yet" for r in st_rows)
 
         res = fetch_mca_from_datagov("Example Ltd", registry_dir=Path(td))

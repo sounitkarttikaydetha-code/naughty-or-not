@@ -399,6 +399,8 @@ def get_ownership_sources_status(registry_dir: Optional[Path] = None) -> List[Di
         "in_mca_master": "mca",
         "us_sec_edgar": "sec",
         "in_sebi_debarred": "sebi",
+        "in_nse_reg31": "nse",
+        "in_bse_reg31": "bse",
     }
     mode_labels = {
         "direct_api_and_bulk": "Fetch button or bulk file",
