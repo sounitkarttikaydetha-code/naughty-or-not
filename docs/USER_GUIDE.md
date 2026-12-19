@@ -1,9 +1,9 @@
-# User Guide — Clearance Check v1.2.15-rc4
+# User Guide — Niti v1.2.17
 
-Clearance Check helps legal and compliance teams screen counterparties, individuals, airlines, aircraft, vessels, and countries against official sanctions, export-control, and aviation safety lists on a local Windows workstation.
+Niti helps legal and compliance teams screen counterparties, individuals, airlines, aircraft, vessels, and countries against official sanctions, export-control, and aviation safety lists on a local Windows workstation.
 
 ## 1. Getting Started
-- Launch **Clearance Check** from the Start Menu or Desktop shortcut (or `ClearanceCheck.exe` in portable evaluation mode).
+- Launch **Niti** from the Start Menu or Desktop shortcut (or `ClearanceCheck.exe` in portable evaluation mode).
 - On first launch, the application runs an automatic start-up self-test and displays the **Source Freshness** status in the sidebar.
 - All screening logs and exported PDF/Excel reports are saved under `%LOCALAPPDATA%\ClearanceCheck\`.
 

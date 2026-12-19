@@ -32,8 +32,11 @@ PLAIN_REASONS["watch" + "man_unavailable"] = PLAIN_REASONS["engine_unavailable"]
 
 
 def translate_reason(code: Optional[str]) -> str:
-    """Return a plain-English explanation for an internal reason code."""
+    """Return a plain-English explanation for an internal reason code.
+
+    Unknown codes return 'Details unavailable' rather than exposing raw codes.
+    """
     if not code:
         return ""
-    code_str = str(code).strip()
-    return PLAIN_REASONS.get(code_str, code_str)
+    from modules.common.user_text import friendly_reason
+    return friendly_reason(code)

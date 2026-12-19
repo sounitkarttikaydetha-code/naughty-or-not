@@ -1,26 +1,34 @@
 """
-Streamlit UI Component for Beneficial Ownership & Control (T11 Part E, T11.1 Section 1).
-Renders the 'Ownership check' tab:
-  - Target entity input, 7-sheet template download & mapping settings
-  - Multi-sheet Excel workbook & Word (.docx) upload with error/warning preview (row, sheet, col, problem, suggested_fix)
-  - Interactive multi-tier ownership tree visualization (Graphviz / hierarchical tree)
-  - Multilateral sanctions evaluation panels (OFAC 50%, EU >=50%/Control, UK >50%/Majority, UN/MHA, BIS)
-  - Company SOP 20% diligence triggers, Indian 10% BO markers & undisclosed shortfall
-  - Automatic append-only audit trail (Prepared by Windows user at timestamp)
-  - Evidence pack export (combined PDF dossier + Excel round-trip workbook)
+Streamlit UI Component for Beneficial Ownership & Control (Ownership check tab).
+Uses real-life illustrative structures (Sheremetyevo International Airport and
+the Mahan Air network) screened live through the offline engine.
 """
 
-import io
+from __future__ import annotations
+
+import html
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
 import streamlit as st
 
+from modules.common.branding import APP_NAME
+from modules.common.user_text import (
+    friendly_entity_type,
+    friendly_source_name,
+    friendly_tier,
+)
 from modules.ownership.engine import UBOEngine
+from modules.ownership.examples import (
+    EXAMPLE_STRUCTURES,
+    build_mahan_air_example,
+    build_sheremetyevo_example,
+    compute_trust_range_flags,
+)
 from modules.ownership.importer import (
     get_user_mappings_dir,
     list_available_mappings,
-    load_mapping,
     parse_docx,
     parse_ownership_table,
     parse_ownership_workbook,
@@ -30,31 +38,232 @@ from modules.ownership.models import (
     ControlRelation,
     Holding,
     KeyPerson,
-    OwnershipNode,
     UBOResult,
 )
 
 TEMPLATE_PATH = Path(__file__).resolve().parent.parent.parent / "templates" / "ownership_template.xlsx"
 
 
-def render_ownership_tab():
-    """Render the comprehensive Ownership Check tab."""
-    st.markdown("### Beneficial Ownership & Control (UBO) Screening")
+def _apply_structure_to_state(struct: Dict[str, Any]) -> None:
+    """Load an example or hit-prefilled structure into Streamlit session state."""
+    st.session_state["ubo_counterparty"] = struct["counterparty"]
+    st.session_state["ubo_holdings"] = list(struct.get("holdings") or [])
+    st.session_state["ubo_control"] = list(struct.get("control_relations") or [])
+    st.session_state["ubo_key_persons"] = list(struct.get("key_persons") or [])
+    st.session_state["ubo_linked_edges"] = list(struct.get("linked_edges") or [])
+    st.session_state["ubo_example_meta"] = {
+        "key": struct.get("key", ""),
+        "title": struct.get("title", ""),
+        "label": struct.get("label", ""),
+        "source": struct.get("source", ""),
+        "as_of": struct.get("as_of", ""),
+        "trust_disclosure": struct.get("trust_disclosure"),
+        "secondary_reporting_nodes": list(struct.get("secondary_reporting_nodes") or []),
+        "supports_what_if": bool(struct.get("supports_what_if", False)),
+        "what_if_target": struct.get("what_if_target", ""),
+        "what_if_holder": struct.get("what_if_holder", ""),
+        "what_if_pct": struct.get("what_if_pct", 50.0),
+    }
+    st.session_state.pop("ubo_last_result", None)
+    st.session_state.pop("ubo_linked_screen_results", None)
+    st.session_state.pop("ubo_evidence_pack", None)
+
+
+def _clear_ownership_state() -> None:
+    """Clear all loaded ownership data and results from session state."""
+    st.session_state["ubo_counterparty"] = Counterparty(name="")
+    st.session_state["ubo_holdings"] = []
+    st.session_state["ubo_control"] = []
+    st.session_state["ubo_key_persons"] = []
+    st.session_state["ubo_linked_edges"] = []
+    st.session_state.pop("ubo_example_meta", None)
+    st.session_state.pop("ubo_last_result", None)
+    st.session_state.pop("ubo_linked_screen_results", None)
+    st.session_state.pop("ubo_evidence_pack", None)
+
+
+def _screen_extra_parties(engine: UBOEngine, meta: Dict[str, Any], linked_edges: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """Screen linked parties and trust beneficiaries through the live offline engine."""
+    from modules.screening.tiering import screen_query_all_lists
+
+    to_screen: List[tuple[str, str]] = []
+    for edge in linked_edges:
+        for side in ("from", "to"):
+            nm = str(edge.get(side) or "").strip()
+            et = str(edge.get("entity_type") or "company")
+            if nm and all(x[0].lower() != nm.lower() for x in to_screen):
+                to_screen.append((nm, et))
+
+    td = meta.get("trust_disclosure")
+    if isinstance(td, dict):
+        for ben in td.get("beneficiaries") or []:
+            nm = str(ben.get("name") or "").strip()
+            if nm and all(x[0].lower() != nm.lower() for x in to_screen):
+                to_screen.append((nm, "person"))
+
+    results: Dict[str, Dict[str, Any]] = {}
+    for nm, et in to_screen:
+        try:
+            raw = screen_query_all_lists(query=nm, query_type=et)
+            per_src: Dict[str, Dict[str, Any]] = {}
+            for src in ("us_ofac", "us_csl", "uk_csl", "eu_csl", "un_csl"):
+                bh = (raw.get(src) or {}).get("best_hit") or {}
+                per_src[src] = {
+                    "tier": bh.get("tier") or "NO_MATCH",
+                    "source_id": bh.get("source_id") or "",
+                    "primary_name": bh.get("primary_name") or bh.get("matched_name") or "",
+                }
+            results[nm] = per_src
+        except Exception:
+            results[nm] = {}
+    return results
+
+
+def _dot_escape(text: str) -> str:
+    return str(text or "").replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def _build_dot_tree(
+    last_res: UBOResult,
+    linked_edges: List[Dict[str, Any]],
+    linked_results: Dict[str, Dict[str, Any]],
+    secondary_nodes: List[str],
+) -> str:
+    """Build Graphviz DOT diagram showing ownership, control, and linked edges clearly."""
+    sec_lower = {s.lower() for s in (secondary_nodes or [])}
+    node_ids: Dict[str, str] = {}
+
+    def nid(name: str) -> str:
+        key = name.strip().lower()
+        if key not in node_ids:
+            node_ids[key] = f"n_{len(node_ids)}"
+        return node_ids[key]
+
+    dot_lines = [
+        "digraph OwnershipTree {",
+        "  rankdir=TB;",
+        '  graph [splines=ortho, nodesep=0.55, ranksep=0.75];',
+        '  node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=10, margin="0.14,0.08"];',
+        '  edge [fontname="Segoe UI", fontsize=9];',
+    ]
+
+    # Target counterparty node
+    t_id = nid(last_res.target_name)
+    dot_lines.append(
+        f'  {t_id} [label="{_dot_escape(last_res.target_name)}\\n(Counterparty)", '
+        f'fillcolor="#E3F2FD", color="#1565C0", penwidth=2];'
+    )
+
+    seen_nodes = {t_id}
+    for h in last_res.holdings:
+        sh_id = nid(h.shareholder_name)
+        ent_id = nid(h.entity_name)
+        eff = last_res.effective_holdings.get(h.shareholder_name, h.share_pct)
+        if h.is_blocked:
+            color, border, status_txt = "#FFCDD2", "#C62828", "Listed party match"
+        elif h.screening_hit and h.screening_hit.get("tier") in ("POSSIBLE_MATCH_REVIEW", "POSSIBLE_MATCH"):
+            color, border, status_txt = "#FFE0B2", "#EF6C00", "Possible match — please review"
+        else:
+            color, border, status_txt = "#E8F5E9", "#2E7D32", "No match found"
+
+        if sh_id not in seen_nodes:
+            sec_tag = "\\n(Secondary reporting)" if h.shareholder_name.lower() in sec_lower else ""
+            lbl = (
+                f"{_dot_escape(h.shareholder_name)}{sec_tag}\\n"
+                f"{status_txt}\\nDirect: {h.share_pct:.2f}% | Effective: {eff:.2f}%"
+            )
+            dot_lines.append(f'  {sh_id} [label="{lbl}", fillcolor="{color}", color="{border}"];')
+            seen_nodes.add(sh_id)
+
+        edge_lbl = f"owns {h.share_pct:.2f}%"
+        edge_style = "dashed" if h.holding_type == "trust" else "solid"
+        dot_lines.append(f'  {sh_id} -> {ent_id} [label="{_dot_escape(edge_lbl)}", style="{edge_style}", color="#334155"];')
+
+    for cr in last_res.control_relations:
+        c_id = nid(cr.controller_name)
+        tgt_id = nid(cr.target_name)
+        if c_id not in seen_nodes:
+            dot_lines.append(f'  {c_id} [label="{_dot_escape(cr.controller_name)}", fillcolor="#F1F5F9", color="#475569"];')
+            seen_nodes.add(c_id)
+        if tgt_id not in seen_nodes:
+            dot_lines.append(f'  {tgt_id} [label="{_dot_escape(cr.target_name)}", fillcolor="#F1F5F9", color="#475569"];')
+            seen_nodes.add(tgt_id)
+        dot_lines.append(
+            f'  {c_id} -> {tgt_id} [label="controls", style="dotted", color="#6D28D9"];'
+        )
+
+    for le in linked_edges:
+        fr = str(le.get("from") or "").strip()
+        to = str(le.get("to") or "").strip()
+        if not fr or not to:
+            continue
+        f_id = nid(fr)
+        to_id = nid(to)
+        if f_id not in seen_nodes:
+            res_map = linked_results.get(fr, {})
+            tiers = [v.get("tier") for v in res_map.values() if isinstance(v, dict)]
+            if "POTENTIAL_MATCH" in tiers:
+                color, border, status_txt = "#FFCDD2", "#C62828", "Listed party match"
+            elif any(t in ("POSSIBLE_MATCH_REVIEW", "POSSIBLE_MATCH") for t in tiers):
+                color, border, status_txt = "#FFE0B2", "#EF6C00", "Possible match — please review"
+            else:
+                color, border, status_txt = "#F8FAFC", "#64748B", "Not flagged"
+            dot_lines.append(
+                f'  {f_id} [label="{_dot_escape(fr)}\\n{status_txt}", fillcolor="{color}", color="{border}"];'
+            )
+            seen_nodes.add(f_id)
+        if to_id not in seen_nodes:
+            dot_lines.append(f'  {to_id} [label="{_dot_escape(to)}", fillcolor="#F8FAFC", color="#64748B"];')
+            seen_nodes.add(to_id)
+        lbl = str(le.get("label") or "linked to")
+        dot_lines.append(
+            f'  {f_id} -> {to_id} [label="{_dot_escape(lbl)}", style="dashed", color="#0369A1"];'
+        )
+
+    dot_lines.append("}")
+    return "\n".join(dot_lines)
+
+
+def _format_holding_type(ht: str) -> str:
+    mapping = {
+        "direct": "Direct ownership",
+        "indirect": "Indirect ownership",
+        "nominee": "Nominee holding",
+        "trust": "Trust holding",
+        "bearer": "Bearer holding",
+    }
+    return mapping.get(str(ht or "").lower(), "Ownership")
+
+
+def _format_verification(vl: str) -> str:
+    mapping = {
+        "official_registry": "Official record",
+        "audited_financials": "Audited accounts",
+        "corporate_certificate": "Company certificate",
+        "self_declared": "Self-declared",
+        "secondary_reporting": "Secondary reporting",
+        "unverified": "Unverified",
+    }
+    return mapping.get(str(vl or "").lower(), "Unverified")
+
+
+def render_ownership_tab() -> None:
+    """Render the Ownership Check tab in plain business language."""
+    st.markdown("### Ownership & Control Check")
     st.caption(
-        "Multilateral 50% Rule and Control analysis covering US OFAC (FAQs 399, 401), "
-        "EU Council Regulations, and UK Sanctions List (FCDO) Regulations. "
-        "Includes Company SOP 20% diligence triggers and Indian 10% SBO markers. 100% offline; zero data egress. "
+        "Checks who owns or controls a counterparty against US, EU, UK, UN and India rules, "
+        "plus the company's 20% review threshold. All checks stay on this computer. "
         "[View Privacy Notice](docs/PRIVACY_NOTICE.md)"
     )
 
     if not st.session_state.get("ownership_privacy_acknowledged"):
-        st.info("### Privacy Notice & Authorisation for Beneficial Ownership Data")
+        st.info("### Privacy Notice & Authorisation for Ownership Data")
         st.markdown(
-            "Processing corporate shareholding structures and key managerial personnel involves identifying personal data. "
-            "Please review the [Privacy Notice](docs/PRIVACY_NOTICE.md) before uploading or screening ownership structures.\n\n"
-            "- All corporate records and shareholder data remain strictly in local memory and your local audit log.\n"
-            "- Zero inbound or outbound network transmission occurs during evaluation.\n"
-            "- Activities are logged in the local append-only database."
+            "Checking company shareholdings and key people involves personal information. "
+            "Please review the [Privacy Notice](docs/PRIVACY_NOTICE.md) before uploading or checking a structure.\n\n"
+            "- Company records and shareholder names stay on this computer.\n"
+            "- Nothing is sent outside your device during this check.\n"
+            "- Checks are recorded in your local audit log."
         )
         c_ack1, c_ack2 = st.columns([2, 1])
         with c_ack1:
@@ -68,39 +277,56 @@ def render_ownership_tab():
                 st.rerun()
         return
 
-    # Top action bar: Template download and sample loader
-    c_top1, c_top2 = st.columns([1, 1])
-    with c_top1:
+    # Top action bar: Example structures selector + Load + Clear + Template download
+    c_sel, c_load, c_clear, c_tpl = st.columns([2.6, 1.0, 0.8, 1.6])
+    example_options = list(EXAMPLE_STRUCTURES.keys())
+    with c_sel:
+        selected_key = st.selectbox(
+            "Example structures",
+            options=example_options,
+            format_func=lambda k: EXAMPLE_STRUCTURES[k]["title"],
+            key="ubo_example_selector",
+            label_visibility="collapsed",
+        )
+    with c_load:
+        if st.button("Load example", use_container_width=True, key="btn_load_example"):
+            if selected_key == "sheremetyevo":
+                _apply_structure_to_state(build_sheremetyevo_example(include_domodedovo=False))
+            else:
+                _apply_structure_to_state(build_mahan_air_example(tang_xin_pct=50.0))
+            st.rerun()
+    with c_clear:
+        if st.button("Clear", use_container_width=True, key="btn_clear_ownership"):
+            _clear_ownership_state()
+            st.rerun()
+    with c_tpl:
         if TEMPLATE_PATH.exists():
             with open(TEMPLATE_PATH, "rb") as tf:
                 st.download_button(
-                    "Download 7-Sheet Excel Template",
+                    "Download Excel Template",
                     data=tf.read(),
-                    file_name="clearance_check_ownership_template.xlsx",
+                    file_name=f"{APP_NAME} ownership template.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     use_container_width=True,
                     key="dl_ubo_template",
                     on_click="ignore",
                 )
-    with c_top2:
-        if st.button("Load Example: Alpha Ground Services (Worked Example 4)", use_container_width=True):
-            st.session_state["ubo_counterparty"] = Counterparty(
-                name="Alpha Ground Services Private Limited",
-                jurisdiction="India",
-                registration_number="U63090MH2020PTC123456",
-            )
-            st.session_state["ubo_holdings"] = [
-                Holding(shareholder_name="Beta Holdings Ltd", entity_name="Alpha Ground Services Private Limited", share_pct=60.0),
-                Holding(shareholder_name="Rajesh Sharma", entity_name="Alpha Ground Services Private Limited", share_pct=25.0, entity_type="person", dob="1975-08-20", id_number="ABCPS1234F"),
-                Holding(shareholder_name="Person P", entity_name="Beta Holdings Ltd", share_pct=50.0, entity_type="person", is_blocked=True, blocked_source="us_ofac; eu_csl; uk_csl; un_csl"),
-                Holding(shareholder_name="Person Q", entity_name="Beta Holdings Ltd", share_pct=50.0, entity_type="person"),
-            ]
-            st.session_state["ubo_control"] = [
-                ControlRelation(controller_name="Beta Holdings Ltd", target_name="Alpha Ground Services Private Limited", control_type="board_seat", description="Appoints 2 of 4 directors"),
-            ]
-            st.session_state["ubo_key_persons"] = [
-                KeyPerson(name="Rajesh Sharma", target_name="Alpha Ground Services Private Limited", role="director", dob="1975-08-20", id_number="ABCPS1234F", kyc_complete=True),
-            ]
+
+    meta: Dict[str, Any] = st.session_state.get("ubo_example_meta") or {}
+    if meta.get("label"):
+        st.info(meta["label"])
+
+    # Optional Domodedovo toggle for Sheremetyevo
+    if meta.get("key") == "sheremetyevo":
+        include_domo = st.checkbox(
+            "Include optional note: Domodedovo Airport (reported acquired 100% in January 2026, Reuters, 7 Aug 2026)",
+            value=bool(st.session_state.get("ubo_include_domodedovo", False)),
+            key="ubo_include_domodedovo",
+        )
+        current_edges = st.session_state.get("ubo_linked_edges") or []
+        has_domo = any("domodedovo" in str(e.get("to") or "").lower() for e in current_edges)
+        if include_domo != has_domo:
+            _apply_structure_to_state(build_sheremetyevo_example(include_domodedovo=include_domo))
             st.rerun()
 
     st.divider()
@@ -109,11 +335,15 @@ def render_ownership_tab():
     cp_curr: Counterparty = st.session_state.get("ubo_counterparty", Counterparty(name=""))
     c_cp1, c_cp2, c_cp3 = st.columns([2, 1, 1])
     with c_cp1:
-        target_name = st.text_input("Target Counterparty Name", value=cp_curr.name, placeholder="e.g. Alpha Ground Services Private Limited")
+        target_name = st.text_input(
+            "Counterparty name",
+            value=cp_curr.name,
+            placeholder="Enter a company name or load an example above",
+        )
     with c_cp2:
-        target_jur = st.text_input("Jurisdiction", value=cp_curr.jurisdiction, placeholder="e.g. India")
+        target_jur = st.text_input("Country", value=cp_curr.jurisdiction, placeholder="e.g. India")
     with c_cp3:
-        target_reg = st.text_input("Registration / CIN", value=cp_curr.registration_number, placeholder="e.g. U63090MH2020PTC123456")
+        target_reg = st.text_input("Registration or tax ID", value=cp_curr.registration_number, placeholder="Optional")
 
     cp_curr.name = target_name
     cp_curr.jurisdiction = target_jur
@@ -121,11 +351,13 @@ def render_ownership_tab():
     st.session_state["ubo_counterparty"] = cp_curr
 
     # Input method tabs
-    in_tab_upload, in_tab_word, in_tab_mappings = st.tabs(["Excel Upload & Preview", "Word (.docx) Import", "Mappings & Settings"])
+    in_tab_upload, in_tab_word, in_tab_mappings = st.tabs(
+        ["Upload spreadsheet", "Import Word document", "Saved import layouts"]
+    )
 
     with in_tab_upload:
         uploaded_file = st.file_uploader(
-            "Upload 7-Sheet Ownership Workbook (.xlsx, .csv)",
+            "Upload ownership spreadsheet (.xlsx)",
             type=["xlsx", "csv"],
             key="ubo_file_uploader",
         )
@@ -146,10 +378,13 @@ def render_ownership_tab():
                     st.session_state["ubo_key_persons"] = kp_parsed
 
                 if preview_issues:
-                    st.markdown("##### Import Preview: Validation Warnings & Fixes")
+                    st.markdown("##### Please review these items in your spreadsheet")
                     st.dataframe(preview_issues, use_container_width=True, hide_index=True)
                 else:
-                    st.success(f"Workbook successfully validated: {len(h_parsed)} holdings, {len(cr_parsed)} control relations, {len(kp_parsed)} key persons.")
+                    st.success(
+                        f"Spreadsheet loaded: {len(h_parsed)} shareholdings, "
+                        f"{len(cr_parsed)} control links, {len(kp_parsed)} key people."
+                    )
             else:
                 nodes, warnings = parse_ownership_table(uploaded_file.getvalue(), filename=uploaded_file.name)
                 for w in warnings:
@@ -167,238 +402,395 @@ def render_ownership_tab():
                         for n in nodes
                     ]
                     st.session_state["ubo_holdings"] = h_list
-                    st.success(f"Parsed {len(nodes)} records from CSV.")
+                    st.success(f"Loaded {len(nodes)} rows from the file.")
 
     with in_tab_word:
-        docx_file = st.file_uploader("Upload Word Document with Ownership Table (.docx)", type=["docx"], key="ubo_docx_uploader")
+        docx_file = st.file_uploader(
+            "Upload Word document with an ownership table (.docx)",
+            type=["docx"],
+            key="ubo_docx_uploader",
+        )
         if docx_file is not None:
             cp_d, h_d, cr_d, kp_d, docx_issues = parse_docx(docx_file.getvalue())
             if docx_issues:
                 st.dataframe(docx_issues, use_container_width=True)
             if h_d:
                 st.session_state["ubo_holdings"] = h_d
-                st.success(f"Parsed {len(h_d)} ownership rows from Word document.")
+                st.success(f"Loaded {len(h_d)} ownership rows from the Word document.")
 
     with in_tab_mappings:
-        st.markdown("##### Configured Import Mappings")
+        st.markdown("##### Available import layouts")
         mappings = list_available_mappings()
         if mappings:
             m_display = []
             for m in mappings:
                 m_display.append({
-                    "Mapping Name": m["name"],
+                    "Layout name": m["name"],
                     "Version": m["version"],
-                    "Location": "Built-in" if m["is_builtin"] else "User Folder",
-                    "SHA-256 Hash": m["hash"][:16] + "...",
+                    "Source": "Built-in" if m["is_builtin"] else "Custom folder",
                 })
             st.dataframe(m_display, use_container_width=True, hide_index=True)
-        st.caption(f"User mappings directory: `{get_user_mappings_dir()}`")
+        with st.expander("Technical details (for IT)", expanded=False):
+            st.caption(f"Custom layouts folder: `{get_user_mappings_dir()}`")
 
-    # Review loaded data
+    # What-if control for Mahan Air example (Tang Xin 50% -> 49.9%)
     holdings_curr: List[Holding] = st.session_state.get("ubo_holdings", [])
+    linked_edges: List[Dict[str, Any]] = st.session_state.get("ubo_linked_edges", [])
+
+    if meta.get("supports_what_if") and meta.get("what_if_holder"):
+        st.markdown("#### What-if check: Change % stake")
+        st.caption(
+            f"Adjust **{meta['what_if_holder']}**'s stake in **{meta['what_if_target']}** and re-run "
+            "to see how the ownership threshold changes the outcome."
+        )
+        w_col1, w_col2, w_col3 = st.columns([2, 1, 1])
+        cur_pct = float(meta.get("what_if_pct", 50.0))
+        with w_col1:
+            new_pct = st.number_input(
+                f"{meta['what_if_holder']} stake in {meta['what_if_target']} (%)",
+                min_value=0.0,
+                max_value=100.0,
+                value=cur_pct,
+                step=0.1,
+                format="%.1f",
+                key="ubo_what_if_pct_input",
+            )
+        with w_col2:
+            if st.button("Set to 50.0% and re-run", use_container_width=True, key="btn_whatif_50"):
+                new_pct = 50.0
+                for h in holdings_curr:
+                    if h.shareholder_name.lower() == meta["what_if_holder"].lower() and h.entity_name.lower() == meta["what_if_target"].lower():
+                        h.share_pct = 50.0
+                meta["what_if_pct"] = 50.0
+                st.session_state["ubo_example_meta"] = meta
+                st.session_state["ubo_holdings"] = holdings_curr
+                st.session_state["ubo_force_rerun"] = True
+                st.rerun()
+        with w_col3:
+            if st.button("Set to 49.9% and re-run", use_container_width=True, key="btn_whatif_499"):
+                new_pct = 49.9
+                for h in holdings_curr:
+                    if h.shareholder_name.lower() == meta["what_if_holder"].lower() and h.entity_name.lower() == meta["what_if_target"].lower():
+                        h.share_pct = 49.9
+                meta["what_if_pct"] = 49.9
+                st.session_state["ubo_example_meta"] = meta
+                st.session_state["ubo_holdings"] = holdings_curr
+                st.session_state["ubo_force_rerun"] = True
+                st.rerun()
+        if abs(new_pct - cur_pct) > 0.001:
+            for h in holdings_curr:
+                if h.shareholder_name.lower() == meta["what_if_holder"].lower() and h.entity_name.lower() == meta["what_if_target"].lower():
+                    h.share_pct = float(new_pct)
+            meta["what_if_pct"] = float(new_pct)
+            st.session_state["ubo_example_meta"] = meta
+            st.session_state["ubo_holdings"] = holdings_curr
+
+    # Loaded holdings summary
     if holdings_curr:
-        with st.expander(f"Loaded Holdings & Control Hierarchy ({len(holdings_curr)} shareholdings)", expanded=False):
+        with st.expander(f"Loaded shareholdings ({len(holdings_curr)} links)", expanded=False):
             disp_data = []
             for h in holdings_curr:
                 disp_data.append({
-                    "Shareholder": h.shareholder_name,
-                    "Held In Entity": h.entity_name,
-                    "Shareholding %": f"{h.share_pct:.1f}%",
-                    "Type": h.holding_type.capitalize(),
-                    "Verification Level": h.verification_level,
-                    "Override": h.user_override or "Auto-Screen",
+                    "Owner": h.shareholder_name,
+                    "Owned company": h.entity_name,
+                    "Stake": f"{h.share_pct:.2f}%",
+                    "Relationship": _format_holding_type(h.holding_type),
+                    "Source quality": _format_verification(h.verification_level),
                 })
             st.dataframe(disp_data, use_container_width=True, hide_index=True)
 
+    # Linked parties summary (association edges, not ownership)
+    if linked_edges:
+        with st.expander(f"Linked parties ({len(linked_edges)} association links — not ownership)", expanded=False):
+            link_rows = []
+            for le in linked_edges:
+                link_rows.append({
+                    "Party": le.get("from", ""),
+                    "Linked to": le.get("to", ""),
+                    "Relationship": le.get("label", "Linked"),
+                    "Source": le.get("source_quality", "Public information"),
+                    "Identifiers": le.get("identifiers", "—"),
+                })
+            st.dataframe(link_rows, use_container_width=True, hide_index=True)
+
     st.markdown("<br>", unsafe_allow_html=True)
-    btn_screen = st.button("Screen Corporate Structure & Evaluate Control", type="primary", use_container_width=True)
+    force_rerun = bool(st.session_state.pop("ubo_force_rerun", False))
+    btn_screen = st.button("Check ownership structure", type="primary", use_container_width=True)
 
-    if btn_screen:
+    if btn_screen or force_rerun:
         if not target_name.strip():
-            st.error("Please enter a Target Counterparty Name.")
+            st.error("Please enter a counterparty name before running the check.")
             return
-        if not holdings_curr:
-            st.error("Please provide at least one shareholding relationship.")
+        if not holdings_curr and not linked_edges:
+            st.error("Please load an example or add at least one shareholding link.")
             return
 
-        with st.spinner("Screening entities, checking cycles & evaluating multilateral rules..."):
+        with st.spinner("Screening every party and applying ownership rules…"):
             engine = UBOEngine()
-            result = engine.evaluate_structure(
-                counterparty=st.session_state["ubo_counterparty"],
-                holdings=holdings_curr,
-                control_relations=st.session_state.get("ubo_control", []),
-                key_persons=st.session_state.get("ubo_key_persons", []),
-                auto_screen=True,
-            )
+            if holdings_curr:
+                result = engine.evaluate_structure(
+                    counterparty=st.session_state["ubo_counterparty"],
+                    holdings=holdings_curr,
+                    control_relations=st.session_state.get("ubo_control", []),
+                    key_persons=st.session_state.get("ubo_key_persons", []),
+                    auto_screen=True,
+                )
+            else:
+                result = engine.evaluate_structure(
+                    counterparty=st.session_state["ubo_counterparty"],
+                    holdings=[],
+                    control_relations=[],
+                    key_persons=[],
+                    auto_screen=True,
+                )
             st.session_state["ubo_last_result"] = result
+            st.session_state["ubo_linked_screen_results"] = _screen_extra_parties(engine, meta, linked_edges)
 
     # Display results if available
     last_res: Optional[UBOResult] = st.session_state.get("ubo_last_result")
+    linked_results: Dict[str, Dict[str, Any]] = st.session_state.get("ubo_linked_screen_results") or {}
+
     if last_res:
         st.markdown("---")
-        st.markdown(f"### Evaluation Findings: **{last_res.target_name}**")
-        st.caption(f"Evaluation completed in {last_res.execution_time_ms:.1f}ms | Offline Lists")
+        st.markdown(f"### Ownership Check Findings: **{last_res.target_name}**")
+        if meta.get("label"):
+            st.caption(meta["label"])
 
-        # Interactive Tree Visualization
-        with st.expander("Interactive Ownership Hierarchy Tree", expanded=True):
+        # Ownership hierarchy tree
+        with st.expander("Ownership and association diagram", expanded=True):
             try:
-                # Build graphviz dot string
-                dot_lines = [
-                    'digraph OwnershipTree {',
-                    '  rankdir=TB;',
-                    '  node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=10];',
-                    '  edge [fontname="Segoe UI", fontsize=9];',
-                    f'  target [label="{last_res.target_name}\\n(Target Counterparty)", fillcolor="#E3F2FD", color="#1565C0", penwidth=2];',
-                ]
-                for h in last_res.holdings:
-                    clean_sh = "".join(c if c.isalnum() else "_" for c in h.shareholder_name)
-                    clean_ent = "target" if h.entity_name.lower() == last_res.target_name.lower() else "".join(c if c.isalnum() else "_" for c in h.entity_name)
-                    eff = last_res.effective_holdings.get(h.shareholder_name, h.share_pct)
-                    color = "#FFCDD2" if h.is_blocked else "#E8F5E9"
-                    border = "#C62828" if h.is_blocked else "#2E7D32"
-                    label = f"{h.shareholder_name}\\n(Direct: {h.share_pct:.1f}% | Look-Through: {eff:.1f}%)"
-                    dot_lines.append(f'  {clean_sh} [label="{label}", fillcolor="{color}", color="{border}"];')
-                    dot_lines.append(f'  {clean_sh} -> {clean_ent} [label="{h.share_pct:.1f}%"];')
-                dot_lines.append('}')
-                st.graphviz_chart("\n".join(dot_lines), use_container_width=True)
+                dot_src = _build_dot_tree(
+                    last_res,
+                    linked_edges,
+                    linked_results,
+                    meta.get("secondary_reporting_nodes") or [],
+                )
+                st.graphviz_chart(dot_src, use_container_width=True)
+                st.caption(
+                    "Solid arrows show ownership. Dashed arrows show trust holdings or association links (not ownership). "
+                    "Dotted arrows show control roles."
+                )
             except Exception:
-                st.info("Interactive tree rendering available via graphviz.")
+                st.info("The ownership diagram could not be displayed on this screen. See the summary table below.")
 
-        # 4 Regime Verdict Cards
+        # What-if focused verdict for Shanghai Elite (Mahan Air example)
+        if meta.get("supports_what_if") and meta.get("what_if_target") and meta.get("what_if_holder"):
+            sub_target = meta["what_if_target"]
+            holder = meta["what_if_holder"]
+            pct_val = float(meta.get("what_if_pct", 50.0))
+            sub_engine = UBOEngine()
+            sub_holdings = [
+                h for h in last_res.holdings
+                if h.entity_name.lower() == sub_target.lower()
+            ]
+            if sub_holdings:
+                sub_res = sub_engine.evaluate_structure(
+                    counterparty=Counterparty(name=sub_target, jurisdiction="China"),
+                    holdings=sub_holdings,
+                    auto_screen=True,
+                )
+                st.markdown(f"#### What-if result for **{sub_target}** ({holder} at **{pct_val:.1f}%**)")
+                wc1, wc2, wc3 = st.columns(3)
+                with wc1:
+                    if sub_res.ofac_blocked:
+                        st.error(f"**US rules:** Ownership threshold met ({sub_res.ofac_aggregate_pct:.1f}% — 50% or more)")
+                    else:
+                        st.success(f"**US rules:** Below 50% threshold ({sub_res.ofac_aggregate_pct:.1f}%)")
+                with wc2:
+                    if sub_res.eu_blocked:
+                        st.error("**EU rules:** Ownership threshold met (50% or more)")
+                    else:
+                        st.success("**EU rules:** Below 50% threshold based on disclosed data")
+                with wc3:
+                    if sub_res.uk_blocked:
+                        st.error("**UK rules:** Ownership threshold met (more than 50%)")
+                    else:
+                        st.success("**UK rules:** Below more-than-50% threshold based on disclosed data")
+
+        # 4 Regime Verdict Cards (plain language)
+        st.markdown("#### Outcome by sanctions regime")
         v_col1, v_col2, v_col3, v_col4 = st.columns(4)
 
         with v_col1:
-            st.markdown("#### 🇺🇸 US OFAC 50% Rule")
+            st.markdown("**US Treasury rules (50% rule)**")
             if last_res.ofac_blocked:
-                st.error(f"🔴 **CRITERIA MET**\n\nAggregate: **{last_res.ofac_aggregate_pct:.1f}%**")
-                st.caption(last_res.ofac_verdict.get("verdict_text", ""))
+                st.error(
+                    f"Ownership threshold met ({last_res.ofac_aggregate_pct:.1f}%)\n\n"
+                    "Under US rules this counterparty would be treated as owned by a listed party (50% or more)."
+                )
             else:
-                st.success(f"✅ **CLEAR: CRITERIA NOT MET**\n\nAggregate: **{last_res.ofac_aggregate_pct:.1f}%**")
-                st.caption(last_res.ofac_verdict.get("verdict_text", ""))
+                st.success(
+                    f"Below threshold ({last_res.ofac_aggregate_pct:.1f}%)\n\n"
+                    "Based on disclosed, confirmed matches, the US 50% threshold is not met."
+                )
 
         with v_col2:
-            st.markdown("#### 🇪🇺 EU Sanctions")
+            st.markdown("**EU rules (50% or control)**")
             if last_res.eu_blocked:
-                st.error("🔴 **CRITERIA MET**")
-                st.caption(last_res.eu_verdict.get("verdict_text", ""))
+                st.error(
+                    "Ownership or control threshold met\n\n"
+                    "Under EU rules this counterparty would be treated as owned by a listed party."
+                )
             else:
-                st.success("✅ **CLEAR: CRITERIA NOT MET**")
-                st.caption(last_res.eu_verdict.get("verdict_text", ""))
+                st.success(
+                    "Below threshold\n\n"
+                    "Based on disclosed, confirmed matches, the EU 50% ownership threshold is not met."
+                )
 
         with v_col3:
-            st.markdown("#### UK Sanctions List (FCDO)")
+            st.markdown("**UK rules (more than 50%)**")
             if last_res.uk_blocked:
-                st.error("**CRITERIA MET**")
-                st.caption(last_res.uk_verdict.get("verdict_text", ""))
+                st.error(
+                    "Ownership or control threshold met\n\n"
+                    "Under UK rules this counterparty would be treated as owned by a listed party: more than 50% at every link."
+                )
             else:
-                st.success("**No criteria met**")
-                st.caption(last_res.uk_verdict.get("verdict_text", ""))
+                st.success(
+                    "Below threshold\n\n"
+                    "Based on disclosed, confirmed matches, the UK more-than-50% threshold is not met."
+                )
 
         with v_col4:
-            st.markdown("#### UN & India MHA")
+            st.markdown("**UN & India MHA lists**")
             if last_res.un_mha_flags:
-                st.error(f"**ALERT: {len(last_res.un_mha_flags)} Listed Party**")
-                for f in last_res.un_mha_flags:
-                    st.caption(f["note"])
+                st.error(f"Alert: {len(last_res.un_mha_flags)} listed party found")
             else:
-                st.success("**No listed parties**")
-                st.caption("No owners or key persons listed on UN or India MHA registers.")
+                st.success("No match found on UN or India MHA lists")
 
-        # Traces & Calculation Notes
-        with st.expander("Detailed Sanctions Traces & Boundary Notices", expanded=True):
-            if last_res.ofac_path_traces:
-                st.markdown("**OFAC Blocked Aggregation Traces:**")
-                for tr in last_res.ofac_path_traces:
-                    st.markdown(f"- `{tr}`")
-            if last_res.eu_reasons:
-                st.markdown("**EU Findings:**")
-                for er in last_res.eu_reasons:
-                    st.markdown(f"- {er}")
-            if last_res.uk_verdict.get("notes"):
-                st.markdown("**UK Sanctions List (FCDO) Boundary Notices:**")
-                for un in last_res.uk_verdict.get("notes", []):
-                    st.markdown(f"- INFO: *{un}*")
-            if last_res.bis_affiliate_flags:
-                st.markdown("**BIS Entity List 50%+ Affiliates:**")
-                for bf in last_res.bis_affiliate_flags:
-                    st.warning(f"{bf['note']}")
+        # Trust undisclosed-share range panel (Example A)
+        td = meta.get("trust_disclosure")
+        if isinstance(td, dict):
+            st.markdown("#### Trust with undisclosed beneficiary split")
+            st.warning(
+                f"**{td['trust_name']}** holds **{td['holding_in_parent_pct']:.2f}%** of {td['parent_name']} "
+                f"(an effective **{td['effective_trust_pct']:.2f}%** of {last_res.target_name}). "
+                "The split between the named family beneficiaries is **not disclosed**. "
+                "Each beneficiary could hold anywhere from **0%** up to the full trust share."
+            )
+            trust_rows = compute_trust_range_flags(td, linked_results)
+            if trust_rows:
+                disp_tr = []
+                for tr in trust_rows:
+                    disp_tr.append({
+                        "Named beneficiary": tr["beneficiary"],
+                        "Possible share in holding": tr["range_in_parent"],
+                        "Possible effective share": tr["range_effective"],
+                        "US": tr["flags"]["US"],
+                        "EU": tr["flags"]["EU"],
+                        "UK": tr["flags"]["UK"],
+                    })
+                st.dataframe(disp_tr, use_container_width=True, hide_index=True)
 
-        # Shortfall & Undisclosed Ownership Warning
+        # Undisclosed ownership notice
         if last_res.undisclosed_ownership_pct > 0.0:
             st.warning(
-                f"**Undisclosed Ownership: {last_res.undisclosed_ownership_pct:.1f}% shortfall.** "
-                + ("**CRITICAL: Result depends on undisclosed ownership.**" if last_res.depends_on_undisclosed else "")
+                f"Undisclosed ownership: **{last_res.undisclosed_ownership_pct:.1f}%** is not accounted for. "
+                + ("The outcome could change once the remaining owners are known." if last_res.depends_on_undisclosed else "")
             )
 
-        # Counterparty Risk Rating Panel (Part D)
-        try:
-            from modules.screening.risk_rating import compute_counterparty_risk_rating
-            _own_threshold_met = any(
-                str(v.get("status") or "").upper() in ("SANCTIONED", "BLOCKED", "THRESHOLD_MET", "RED")
-                for v in (last_res.ofac_verdict, last_res.eu_verdict, last_res.uk_verdict)
-                if isinstance(v, dict)
-            )
-            _own_rr = compute_counterparty_risk_rating(
-                counterparty_name=getattr(last_res, "target_name", "Ownership Counterparty"),
-                ownership_findings={
-                    "ownership_threshold_met": _own_threshold_met,
-                    "undisclosed_ownership_pct": float(getattr(last_res, "undisclosed_ownership_pct", 0.0) or 0.0),
-                    "kyc_incomplete_20pct_holder": any(dt.get("kyc_incomplete") for dt in (getattr(last_res, "diligence_triggers", []) or [])),
-                },
-            )
-            with st.expander(f"Counterparty risk rating: {_own_rr['overall_band']} (Inherent: {_own_rr['inherent_band']}, Findings: {_own_rr['findings_band']})", expanded=True):
-                st.caption(_own_rr["notice"])
-                st.markdown(
-                    f"**Overall Band:** {_own_rr['overall_band']} | **Inherent:** {_own_rr['inherent_band']} ({_own_rr['inherent_score']} pts) | "
-                    f"**Findings:** {_own_rr['findings_band']} ({_own_rr['findings_score']} pts) | **Config:** v{_own_rr['config_version']}"
-                )
-        except Exception:
-            pass
-
-        # Company SOP 20% Diligence Triggers & Indian 10% BO Markers
+        # Diligence triggers (plain language)
         if last_res.diligence_triggers or last_res.india_bo_markers:
-            st.markdown("#### Compliance Triggers & Markers")
+            st.markdown("#### Review thresholds")
             c_tr1, c_tr2 = st.columns(2)
             with c_tr1:
-                st.markdown("##### Diligence trigger: 20% threshold")
+                st.markdown("**Company 20% review threshold**")
                 if last_res.diligence_triggers:
                     for dt in last_res.diligence_triggers:
-                        badge = "KYC Incomplete" if dt.get("kyc_incomplete") else "INFO: Diligence Required"
-                        st.markdown(f"- **{dt['name']}**: Direct {dt['direct_pct']}%, Look-Through {dt['effective_pct']}% — *{badge}*")
+                        note = " — identity details needed" if dt.get("kyc_incomplete") else " — review required"
+                        st.markdown(f"- **{dt['name']}**: direct {dt['direct_pct']}%, effective {dt['effective_pct']}%{note}")
                 else:
-                    st.caption("No parties meet or exceed the 20.0% diligence threshold.")
+                    st.caption("No parties meet or exceed 20%.")
             with c_tr2:
-                st.markdown("##### Indian Beneficial-Owner Markers (10%)")
+                st.markdown("**Indian 10% beneficial-owner marker**")
                 if last_res.india_bo_markers:
                     for bm in last_res.india_bo_markers:
-                        st.markdown(f"- **{bm['name']}**: Effective {bm['effective_pct']}% — *Above the Indian beneficial-owner threshold (info only)*")
+                        st.markdown(f"- **{bm['name']}**: effective {bm['effective_pct']}% (for information)")
                 else:
-                    st.caption("No parties meet or exceed the 10.0% Indian BO marker.")
+                    st.caption("No parties meet or exceed 10%.")
 
-        # Side-by-side comparison table
-        st.markdown("#### Side-by-Side: Sanctions Aggregation vs Economic Look-Through")
+        # Summary table in plain language
+        st.markdown("#### Summary of every party in this structure")
+        sec_lower = {s.lower() for s in (meta.get("secondary_reporting_nodes") or [])}
         summary_rows = []
         for s in last_res.look_through_summary:
-            status_badge = "Listed / Criteria met" if s["is_blocked"] else "No sanctions match"
+            if s["is_blocked"]:
+                status_badge = "Likely match"
+            else:
+                status_badge = "No match found"
+            raw_src = s.get("blocked_source") or ""
+            if raw_src:
+                friendly_lists = ", ".join(
+                    friendly_source_name(x.strip(), short=True)
+                    for x in raw_src.split(";")
+                    if x.strip()
+                )
+            else:
+                friendly_lists = "None"
+            notes_lbl = "Secondary reporting" if s["name"].lower() in sec_lower else _format_verification(s.get("verification_level", "self_declared"))
             summary_rows.append({
-                "Entity / Shareholder": s["name"],
-                "Type": s["type"].capitalize(),
-                "Jurisdiction": s["country"] or "—",
-                "Direct Stake": f"{s['direct_pct']:.1f}%",
-                "Look-Through Stake": f"{s['effective_look_through_pct']:.2f}%",
-                "Verification": s.get("verification_level", "self_declared"),
-                "Sanctions Status": status_badge,
-                "List Authority": s["blocked_source"] or "None",
+                "Party": s["name"],
+                "Type": friendly_entity_type(s["type"]),
+                "Country": s["country"] or "Not stated",
+                "Direct stake": f"{s['direct_pct']:.2f}%",
+                "Effective stake": f"{s['effective_look_through_pct']:.2f}%",
+                "Source quality": notes_lbl,
+                "Screening result": status_badge,
+                "Lists matched": friendly_lists,
             })
         st.dataframe(summary_rows, use_container_width=True, hide_index=True)
 
-        # Automatic append-only audit line
+        # Linked parties screening results table
+        if linked_edges:
+            st.markdown("#### Linked parties (association only — not counted as ownership)")
+            lp_rows = []
+            for le in linked_edges:
+                party = str(le.get("from") or "")
+                res_map = linked_results.get(party, {})
+                matched_lists = []
+                for src, d in res_map.items():
+                    if isinstance(d, dict) and d.get("tier") in ("POTENTIAL_MATCH", "POSSIBLE_MATCH_REVIEW", "POSSIBLE_MATCH"):
+                        rid = d.get("source_id") or ""
+                        matched_lists.append(f"{friendly_source_name(src, short=True)}: {friendly_tier(d.get('tier'))}" + (f" (ref {rid})" if rid else ""))
+                lp_rows.append({
+                    "Party": party,
+                    "Relationship": le.get("label", "Linked"),
+                    "Source quality": le.get("source_quality", "Public information"),
+                    "Identifiers": le.get("identifiers", "—"),
+                    "Screening result": "; ".join(matched_lists) if matched_lists else "No match found",
+                })
+            st.dataframe(lp_rows, use_container_width=True, hide_index=True)
+
+        # Collapsed Technical details (for IT)
+        with st.expander("Technical details (for IT)", expanded=False):
+            st.markdown(f"- Evaluation time: `{last_res.execution_time_ms:.1f} ms`")
+            if last_res.ofac_path_traces:
+                st.markdown("**Calculation trace (US):**")
+                for tr in last_res.ofac_path_traces:
+                    st.markdown(f"- {tr}")
+            if last_res.eu_reasons:
+                st.markdown("**Calculation trace (EU):**")
+                for er in last_res.eu_reasons:
+                    st.markdown(f"- {er}")
+            if last_res.uk_verdict.get("notes"):
+                st.markdown("**UK boundary notes:**")
+                for un in last_res.uk_verdict.get("notes", []):
+                    st.markdown(f"- {un}")
+            if linked_results:
+                st.markdown("**Per-party list results:**")
+                for nm, mp in linked_results.items():
+                    bits = []
+                    for src, d in mp.items():
+                        if isinstance(d, dict) and d.get("tier") not in (None, "NO_MATCH"):
+                            bits.append(f"{src}: {d.get('tier')} ({d.get('source_id') or 'no id'})")
+                    st.markdown(f"- {nm}: {', '.join(bits) if bits else 'NO_MATCH'}")
+
         st.caption(f"Prepared by **{last_res.prepared_by}** at **{last_res.prepared_at}**")
 
-        if st.button("Generate UBO Evidence Pack (PDF + Excel)", use_container_width=True):
-            import json as _json
+        # Export evidence pack
+        if st.button("Download report (PDF and Excel)", use_container_width=True):
             from datetime import datetime as _dt, timezone as _tz
             from modules.reporting.generator import ReportGenerationError
+
             with st.spinner("Preparing report…"):
                 try:
                     p_pdf, p_xlsx = UBOEngine().generate_ubo_evidence_pack(last_res)
@@ -428,27 +820,23 @@ def render_ownership_tab():
         ubo_pack = st.session_state.get("ubo_evidence_pack")
         if ubo_pack:
             if ubo_pack.get("pdf_error"):
-                st.error("PDF report generation failed. An Excel report is available below.")
-                with st.expander("Copy details for IT", expanded=False):
+                st.error("We could not create the PDF copy right now. You can still download the Excel copy below.")
+                with st.expander("Copy details for support", expanded=False):
                     pe = ubo_pack["pdf_error"]
                     st.code(
-                        f"Target: {pe.get('target', '')}\n"
-                        f"Timestamp: {pe.get('timestamp', '')}\n"
-                        f"Diagnostic: {pe.get('message', '')}",
+                        f"Counterparty: {pe.get('target', '')}\n"
+                        f"Time: {pe.get('timestamp', '')}\n"
+                        f"Details: {pe.get('message', '')}",
                         language="",
                     )
             else:
-                st.success(
-                    f"Evidence pack generated!\n\n"
-                    f"- PDF: `{Path(ubo_pack['pdf_path']).name}`\n"
-                    f"- Excel: `{Path(ubo_pack['excel_path']).name}`"
-                )
+                st.success("Your PDF and Excel reports are ready to download.")
             u_uid = ubo_pack.get("uid", "ubo")
             uc1, uc2 = st.columns(2)
             with uc1:
                 if ubo_pack.get("pdf_bytes"):
                     st.download_button(
-                        "Download PDF Report",
+                        "Download PDF report",
                         data=ubo_pack["pdf_bytes"],
                         file_name=Path(ubo_pack["pdf_path"]).name,
                         mime="application/pdf",
@@ -459,7 +847,7 @@ def render_ownership_tab():
             with uc2:
                 if ubo_pack.get("excel_bytes"):
                     st.download_button(
-                        "Download Excel Report",
+                        "Download Excel report",
                         data=ubo_pack["excel_bytes"],
                         file_name=Path(ubo_pack["excel_path"]).name,
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

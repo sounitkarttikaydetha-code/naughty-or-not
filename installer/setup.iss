@@ -1,11 +1,11 @@
-; Clearance Check — Inno Setup Script
+; Niti (previously Clearance Check) — Inno Setup Script
 ; Installs per-user to %LOCALAPPDATA%\Programs\ClearanceCheck with NO ADMIN RIGHTS required.
 
-#define MyAppName "Clearance Check"
-#define MyAppVersion "1.2.15-rc4"
+#define MyAppName "Niti"
+#define MyAppVersion "1.2.17"
 #define MyAppPublisher "Compliance Engineering"
 #define MyAppURL "https://github.com/organization/clearance-check"
-#define MyAppExeName "Clearance Check.exe"
+#define MyAppExeName "Niti.exe"
 
 [Setup]
 AppId={{8B264E24-F429-411B-A719-756D8D5A1102}
@@ -21,7 +21,7 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 LicenseFile=TERMS_OF_USE.txt
 OutputDir=..\dist\installer
-OutputBaseFilename=ClearanceCheck_Setup_v{#MyAppVersion}
+OutputBaseFilename=Niti_Setup_v{#MyAppVersion}
 SetupIconFile=..\assets\icon.ico
 Compression=lzma2/ultra64
 SolidCompression=yes

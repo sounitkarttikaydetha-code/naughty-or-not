@@ -32,11 +32,12 @@ def _read_version_file() -> str:
 
 
 _defaults = {
-    "app_name": "Clearance Check",
+    "app_name": "Niti",
     "app_subtitle": "Sanctions, Export-Control & Aviation Screening",
     "main_title": "Sanction checK",
-    "short_name": "ClearanceCheck",
-    "version_label": "v1.2.15-rc3",
+    "short_name": "Niti",
+    "legacy_name": "Clearance Check",
+    "version_label": "v1.2.17",
 }
 
 
@@ -61,6 +62,7 @@ APP_NAME: str = _branding["app_name"]
 APP_SUBTITLE: str = _branding["app_subtitle"]
 MAIN_TITLE: str = _branding["main_title"]
 SHORT_NAME: str = _branding["short_name"]
+LEGACY_NAME: str = _branding.get("legacy_name", "Clearance Check")
 VERSION_LABEL: str = _branding["version_label"]
 CODENAME: str = "Naughty or not"
 

@@ -1,20 +1,20 @@
-# Clearance Check
+# Niti (previously Clearance Check)
 
 **Offline Sanctions, Aviation & Beneficial Ownership Screening for Windows**
 
-Clearance Check is a standalone Windows desktop application for screening individuals, companies, airlines, aircraft, vessels, and countries against official government sanctions, aviation safety, and high-risk jurisdiction lists.
+Niti is a standalone Windows desktop application for screening individuals, companies, airlines, aircraft, vessels, and countries against official government sanctions, aviation safety, and high-risk jurisdiction lists.
 
-![Clearance Check Screenshot](docs/screenshot_main.png)
+![Niti Screenshot](docs/screenshot_main.png)
 
 ---
 
-## What Clearance Check Does
+## What Niti Does
 - **Local Sanctions Screening:** Screens names, dates of birth, nationalities, and identifiers (IMO numbers, aircraft tail numbers, passport/registration IDs) locally against official US OFAC, US Consolidated Screening List (CSL), UK Sanctions List (FCDO), EU Consolidated List, UN Security Council, and India MHA lists.
 - **Aviation & Country Risk Checks:** Checks aircraft and airlines against US BIS, EU Air Safety List, and FAA IASA lists, and checks countries against FATF, EU High-Risk Third Countries, and territorial regime rules.
 - **Ownership & Control Analysis:** Evaluates corporate ownership structures against US OFAC 50%, EU, and UK rules, company 20% diligence triggers, and India 10% beneficial ownership markers.
 - **Compliance Reports:** Generates PDF and Excel screening reports with full regulatory record details and an append-only local activity log.
 
-## What Clearance Check Does Not Do
+## What Niti Does Not Do
 - It **does not** provide legal advice or official regulatory determinations.
 - It **does not** send your counterparty queries or screening logs to external servers (all core screening runs locally on your computer).
 - It **does not** automatically clear or approve counterparties; every match must be reviewed by a compliance analyst against official publications.
@@ -22,16 +22,16 @@ Clearance Check is a standalone Windows desktop application for screening indivi
 ---
 
 ## Install from the Latest Release
-1. Open the **Releases** page on GitHub and download the latest release (`v1.2.15-rc4` or newer):
-   - `ClearanceCheck_Setup_v1.2.15-rc4.exe` (Windows installer), or `ClearanceCheck_v1.2.15-rc4_Portable.zip` (portable folder)
+1. Open the **Releases** page on GitHub and download the latest release (`v1.2.17` or newer):
+   - `ClearanceCheck_Setup_v1.2.17.exe` (Windows installer), or `ClearanceCheck_v1.2.17_Portable.zip` (portable folder)
    - `SHA256.txt`
 2. Before running the installer, check its SHA-256 checksum in PowerShell:
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\ClearanceCheck_Setup_v1.2.15-rc4.exe
+   Get-FileHash -Algorithm SHA256 .\ClearanceCheck_Setup_v1.2.17.exe
    ```
    Confirm the hash matches the value in `SHA256.txt`.
 3. **Company laptops:** Obtain IT approval before installing if your organization restricts unsigned or newly downloaded executables.
-4. Double-click `ClearanceCheck_Setup_v1.2.15-rc4.exe` and follow the setup wizard.
+4. Double-click `ClearanceCheck_Setup_v1.2.17.exe` and follow the setup wizard.
 
 ---
 
@@ -45,10 +45,10 @@ Clearance Check is a standalone Windows desktop application for screening indivi
 ---
 
 ## How List Updates Work
-- **Automatic Check:** On startup, Clearance Check checks whether any official list is more than 24 hours old and refreshes changed lists from official government domains only.
+- **Automatic Check:** On startup, Niti checks whether any official list is more than 24 hours old and refreshes changed lists from official government domains only.
 - **Manual Update:** Click **Update lists** in the sidebar at any time to check for newer official publications.
 - **Browser Import:** If a government portal blocks automated downloads or presents a browser check, click **Open official page** in Source Freshness, download the file in your browser, and import it directly using **Import downloaded file**.
-- **Safe Failure:** If a source cannot be checked or fails validation, Clearance Check displays **Not Checked** and marks the overall screening result **Incomplete** rather than reporting Clear.
+- **Safe Failure:** If a source cannot be checked or fails validation, Niti displays **Not Checked** and marks the overall screening result **Incomplete** rather than reporting Clear.
 
 ---
 

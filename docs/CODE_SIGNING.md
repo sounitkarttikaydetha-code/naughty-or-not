@@ -1,10 +1,10 @@
 # Windows Code Signing
 
-Clearance Check supports Windows Authenticode signing for official releases using cloud-hosted keys, with no certificate files or passwords stored in GitHub Secrets.
+Niti supports Windows Authenticode signing for official releases using cloud-hosted keys, with no certificate files or passwords stored in GitHub Secrets.
 
 ## What Gets Signed
 When signing is enabled on an official release tag:
-1. The desktop application (`Clearance Check.exe`)
+1. The desktop application (`Niti.exe`)
 2. The Windows installer (`ClearanceCheck_Setup_v<version>.exe`)
 3. The embedded uninstaller (`SignedUninstaller=yes` in `installer/setup.iss`)
 
@@ -40,5 +40,5 @@ signtool.exe sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /csp "
 Users and IT teams can verify a signed download in PowerShell:
 
 ```powershell
-signtool verify /pa /v "ClearanceCheck_Setup_v1.2.15-rc4.exe"
+signtool verify /pa /v "ClearanceCheck_Setup_v1.2.17.exe"
 ```
