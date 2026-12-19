@@ -89,3 +89,11 @@ def test_bods_local_cache_lookup():
         assert rows[0]["owner"] == "Jane Example"
         assert "Open Ownership" in rows[0]["source"]
         assert rows[0]["date"] == "2026-10-15"
+
+
+def test_gleif_url_allowlist_enforced():
+    from modules.registries.local_cache import _is_allowed_gleif_url
+
+    assert _is_allowed_gleif_url("https://api.gleif.org/api/v1/lei-records/253400MSLG0NS4C3NB96") is True
+    assert _is_allowed_gleif_url("http://api.gleif.org/api/v1/lei-records/253400MSLG0NS4C3NB96") is False
+    assert _is_allowed_gleif_url("https://evil.example.com/api/v1/lei-records") is False

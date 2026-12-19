@@ -20,6 +20,13 @@ from modules.common.paths import get_app_data_dir
 logger = logging.getLogger(__name__)
 
 GLEIF_RELATION_DISCLAIMER = "accounting parent (GLEIF), not ownership percentage or UBO"
+GLEIF_API_BASE = "https://api.gleif.org/api/v1/lei-records"
+GLEIF_ALLOWED_HOSTS = (
+    "api.gleif.org",
+    "leidata.gleif.org",
+    "leidata-preview.gleif.org",
+    "goldencopy.gleif.org",
+)
 
 _CACHE: Dict[str, Tuple[float, Dict[str, Any]]] = {}
 
@@ -211,3 +218,145 @@ def lookup_registry_relationships(
                 out.append(row)
 
     return out
+
+
+def _is_allowed_gleif_url(url: str) -> bool:
+    from urllib.parse import urlparse
+    parsed = urlparse(str(url or ""))
+    return parsed.scheme == "https" and (parsed.hostname or "").lower() in GLEIF_ALLOWED_HOSTS
+
+
+def _merge_json_list(path: Path, key_field: str, new_items: List[Dict[str, Any]]) -> None:
+    """Atomically merge records into a local JSON list file by key_field."""
+    existing: List[Dict[str, Any]] = []
+    if path.is_file():
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8", errors="ignore"))
+            if isinstance(loaded, list):
+                existing = loaded
+        except (OSError, ValueError):
+            existing = []
+    by_key: Dict[str, Dict[str, Any]] = {}
+    for item in existing:
+        if isinstance(item, dict):
+            k = str(item.get(key_field) or "")
+            if k:
+                by_key[k] = item
+    for item in new_items:
+        k = str(item.get(key_field) or "")
+        if k:
+            by_key[k] = item
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(list(by_key.values()), indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+
+
+def fetch_gleif_record_to_cache(
+    entity_name: str,
+    registry_dir: Optional[Path] = None,
+    timeout: float = 15.0,
+) -> Dict[str, Any]:
+    """Explicitly fetch an entity's LEI and accounting parents from GLEIF (CC0) and cache locally.
+
+    Called ONLY on explicit user/admin action (never during offline screening).
+    All future lookups for this entity read the saved local cache offline.
+    """
+    import requests
+
+    q = (entity_name or "").strip()
+    if not q:
+        return {"ok": False, "error": "Please enter a company name first.", "edges": []}
+
+    target_dir = registry_dir or get_default_registry_dirs()[0]
+    try:
+        resp = requests.get(
+            GLEIF_API_BASE,
+            params={"filter[fulltext]": q, "page[size]": 3},
+            headers={"Accept": "application/vnd.api+json", "User-Agent": "Niti/1.2.17 (+compliance)"},
+            timeout=timeout,
+        )
+        if resp.status_code != 200:
+            return {"ok": False, "error": f"GLEIF returned status {resp.status_code}.", "edges": []}
+        data = (resp.json() or {}).get("data") or []
+    except Exception as exc:
+        logger.debug("GLEIF fetch failed for %s: %s", q, exc)
+        return {"ok": False, "error": "Could not reach GLEIF right now. Try again when online.", "edges": []}
+
+    if not data:
+        return {"ok": True, "found": False, "message": f"No GLEIF record found for '{q}'.", "edges": []}
+
+    item = data[0]
+    lei = str(item.get("id") or "").strip().upper()
+    attrs = item.get("attributes") or {}
+    ent = attrs.get("entity") or {}
+    legal_name = str((ent.get("legalName") or {}).get("name") or q).strip()
+    jur = str(ent.get("jurisdiction") or "").strip()
+    status = str(ent.get("status") or "").strip()
+
+    l1_new: List[Dict[str, Any]] = [
+        {"lei": lei, "legal_name": legal_name, "jurisdiction": jur, "status": status},
+    ]
+    # Also store the searched display name alias entry pointing to same LEI so offline lookup hits
+    if q.lower() != legal_name.lower():
+        l1_new.append({"lei": lei, "legal_name": q, "jurisdiction": jur, "status": status})
+
+    l2_new: List[Dict[str, Any]] = []
+    edges: List[Dict[str, Any]] = []
+    rels = item.get("relationships") or {}
+
+    for rel_key, rel_type, rel_label in (
+        ("direct-parent", "IS_DIRECTLY_CONSOLIDATED_BY", f"Direct {GLEIF_RELATION_DISCLAIMER}"),
+        ("ultimate-parent", "IS_ULTIMATELY_CONSOLIDATED_BY", f"Ultimate {GLEIF_RELATION_DISCLAIMER}"),
+    ):
+        rel_obj = rels.get(rel_key) or {}
+        related_url = ((rel_obj.get("links") or {}).get("related")) or ""
+        if not related_url or not _is_allowed_gleif_url(related_url):
+            continue
+        try:
+            pr = requests.get(
+                related_url,
+                headers={"Accept": "application/vnd.api+json", "User-Agent": "Niti/1.2.17 (+compliance)"},
+                timeout=timeout,
+            )
+            if pr.status_code != 200:
+                continue
+            p_data = (pr.json() or {}).get("data") or {}
+            if not isinstance(p_data, dict) or not p_data.get("id"):
+                continue
+            p_lei = str(p_data["id"]).strip().upper()
+            p_ent = ((p_data.get("attributes") or {}).get("entity")) or {}
+            p_name = str((p_ent.get("legalName") or {}).get("name") or p_lei).strip()
+            p_jur = str(p_ent.get("jurisdiction") or "").strip()
+            p_status = str(p_ent.get("status") or "").strip()
+            l1_new.append({"lei": p_lei, "legal_name": p_name, "jurisdiction": p_jur, "status": p_status})
+            l2_new.append({"child_lei": lei, "parent_lei": p_lei, "relationship_type": rel_type})
+            edges.append({
+                "from": p_name,
+                "to": q,
+                "edge_type": "linked",
+                "label": rel_label,
+                "source_quality": f"GLEIF Golden Copy (LEI {p_lei})",
+                "entity_type": "company",
+            })
+        except Exception as exc:
+            logger.debug("GLEIF parent fetch failed (%s): %s", rel_key, exc)
+
+    _merge_json_list(target_dir / "gleif_l1.json", "lei", l1_new)
+    if l2_new:
+        _merge_json_list(target_dir / "gleif_l2.json", "child_lei", l2_new)
+    clear_registry_cache()
+
+    return {
+        "ok": True,
+        "found": True,
+        "lei": lei,
+        "legal_name": legal_name,
+        "edges": edges,
+        "cache_dir": str(target_dir),
+        "message": (
+            f"Fetched LEI {lei} ({legal_name}) and {len(edges)} accounting parent link(s) from GLEIF. Saved offline."
+            if edges
+            else f"Fetched LEI {lei} ({legal_name}) from GLEIF. No public accounting parent records were listed."
+        ),
+    }

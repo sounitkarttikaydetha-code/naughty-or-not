@@ -350,6 +350,33 @@ def render_ownership_tab() -> None:
     cp_curr.registration_number = target_reg
     st.session_state["ubo_counterparty"] = cp_curr
 
+    # Optional explicit online fetch from GLEIF (CC0) — saved to local offline cache
+    if target_name.strip():
+        gf_col1, gf_col2 = st.columns([2.2, 3.8])
+        with gf_col1:
+            if st.button("Fetch parents from GLEIF", key="btn_fetch_gleif_online", use_container_width=True):
+                with st.spinner("Checking public GLEIF registry and saving offline…"):
+                    from modules.registries.local_cache import fetch_gleif_record_to_cache
+                    gf_res = fetch_gleif_record_to_cache(target_name.strip())
+                    if not gf_res.get("ok"):
+                        st.warning(gf_res.get("error") or "Could not reach GLEIF right now.")
+                    else:
+                        new_edges = gf_res.get("edges") or []
+                        if new_edges:
+                            existing = list(st.session_state.get("ubo_linked_edges") or [])
+                            seen_from = {str(e.get("from") or "").lower() for e in existing}
+                            for ne in new_edges:
+                                if str(ne.get("from") or "").lower() not in seen_from:
+                                    existing.append(ne)
+                                    seen_from.add(str(ne.get("from") or "").lower())
+                            st.session_state["ubo_linked_edges"] = existing
+                        st.info(gf_res.get("message") or "GLEIF check complete.")
+        with gf_col2:
+            st.caption(
+                "Optional: fetches public accounting parent records from GLEIF (CC0) and saves them on this computer for future offline checks. "
+                "Never sent automatically during screening."
+            )
+
     # Input method tabs
     in_tab_upload, in_tab_word, in_tab_mappings = st.tabs(
         ["Upload spreadsheet", "Import Word document", "Saved import layouts"]
