@@ -1,10 +1,10 @@
-# Clearance Check — Software License Agreement
+# Niti (previously Clearance Check) — Software License Agreement
 
 Copyright (c) 2026 Sounit Karttikay. All rights reserved.
 
 ## Proprietary Commercial / Enterprise License
 
-Permission is hereby granted to authorized enterprise and institutional users to install, execute, and use Clearance Check ("the Software") in object and executable form solely for internal sanctions, compliance, risk analysis, and regulatory screening purposes, subject to the following terms and conditions:
+Permission is hereby granted to authorized enterprise and institutional users to install, execute, and use Niti ("the Software") in object and executable form solely for internal sanctions, compliance, risk analysis, and regulatory screening purposes, subject to the following terms and conditions:
 
 1. **Title & Ownership:** Title, ownership rights, and intellectual property rights in and to the Software, its architecture, user interface, brand assets, and algorithmic tiering rules remain exclusively with the author and copyright holder.
 2. **Restrictions:** Except as expressly authorized by written agreement, you may not:
