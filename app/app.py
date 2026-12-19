@@ -7,7 +7,15 @@ from modules.common.records_store import (
     build_13_sections,
     build_structured_record_sections,
 )
-from modules.common.branding import APP_NAME, APP_SUBTITLE, MAIN_TITLE, VERSION_LABEL, CODENAME
+from modules.common.branding import APP_NAME, APP_SUBTITLE, LEGACY_NAME, MAIN_TITLE, VERSION_LABEL, CODENAME
+from modules.common.user_text import (
+    friendly_strength,
+    friendly_source_name,
+    friendly_tier,
+    friendly_entity_type,
+    get_authority_map,
+    get_source_map,
+)
 # Naughty or not — Sanction checK
 # Streamlit User Interface.
 
@@ -128,10 +136,23 @@ def get_cached_source_states() -> Dict[str, Any]:
     return sm.get_all_source_states(), sm.registry
 
 
-if "self_test_results" not in st.session_state:
-    get_cached_engine()
-    from modules.common.self_test import run_full_self_test
-    st.session_state.self_test_results = run_full_self_test()
+@st.cache_data(show_spinner=False, ttl=300)
+def get_cached_record(source_id: str, record_id: str) -> Optional[Dict[str, Any]]:
+    return get_record(source_id, record_id)
+
+
+@st.cache_data(show_spinner=False, ttl=120)
+def get_cached_ownership_panel(entity_name: str, entity_type: str, source_id: str, record_id: str) -> Optional[Dict[str, Any]]:
+    from modules.ownership.panel import build_ownership_panel_data
+    rec = get_cached_record(source_id, record_id)
+    return build_ownership_panel_data(
+        entity_name=entity_name,
+        entity_type=entity_type or "organisation",
+        source_id=source_id,
+        record_id=str(record_id),
+        record=rec,
+    )
+
 
 st.set_page_config(
     page_title=f"{APP_NAME} — {MAIN_TITLE}",
@@ -139,6 +160,12 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+if "self_test_results" not in st.session_state:
+    with st.spinner("Loading screening lists…"):
+        get_cached_engine()
+        from modules.common.self_test import run_full_self_test
+        st.session_state.self_test_results = run_full_self_test()
 
 # Modern UI Theme
 _theme_css_text = get_cached_theme_css()
@@ -450,48 +477,12 @@ ENTITY_TYPE_NAMES = {
     "ind": "Individual",
     "airline": "Airline",
     "aircraft": "Aircraft",
-    "vessel": "Vessel",
-    "ship": "Vessel",
+    "vessel": "Ship",
+    "ship": "Ship",
 }
 
-FRIENDLY_AUTHORITIES = {
-    "us_ofac": "US Treasury (OFAC)",
-    "us_csl": "US Commerce & State (CSL)",
-    "uk_csl": "UK Sanctions (FCDO)",
-    "eu_csl": "EU External Action Service",
-    "eu_fsf": "EU External Action Service",
-    "un_csl": "UN Security Council",
-    "un_sc": "UN Security Council",
-    "in_mha": "Ministry of Home Affairs (India)",
-    "in_mha_first_schedule": "Ministry of Home Affairs (India)",
-    "in_mha_fourth_schedule": "Ministry of Home Affairs (India)",
-    "in_mha_unlawful_assoc": "Ministry of Home Affairs (India)",
-    "bis_aircraft": "US BIS Export Administration",
-    "bis_tdo": "US BIS Export Administration",
-    "eu_air_safety": "European Commission",
-    "eu_air_safety_list": "European Commission",
-    "faa_iasa": "Federal Aviation Administration",
-    "fatf_jurisdictions": "FATF",
-    "eu_high_risk_third_countries": "European Commission (DG FISMA)",
-}
-
-FRIENDLY_SOURCE_NAMES = {
-    "us_ofac": "US Treasury (OFAC)",
-    "us_csl": "US Consolidated Screening List",
-    "uk_csl": "UK Sanctions List (FCDO)",
-    "eu_csl": "EU Financial Sanctions",
-    "un_csl": "UN Security Council Sanctions",
-    "bis_aircraft": "BIS Identified Aircraft",
-    "bis_tdo": "BIS Denial Orders",
-    "eu_air_safety": "EU Air Safety List",
-    "eu_air_safety_list": "EU Air Safety List",
-    "faa_iasa": "FAA IASA Safety Assessments",
-    "in_mha_first_schedule": "India MHA Terrorist Orgs (1st Sch)",
-    "in_mha_fourth_schedule": "India MHA Terrorist Individuals (4th Sch)",
-    "in_mha_unlawful_assoc": "India MHA Unlawful Associations",
-    "fatf_jurisdictions": "FATF High-Risk & Monitored Jurisdictions",
-    "eu_high_risk_third_countries": "EU High-Risk Third Countries",
-}
+FRIENDLY_AUTHORITIES = get_authority_map()
+FRIENDLY_SOURCE_NAMES = get_source_map(short=False)
 
 # Sidebar: Status, List Freshness & Support
 with st.sidebar:
@@ -833,17 +824,17 @@ with st.sidebar:
         _about_fatf = (sm.state.get("fatf_jurisdictions") or {}) if "sm" in locals() else {}
         _about_eg = (sm.state.get("egazette_tracker") or {}) if "sm" in locals() else {}
         st.markdown(
-            f"**{APP_NAME}** {VERSION_LABEL}\n\n"
+            f"**{APP_NAME}** {VERSION_LABEL} *(previously {LEGACY_NAME})*\n\n"
             f"**Internal codename:** Naughty or not\n\n"
-            f"**Build date:** 17 Dec 2026  \n"
+            f"**Build date:** 19 Dec 2026  \n"
             f"**Regulatory lists date:** {l_dates}  \n"
             f"**FATF cross-check:** {_about_fatf.get('cross_check_note') or 'Pending'}  \n"
             f"**e-Gazette UAPA tracker:** {_about_eg.get('message') or 'Not yet run'}\n\n"
-            "Self-contained desktop sanctions and compliance screening engine.\n\n"
-            "• Zero background services\n"
-            "• Local in-process evaluation\n"
-            "• Append-only audit logging\n"
-            "• Zero external query leakage\n\n"
+            "Self-contained desktop sanctions and compliance screening tool.\n\n"
+            "• Runs entirely on this computer\n"
+            "• No background services needed\n"
+            "• Records saved in a local log\n"
+            "• Searches stay private on your device\n\n"
             "**Documentation & Notices:**\n"
             "- [User Guide (Markdown)](docs/USER_GUIDE.md)\n"
             "- [User Guide (PDF)](docs/USER_GUIDE.pdf)\n"
@@ -1720,13 +1711,16 @@ with tab_screened:
             countries = h.get("country") or h.get("nationality") or ""
             country_str = f" | Country: {countries}" if countries else ""
             etype = ENTITY_TYPE_NAMES.get(str(h.get("entity_type") or "").lower(), h.get("entity_type") or "Organisation")
-            friendly_src = FRIENDLY_SOURCE_NAMES.get(src_id, src_id.upper().replace("_", " "))
+            friendly_src = FRIENDLY_SOURCE_NAMES.get(src_id, friendly_source_name(src_id))
             auth_name = FRIENDLY_AUTHORITIES.get(src_id, src_info.get("authority", "Official Portal"))
+            strength_label = friendly_strength(score_val)
+            raw_etype = str(h.get("entity_type") or "").lower()
+            is_org_hit = raw_etype not in ("individual", "person", "ind", "vessel", "ship", "aircraft")
 
             card_box = st.container(border=True)
             with card_box:
                 # Header: Source Authority / Friendly Name
-                st.caption(f"**Source:** {friendly_src}")
+                st.caption(f"**List:** {friendly_src}")
 
                 # Line 1: Status chip + listed name (wraps)
                 l1_col1, l1_col2 = st.columns([2 if is_soundalike else 1, 5])
@@ -1735,12 +1729,12 @@ with tab_screened:
                 with l1_col2:
                     st.markdown(f"**{primary_name}**")
 
-                # Line 2: Matched name/alias, Entity Type, Record ID, Programme, Score, Reason (wraps)
+                # Line 2: Plain-language summary (no raw scores or internal codes)
                 st.markdown(
                     f"**Matched:** <mark style='background-color: #FFEB3B; padding: 2px 6px; font-weight: bold;'>{matched_name}</mark>{exp_text} &nbsp;|&nbsp; "
-                    f"**Type:** {etype} &nbsp;|&nbsp; **ID:** `{rec_id}` &nbsp;|&nbsp; "
-                    f"**Prog:** {prog}{country_str} &nbsp;|&nbsp; "
-                    f"**Score:** `{score_val:.4f}` &nbsp;|&nbsp; **Reason:** {plain_reason}",
+                    f"**Type:** {etype} &nbsp;|&nbsp; **Strength:** {strength_label} &nbsp;|&nbsp; "
+                    f"**Programme:** {prog}{country_str}<br>"
+                    f"**Why it matched:** {plain_reason or 'Details unavailable'}",
                     unsafe_allow_html=True,
                 )
 
@@ -1767,11 +1761,11 @@ with tab_screened:
                         unsafe_allow_html=True,
                     )
 
-                # Line 3: Verify and compact copy buttons
-                btn_c1, btn_c2, btn_c3, _ = st.columns([2.5, 1.3, 1.2, 3.0])
-                with btn_c1:
-                    st.link_button(f"Verify on {auth_name}", direct_verify_url)
-                with btn_c2:
+                # Line 3: Verify, Copy, and Run ownership check (for organisations)
+                btn_cols = st.columns([2.3, 1.2, 1.1, 2.2, 1.2]) if is_org_hit else st.columns([2.5, 1.3, 1.2, 3.0])
+                with btn_cols[0]:
+                    st.link_button(f"Check on {auth_name}", direct_verify_url)
+                with btn_cols[1]:
                     if st.button("Copy name", key=f"cp_name_{src_id}_{rec_id}_{len(matched_name)}"):
                         try:
                             _clip = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "clip.exe")
@@ -1779,22 +1773,98 @@ with tab_screened:
                         except (OSError, subprocess.SubprocessError) as exc:
                             _logger.debug("Clipboard copy failed: %s", exc)
                         st.toast(f"Copied name: {matched_name}")
-                with btn_c3:
-                    if st.button("Copy ID", key=f"cp_id_{src_id}_{rec_id}_{len(matched_name)}"):
+                with btn_cols[2]:
+                    if st.button("Copy reference", key=f"cp_id_{src_id}_{rec_id}_{len(matched_name)}"):
                         try:
                             _clip = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "clip.exe")
                             subprocess.run([_clip], input=str(rec_id).encode("utf-16le"), check=True)  # nosec B603
                         except (OSError, subprocess.SubprocessError) as exc:
                             _logger.debug("Clipboard copy failed: %s", exc)
-                        st.toast(f"Copied ID: {rec_id}")
+                        st.toast(f"Copied reference: {rec_id}")
+                # Cached record read once per hit card
+                _cached_rec = get_cached_record(src_id, rec_id) if (is_org_hit and rec_id) else None
+                if is_org_hit:
+                    with btn_cols[3]:
+                        if st.button("Run ownership check", key=f"own_btn_{src_id}_{rec_id}_{len(matched_name)}"):
+                            from modules.ownership.examples import build_prefill_from_hit
+                            from modules.ownership.ui import _apply_structure_to_state
+                            prefill = build_prefill_from_hit(
+                                name=primary_name,
+                                source_id=src_id,
+                                record_id=str(rec_id),
+                                record=_cached_rec,
+                                country=str(countries or ""),
+                            )
+                            _apply_structure_to_state(prefill)
+                            st.session_state["ownership_privacy_acknowledged"] = True
+                            st.query_params["tab"] = "ownership"
+                            st.rerun()
 
-                # B4: Full record expander (Modal Style 03_show_full_record.png)
+                # Full record expander
                 with st.expander("Show full record", expanded=False):
-                    rec = get_record(src_id, rec_id)
+                    rec = _cached_rec if _cached_rec is not None else get_cached_record(src_id, rec_id)
                     if rec:
                         render_full_record_details(src_id, rec_id, rec, h, auth_name, direct_verify_url, key_prefix="scr")
                     else:
-                        st.info("Full record details not available locally; verify on official portal.")
+                        st.info("Full details are not available on this computer. Use the official link above to verify.")
+
+                # Part 3: Offline Ownership structure panel (organisations only, cached)
+                if is_org_hit:
+                    _panel_data = get_cached_ownership_panel(
+                        primary_name,
+                        raw_etype or "organisation",
+                        src_id,
+                        str(rec_id),
+                    )
+                    if _panel_data is not None:
+                        _own_lbl = "Ownership structure"
+                        if _panel_data.get("owner_flagged"):
+                            _own_lbl = "Ownership structure — Owner flagged"
+                        with st.expander(_own_lbl, expanded=False):
+                            st.caption(_panel_data["header"])
+                            if _panel_data.get("owner_flagged"):
+                                st.warning("Owner flagged (for information only — this does not change the match result above).")
+                            if _panel_data.get("items"):
+                                st.dataframe(
+                                    [
+                                        {
+                                            "Party": it["party"],
+                                            "Relationship": it["relationship"],
+                                            "Source": it["source"],
+                                            "Date": it["date"],
+                                            "Status": it["verification"],
+                                        }
+                                        for it in _panel_data["items"]
+                                    ],
+                                    use_container_width=True,
+                                    hide_index=True,
+                                )
+                            else:
+                                st.info(_panel_data["empty_text"])
+                            if st.button("Run ownership check from panel", key=f"own_pnl_{src_id}_{rec_id}_{len(matched_name)}"):
+                                from modules.ownership.examples import build_prefill_from_hit
+                                from modules.ownership.ui import _apply_structure_to_state
+                                _prefill = build_prefill_from_hit(
+                                    name=primary_name,
+                                    source_id=src_id,
+                                    record_id=str(rec_id),
+                                    record=_cached_rec,
+                                    country=str(countries or ""),
+                                )
+                                _apply_structure_to_state(_prefill)
+                                st.session_state["ownership_privacy_acknowledged"] = True
+                                st.query_params["tab"] = "ownership"
+                                st.rerun()
+
+                # Technical details (closed by default)
+                with st.expander("Technical details (for IT)", expanded=False):
+                    st.markdown(
+                        f"- **Source code:** `{src_id}`\n"
+                        f"- **Record reference:** `{rec_id}`\n"
+                        f"- **Match tier code:** `{tier}`\n"
+                        f"- **Numeric similarity:** `{score_val:.4f}`\n"
+                        f"- **Reason code:** `{reason_code or 'none'}`"
+                    )
 
         # Render Flagged Hits grouped by Consolidated Entity Profile (Part C)
         profiles_list = res.get("consolidated_profiles") or []
@@ -1814,10 +1884,10 @@ with tab_screened:
                             f"Strength: **{prof.get('match_strength')}** ({prof.get('matched_name_type')})"
                         )
                     per_grades_str = " · ".join(
-                        f"{src}: {format_chip_text(t)}" if "format_chip_text" in globals() else f"{src}: {t}"
+                        f"{friendly_source_name(src, short=True)}: {friendly_tier(t)}"
                         for src, t in (prof.get("per_list_grades") or {}).items()
                     )
-                    st.caption(f"Profile `{prof.get('profile_id')}` | Per-list grades: {per_grades_str}")
+                    st.caption(f"Per-list results: {per_grades_str}")
                     if prof.get("updated_since_last_screening"):
                         st.info("Updated since your last screening")
                     for rem_msg in prof.get("removed_notices", []):
@@ -1830,24 +1900,43 @@ with tab_screened:
                     if active_sup:
                         st.markdown("Secondary identifiers: " + " | ".join(active_sup))
 
+                    prof_etype = str(prof.get("entity_type") or (prof.get("records") or [{}])[0].get("entity_type") or "organisation").lower()
+                    is_prof_org = prof_etype not in ("individual", "person", "ind", "vessel", "ship", "aircraft")
+                    if is_prof_org:
+                        if st.button("Run ownership check", key=f"own_prof_btn_{prof.get('profile_id')}"):
+                            from modules.ownership.examples import build_prefill_from_hit
+                            from modules.ownership.ui import _apply_structure_to_state
+                            first_rec = (prof.get("records") or [{}])[0]
+                            rec_obj = get_record(first_rec.get("source_list", ""), first_rec.get("source_id", ""))
+                            prefill = build_prefill_from_hit(
+                                name=str(prof.get("primary_name") or ""),
+                                source_id=str(first_rec.get("source_list") or ""),
+                                record_id=str(first_rec.get("source_id") or ""),
+                                record=rec_obj,
+                            )
+                            _apply_structure_to_state(prefill)
+                            st.session_state["ownership_privacy_acknowledged"] = True
+                            st.query_params["tab"] = "ownership"
+                            st.rerun()
+
                     with st.expander("Show full record", expanded=False):
-                        st.markdown(f"**Primary Name:** {prof.get('primary_name')} (`{prof.get('profile_id')}`)")
+                        st.markdown(f"**Primary name:** {prof.get('primary_name')}")
                         if prof.get("native_script_names"):
-                            st.markdown("**Native-script names:** " + "; ".join(f"{n['name']} ({n['source']})" for n in prof["native_script_names"]))
+                            st.markdown("**Native-script names:** " + "; ".join(f"{n['name']} ({friendly_source_name(n['source'], short=True)})" for n in prof["native_script_names"]))
                         al = prof.get("aliases") or {}
-                        for qk, qlbl in (("strong", "Strong aliases"), ("weak", "Weak aliases"), ("low_quality", "Low-quality aliases")):
+                        for qk, qlbl in (("strong", "Other known names"), ("weak", "Possible other names"), ("low_quality", "Unconfirmed names")):
                             if al.get(qk):
-                                st.markdown(f"**{qlbl}:** " + "; ".join(f"{a['name']} ({a['source']})" for a in al[qk][:15]))
+                                st.markdown(f"**{qlbl}:** " + "; ".join(f"{a['name']} ({friendly_source_name(a['source'], short=True)})" for a in al[qk][:15]))
                         if prof.get("identifiers"):
-                            st.markdown("**Identifiers:** " + "; ".join(f"{i['type']}: `{i['value']}` ({i['source']})" for i in prof["identifiers"][:15]))
+                            st.markdown("**Identifiers:** " + "; ".join(f"{i['type']}: {i['value']} ({friendly_source_name(i['source'], short=True)})" for i in prof["identifiers"][:15]))
                         if prof.get("programmes"):
-                            st.markdown("**Programmes & Listing Dates:** " + "; ".join(f"{p['source']}: {p['program']} ({p['listing_date'] or 'n/a'})" for p in prof["programmes"]))
+                            st.markdown("**Programmes & listing dates:** " + "; ".join(f"{friendly_source_name(p['source'], short=True)}: {p['program']} ({p['listing_date'] or 'date not stated'})" for p in prof["programmes"]))
                         if prof.get("linked_parties"):
-                            st.markdown("**Linked Parties:** " + "; ".join(f"{lp['name']} [{lp['relationship']}, {lp['source']}]" for lp in prof["linked_parties"]))
+                            st.markdown("**Linked parties:** " + "; ".join(f"{lp['name']} ({lp['relationship']}, {friendly_source_name(lp['source'], short=True)})" for lp in prof["linked_parties"]))
                         if prof.get("ownership_links"):
-                            st.markdown("**Ownership / Control Links:** " + "; ".join(f"{ol['category']} — {ol['label']}" for ol in prof["ownership_links"]))
+                            st.markdown("**Ownership & control links:** " + "; ".join(f"{ol['category']} — {ol['label']}" for ol in prof["ownership_links"]))
                         if prof.get("history"):
-                            st.markdown("**Listing History:** " + "; ".join(f"{ev['change_date']} {ev['change_type']} ({ev['source_label']}): {ev['summary']}" for ev in prof["history"][:10]))
+                            st.markdown("**Listing history:** " + "; ".join(f"{ev['change_date']} {ev['change_type']} ({ev['source_label']}): {ev['summary']}" for ev in prof["history"][:10]))
                         for h in prof.get("records", []):
                             src_id = h.get("source_list", "")
                             rec_id = h.get("source_id", "")
@@ -1857,6 +1946,8 @@ with tab_screened:
                                 auth_name = FRIENDLY_AUTHORITIES.get(src_id, src_info.get("authority", "Official Portal"))
                                 verify_url = src_info.get("verify_url") or src_info.get("landing_page") or "https://sanctionssearch.ofac.treas.gov/"
                                 render_full_record_details(src_id, rec_id, rec, h, auth_name, verify_url, key_prefix=f"prof_{prof.get('profile_id')}_{src_id}")
+                        with st.expander("Technical details (for IT)", expanded=False):
+                            st.markdown(f"- **Profile reference:** `{prof.get('profile_id')}`")
         elif res["sanctions_hits"]:
             standard_hits = [h for h in res["sanctions_hits"] if not (h.get("tier") == "POSSIBLE_MATCH_REVIEW" and str(h.get("reason") or "").startswith("phonetic"))]
             soundalike_hits = [h for h in res["sanctions_hits"] if (h.get("tier") == "POSSIBLE_MATCH_REVIEW" and str(h.get("reason") or "").startswith("phonetic"))]

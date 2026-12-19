@@ -1,0 +1,147 @@
+# Ownership & Registry Sources Configuration (parity with config/sources.yaml)
+# Used by the Ownership Check tab and local offline registry cache.
+# Screening never makes automatic network calls; fetches run only on explicit user/admin action.
+
+check_interval_hours: 24
+
+sources:
+  - id: gleif_golden_copy
+    name: "GLEIF Global LEI Registry"
+    authority: "Global Legal Entity Identifier Foundation (GLEIF)"
+    licence: "CC0 1.0 Universal"
+    landing_page: "https://www.gleif.org/en/lei-data/gleif-golden-copy"
+    verify_url: "https://search.gleif.org/"
+    fetch_mode: "direct_api_and_bulk"
+    max_age_days: 7
+    expected:
+      format: json
+    allowed_domains:
+      - gleif.org
+      - api.gleif.org
+      - leidata.gleif.org
+      - leidata-preview.gleif.org
+      - goldencopy.gleif.org
+    routes:
+      - role: api
+        url: "https://api.gleif.org/api/v1/lei-records"
+      - role: bulk_l1_csv
+        url: "https://leidata-preview.gleif.org/api/v2/golden-copies/publishes/lei2/latest.csv"
+      - role: bulk_l2_csv
+        url: "https://leidata-preview.gleif.org/api/v2/golden-copies/publishes/rr/latest.csv"
+    disclaimer: "Accounting parent (GLEIF), not ownership percentage or UBO."
+
+  - id: open_ownership_bods
+    name: "Open Ownership Register (BODS)"
+    authority: "Open Ownership"
+    licence: "Open Data / Source-specific (see register.openownership.org)"
+    landing_page: "https://register.openownership.org/download"
+    verify_url: "https://register.openownership.org/"
+    fetch_mode: "bulk_download"
+    max_age_days: 30
+    expected:
+      format: jsonl
+    allowed_domains:
+      - openownership.org
+      - register.openownership.org
+    routes:
+      - role: primary
+        url: "https://register.openownership.org/download"
+    disclaimer: "Open beneficial ownership statements; may be incomplete. KYC declaration remains the primary source."
+
+  - id: in_mca_master
+    name: "India MCA Company Master Data (data.gov.in)"
+    authority: "Ministry of Corporate Affairs, Government of India (via Open Government Data Platform)"
+    licence: "Government Open Data License - India (GODL)"
+    landing_page: "https://www.data.gov.in/catalog/company-master-data"
+    verify_url: "https://www.data.gov.in/catalog/company-master-data"
+    fetch_mode: "api_key_or_manual_snapshot"
+    requires_key_env: "DATA_GOV_IN_API_KEY"
+    max_age_days: 30
+    expected:
+      format: csv
+    allowed_domains:
+      - data.gov.in
+      - www.data.gov.in
+      - api.data.gov.in
+    routes:
+      - role: catalog
+        url: "https://www.data.gov.in/catalog/company-master-data"
+      - role: api
+        url: "https://api.data.gov.in/resource/"
+        requires_key_env: "DATA_GOV_IN_API_KEY"
+    disclaimer: "State-wise snapshots from data.gov.in. Direct mca.gov.in portal checks are not scraped because of login and anti-bot controls."
+
+  - id: us_sec_edgar
+    name: "US SEC EDGAR Company Registry"
+    authority: "US Securities and Exchange Commission"
+    licence: "Public Domain (US Government)"
+    landing_page: "https://www.sec.gov/edgar/searchedgar/companysearch"
+    verify_url: "https://www.sec.gov/edgar/searchedgar/companysearch"
+    fetch_mode: "direct_api"
+    max_age_days: 30
+    expected:
+      format: json
+    allowed_domains:
+      - sec.gov
+      - www.sec.gov
+      - data.sec.gov
+    routes:
+      - role: tickers
+        url: "https://www.sec.gov/files/company_tickers.json"
+      - role: submissions
+        url: "https://data.sec.gov/submissions/"
+    disclaimer: "Covers US-listed and SEC-reporting companies only."
+
+  - id: in_sebi_debarred
+    name: "India SEBI Regulatory Orders"
+    authority: "Securities and Exchange Board of India (SEBI)"
+    licence: "Public Regulatory Disclosures"
+    landing_page: "https://www.sebi.gov.in/"
+    verify_url: "https://www.sebi.gov.in/"
+    fetch_mode: "manual_snapshot"
+    max_age_days: 30
+    expected:
+      format: json
+    allowed_domains:
+      - sebi.gov.in
+      - www.sebi.gov.in
+    routes:
+      - role: primary
+        url: "https://www.sebi.gov.in/"
+    disclaimer: "Indian regulatory orders and debarred entities; loaded from local snapshot."
+
+  - id: in_nse_reg31
+    name: "NSE Shareholding Pattern (Reg 31 / SBO)"
+    authority: "National Stock Exchange of India (NSE)"
+    licence: "Exchange Terms of Use (no automated scraping)"
+    landing_page: "https://www.nseindia.com/companies-listing/corporate-filings-shareholding-pattern"
+    verify_url: "https://www.nseindia.com/companies-listing/corporate-filings-shareholding-pattern"
+    fetch_mode: "manual_snapshot"
+    max_age_days: 90
+    expected:
+      format: json
+    allowed_domains:
+      - nseindia.com
+      - www.nseindia.com
+    routes:
+      - role: manual_link
+        url: "https://www.nseindia.com/companies-listing/corporate-filings-shareholding-pattern"
+    disclaimer: "NSE terms prohibit automated scraping; use the official link and admin manual import for Reg 31 / SBO filings."
+
+  - id: in_bse_reg31
+    name: "BSE Shareholding Pattern (Reg 31 / SBO)"
+    authority: "BSE Limited (Bombay Stock Exchange)"
+    licence: "Exchange Terms of Use (no automated scraping)"
+    landing_page: "https://www.bseindia.com/corporates/ShareholdingPattern.html"
+    verify_url: "https://www.bseindia.com/corporates/ShareholdingPattern.html"
+    fetch_mode: "manual_snapshot"
+    max_age_days: 90
+    expected:
+      format: json
+    allowed_domains:
+      - bseindia.com
+      - www.bseindia.com
+    routes:
+      - role: manual_link
+        url: "https://www.bseindia.com/corporates/ShareholdingPattern.html"
+    disclaimer: "BSE terms prohibit automated scraping; use the official link and admin manual import for Reg 31 / SBO filings."

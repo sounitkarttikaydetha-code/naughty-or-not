@@ -27,7 +27,7 @@ def deterministic_entity_id(dataset: str, source_id: str, prefix: str = "cc") ->
     """Return a stable deterministic FtM entity ID for a source record."""
     ds = (dataset or "unknown").strip().lower()
     sid = (source_id or "").strip()
-    digest = hashlib.sha1(f"{ds}:{sid}".encode("utf-8")).hexdigest()[:24]
+    digest = hashlib.sha1(f"{ds}:{sid}".encode("utf-8"), usedforsecurity=False).hexdigest()[:24]
     return f"{prefix}-{ds}-{digest}"
 
 
@@ -254,26 +254,17 @@ class StatementStore:
         canonical_id: Optional[str] = None,
         dataset: Optional[str] = None,
     ) -> List[StatementRecord]:
-        clauses: List[str] = []
-        params: List[Any] = []
-        if entity_id:
-            clauses.append("entity_id = ?")
-            params.append(entity_id)
-        if canonical_id:
-            clauses.append("canonical_id = ?")
-            params.append(canonical_id)
-        if dataset:
-            clauses.append("dataset = ?")
-            params.append(dataset)
-        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with self._connect() as conn:
             cur = conn.execute(
-                f"""
+                """
                 SELECT statement_id, entity_id, canonical_id, schema, prop, prop_type,
                        value, dataset, lang, original_value, first_seen, last_seen, external, origin
-                FROM ftm_statements {where}
+                FROM ftm_statements
+                WHERE (? IS NULL OR entity_id = ?)
+                  AND (? IS NULL OR canonical_id = ?)
+                  AND (? IS NULL OR dataset = ?)
                 """,
-                params,
+                (entity_id, entity_id, canonical_id, canonical_id, dataset, dataset),
             )
             return [
                 StatementRecord(

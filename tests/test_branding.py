@@ -7,7 +7,7 @@ and codename/signature isolation.
 from pathlib import Path
 import unittest
 
-from modules.common.branding import APP_NAME, APP_SUBTITLE, MAIN_TITLE, SHORT_NAME, VERSION_LABEL, CODENAME
+from modules.common.branding import APP_NAME, APP_SUBTITLE, LEGACY_NAME, MAIN_TITLE, SHORT_NAME, VERSION_LABEL, CODENAME
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -15,9 +15,10 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 class TestBranding(unittest.TestCase):
     def test_01_branding_constants(self):
         """Verify branding config loads correct values."""
-        self.assertEqual(APP_NAME, "Clearance Check")
+        self.assertEqual(APP_NAME, "Niti")
+        self.assertEqual(LEGACY_NAME, "Clearance Check")
         self.assertEqual(MAIN_TITLE, "Sanction checK", "Main title must strictly have capital K")
-        self.assertEqual(SHORT_NAME, "ClearanceCheck")
+        self.assertEqual(SHORT_NAME, "Niti")
         expected_ver = (PROJECT_ROOT / "VERSION").read_text(encoding="utf-8").strip()
         self.assertEqual(VERSION_LABEL, expected_ver)
         self.assertEqual(CODENAME, "Naughty or not")

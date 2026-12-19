@@ -115,7 +115,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='Clearance Check',
+    name='Niti',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

@@ -13,9 +13,10 @@ def smoke_test_bundle(bundle_dir: Path) -> bool:
         print(f"[FAIL] Bundle directory does not exist: {bundle_dir}")
         return False
 
-    exe_path = bundle_dir / "Clearance Check.exe" if (bundle_dir / "Clearance Check.exe").is_file() else bundle_dir / "Naughty or not.exe"
+    candidates = [bundle_dir / "Niti.exe", bundle_dir / "Clearance Check.exe", bundle_dir / "Naughty or not.exe"]
+    exe_path = next((p for p in candidates if p.is_file()), candidates[0])
     if not exe_path.is_file():
-        print(f"[FAIL] Main executable not found (expected Clearance Check.exe or Naughty or not.exe in {bundle_dir})")
+        print(f"[FAIL] Main executable not found (expected Niti.exe, Clearance Check.exe, or Naughty or not.exe in {bundle_dir})")
         return False
 
     internal_dir = bundle_dir / "_internal"

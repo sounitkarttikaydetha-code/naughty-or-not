@@ -1,0 +1,224 @@
+# Single plain-language vocabulary for every user-facing code in Niti.
+# Unknown codes must display "Details unavailable", never the raw code.
+
+fallback: "Details unavailable"
+
+sources:
+  us_ofac:
+    label: "US Treasury sanctions list (OFAC)"
+    short: "US Treasury (OFAC)"
+    authority: "US Department of the Treasury"
+    help: "US Specially Designated Nationals and Blocked Persons list."
+  us_csl:
+    label: "US Consolidated Screening List"
+    short: "US Consolidated List"
+    authority: "US Departments of Commerce, State and Treasury"
+    help: "Combined US export-control and sanctions screening list."
+  uk_csl:
+    label: "UK Sanctions List"
+    short: "UK Sanctions List"
+    authority: "UK Foreign, Commonwealth & Development Office"
+    help: "Official UK list of designated individuals and organisations."
+  eu_csl:
+    label: "EU Sanctions List"
+    short: "EU Sanctions List"
+    authority: "European Union"
+    help: "Consolidated list of persons, groups and entities under EU asset freezes."
+  un_csl:
+    label: "UN Security Council List"
+    short: "UN Security Council"
+    authority: "United Nations Security Council"
+    help: "Consolidated list of individuals and entities sanctioned by the UN."
+  in_mha_first_schedule:
+    label: "India MHA: terrorist organisations"
+    short: "India MHA (organisations)"
+    authority: "Ministry of Home Affairs, India"
+    help: "Organisations notified under the First Schedule of the UAPA."
+  in_mha_fourth_schedule:
+    label: "India MHA: individual terrorists"
+    short: "India MHA (individuals)"
+    authority: "Ministry of Home Affairs, India"
+    help: "Individuals notified under the Fourth Schedule of the UAPA."
+  in_mha_unlawful_assoc:
+    label: "India MHA: unlawful associations"
+    short: "India MHA (unlawful associations)"
+    authority: "Ministry of Home Affairs, India"
+    help: "Associations declared unlawful under the UAPA."
+  bis_aircraft:
+    label: "US list of aircraft under export controls"
+    short: "US aircraft controls"
+    authority: "US Bureau of Industry and Security"
+    help: "Aircraft identified by US authorities as subject to export controls."
+  bis_tdo:
+    label: "US export denial orders"
+    short: "US denial orders"
+    authority: "US Bureau of Industry and Security"
+    help: "Parties whose US export privileges have been denied."
+  eu_air_safety_list:
+    label: "EU air safety ban list"
+    short: "EU air safety list"
+    authority: "European Commission"
+    help: "Airlines banned from operating in European airspace for safety reasons."
+  eu_air_safety:
+    label: "EU air safety ban list"
+    short: "EU air safety list"
+    authority: "European Commission"
+    help: "Airlines banned from operating in European airspace for safety reasons."
+  faa_iasa:
+    label: "US aviation safety ratings"
+    short: "US aviation safety"
+    authority: "US Federal Aviation Administration"
+    help: "Country aviation safety oversight ratings published by the US FAA."
+  fatf_jurisdictions:
+    label: "FATF high-risk and monitored countries"
+    short: "FATF country list"
+    authority: "Financial Action Task Force"
+    help: "Countries identified for strategic weaknesses in anti-money-laundering controls."
+  eu_high_risk_third_countries:
+    label: "EU high-risk third countries"
+    short: "EU high-risk countries"
+    authority: "European Commission"
+    help: "Non-EU countries listed by the European Commission as higher risk."
+  gleif_golden_copy:
+    label: "GLEIF Global LEI Registry"
+    short: "GLEIF LEI"
+    authority: "Global Legal Entity Identifier Foundation"
+    help: "Public company identity and accounting parent records."
+  open_ownership_bods:
+    label: "Open Ownership Register"
+    short: "Open Ownership"
+    authority: "Open Ownership"
+    help: "Public beneficial ownership disclosures from participating countries."
+  in_mca_master:
+    label: "India MCA Company Master Data"
+    short: "India MCA (data.gov.in)"
+    authority: "Ministry of Corporate Affairs, India"
+    help: "Indian company master records published on data.gov.in."
+  us_sec_edgar:
+    label: "US SEC EDGAR Company Registry"
+    short: "US SEC EDGAR"
+    authority: "US Securities and Exchange Commission"
+    help: "Public filings and identifiers for US-listed companies."
+  in_sebi_debarred:
+    label: "India SEBI Regulatory Orders"
+    short: "India SEBI"
+    authority: "Securities and Exchange Board of India"
+    help: "Indian regulatory orders and debarred entity disclosures."
+  in_nse_reg31:
+    label: "NSE Shareholding Pattern (Reg 31 / SBO)"
+    short: "NSE India (Reg 31)"
+    authority: "National Stock Exchange of India"
+    help: "Quarterly shareholding and significant beneficial owner filings (manual import)."
+  in_bse_reg31:
+    label: "BSE Shareholding Pattern (Reg 31 / SBO)"
+    short: "BSE India (Reg 31)"
+    authority: "BSE Limited"
+    help: "Quarterly shareholding and significant beneficial owner filings (manual import)."
+
+tiers:
+  POTENTIAL_MATCH:
+    label: "Likely match"
+    help: "Strong similarity to a listed party. Review carefully before proceeding."
+  POSSIBLE_MATCH_REVIEW:
+    label: "Possible match: please review"
+    help: "Moderate similarity to a listed party. Check key details such as date of birth or country."
+  POSSIBLE_MATCH:
+    label: "Possible match: please review"
+    help: "Moderate similarity to a listed party. Check key details such as date of birth or country."
+  BELOW_THRESHOLD:
+    label: "Weak similarity: for information"
+    help: "Low similarity shown for awareness only."
+  NO_MATCH:
+    label: "No match found"
+    help: "No matching entry was found on this list."
+  NOT_CHECKED:
+    label: "Could not be checked"
+    help: "This list could not be searched right now."
+  SOUNDS_LIKE:
+    label: "Sounds like a listed name"
+    help: "The spelling differs, but the name sounds similar when spoken."
+
+strength:
+  exact: "Exact"
+  strong: "Strong"
+  medium: "Medium"
+  weak: "Weak"
+
+reasons:
+  core_name:
+    label: "The name matches closely once company endings (such as Ltd) are set aside"
+  core_name_fuzzy:
+    label: "The name matches closely with a minor spelling difference"
+  core_name_fuzzy_person:
+    label: "The name matches closely with a minor spelling difference"
+  core_name_reverse:
+    label: "The name matches closely in a different word order"
+  score_and_core_name:
+    label: "The name matches closely, including its key words"
+  score_and_core_name_reverse:
+    label: "The name matches closely, including its key words"
+  score:
+    label: "The name is closely similar to a listed name"
+  alias_only_match:
+    label: "Matches another name this party is known by"
+  alias_ambiguous:
+    label: "Matches a short or common alternative name: please review carefully"
+  generic_word_overlap_only:
+    label: "Only common words in the name are shared"
+  type_mismatch:
+    label: "Similar name, but it is a different kind of party"
+  vessel_type_differs:
+    label: "Matches a listed ship, not the type of party you searched for"
+  partial_name_person:
+    label: "Part of the name matches: check date of birth and nationality"
+  below_threshold:
+    label: "Weak similarity only"
+  secondary_identifier_conflict:
+    label: "Different country, city, or ID number"
+  phonetic_match:
+    label: "Sounds like a listed name"
+  phonetic_weak:
+    label: "Sounds like a listed name"
+  phonetic_name_person:
+    label: "Sounds like a listed name: check date of birth and nationality"
+  id_match:
+    label: "The ID number matches"
+  short_name_review:
+    label: "Very short name: please check carefully"
+  mha_core_match:
+    label: "Matches an entry on the India MHA list"
+  mha_partial:
+    label: "Partly matches an entry on the India MHA list"
+  none:
+    label: "No matching records found"
+  engine_unavailable:
+    label: "The screening list could not be checked right now"
+  service_unavailable:
+    label: "This check is not available right now"
+
+entity_types:
+  business: "Organisation"
+  organization: "Organisation"
+  organisation: "Organisation"
+  enterprise: "Organisation"
+  company: "Organisation"
+  entity: "Organisation"
+  individual: "Individual"
+  person: "Individual"
+  ind: "Individual"
+  airline: "Airline"
+  aircraft: "Aircraft"
+  vessel: "Ship"
+  ship: "Ship"
+  trust: "Trust"
+  spv: "Special purpose vehicle"
+  state_owned: "State-owned organisation"
+
+source_status:
+  fresh: "Up to date"
+  stale: "Update waiting"
+  unavailable: "Could not be checked"
+  error: "Could not be checked"
+  held: "Update waiting"
+  missing: "Could not be checked"
+  unknown: "Could not be checked"

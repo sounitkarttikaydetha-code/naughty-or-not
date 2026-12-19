@@ -1,17 +1,17 @@
-CLEARANCE CHECK — END USER TERMS OF USE
+NITI (PREVIOUSLY CLEARANCE CHECK) — END USER TERMS OF USE
 Version 1.1.1 (Release October 2026)
 
 IMPORTANT: PLEASE READ THESE TERMS OF USE CAREFULLY BEFORE INSTALLING OR
-USING THE CLEARANCE CHECK APPLICATION ("SOFTWARE"). BY INSTALLING OR USING
+USING THE NITI APPLICATION ("SOFTWARE"). BY INSTALLING OR USING
 THIS SOFTWARE, YOU AGREE TO BE BOUND BY THESE TERMS.
 
 1. GRANT OF LICENSE
 Subject to these Terms, the developer grants you a non-exclusive, non-transferable,
-revocable license to install and use Clearance Check on your personal or corporate
+revocable license to install and use Niti on your personal or corporate
 workstation solely for internal sanctions, compliance, and regulatory screening.
 
 2. COMPLIANCE SCREENING AID — NOT LEGAL ADVICE
-Clearance Check is an automated screening and regulatory data exploration tool
+Niti is an automated screening and regulatory data exploration tool
 designed to assist compliance professionals. The Software and its output (including
 scores, matching tiers, country indicators, and ownership aggregations) DO NOT
 CONSTITUTE LEGAL ADVICE, REGULATORY DETERMINATIONS, OR STATUTORY CLEARANCE.
@@ -21,7 +21,7 @@ independently verify all findings with relevant competent authorities (OFAC, OFS
 European Commission, UN Security Council, Ministry of Home Affairs, etc.).
 
 3. ZERO DATA TRANSMISSION & OFFLINE PRIVACY
-Clearance Check operates entirely offline on your local workstation for standard
+Niti operates entirely offline on your local workstation for standard
 screening operations. No search queries, entity names, counterparty lists, or
 audit trail records are transmitted to external cloud servers or third parties
 by the core software.

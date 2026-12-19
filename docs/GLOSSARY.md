@@ -1,6 +1,6 @@
 # Glossary of Compliance and System Terms
 
-This glossary establishes standard terminology for Clearance Check. One term is used per concept across the interface, documentation, reports, and technical dossier.
+This glossary establishes standard terminology for Niti (previously Clearance Check). One term is used per concept across the interface, documentation, reports, and technical dossier.
 
 | Term | Definition |
 |---|---|
@@ -8,7 +8,7 @@ This glossary establishes standard terminology for Clearance Check. One term is 
 | **Activity Trail** | An append-only local database record documenting screening queries, timestamps, source versions evaluated, and operator actions. |
 | **Beneficial Owner** | A natural person or legal entity holding direct or indirect shareholding or voting rights in a corporate entity. |
 | **Candidate Match** | A listed record retrieved from regulatory lists that meets initial indexing and token similarity criteria prior to tiering. |
-| **Clearance Check** | The official product name for the regulatory sanctions, export control, and aviation screening system. |
+| **Niti** | The official product name (previously Clearance Check) for the regulatory sanctions, export control, and aviation screening system. |
 | **Control** | The ability to exercise dominant influence or operational governance over an entity, assessed under EU and UK criteria. |
 | **Corroborating Data** | Secondary identifiers, including date of birth, nationality, passport number, or registration number, used to confirm or refute candidate matches. |
 | **Direct Ownership** | A shareholding stake held directly by an immediate shareholder in a target entity without intermediate holding entities. |

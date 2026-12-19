@@ -111,7 +111,7 @@ def test_01_ui_download_buttons_prevent_rerun_and_have_fallback():
     app_src = (PROJECT_ROOT / "app/app.py").read_text(encoding="utf-8")
     own_src = (PROJECT_ROOT / "modules/ownership/ui.py").read_text(encoding="utf-8")
     assert "Copy details for IT" in app_src
-    assert "Copy details for IT" in own_src
+    assert "Copy details for support" in own_src
 
 
 def test_05_vessel_exact_match_returns_likely_type_differs():
@@ -130,7 +130,7 @@ def test_05_vessel_exact_match_returns_likely_type_differs():
     assert res is not None
     assert res["tier"] == TIER_POTENTIAL_MATCH
     assert res["reason"] == "vessel_type_differs"
-    assert "type differs" in translate_reason(res["reason"]).lower()
+    assert "not the type of party" in translate_reason(res["reason"]).lower()
 
     partial_vessel = dict(vessel_entity, name="SOLO ES MEJOR DOS", primary_name="SOLO ES MEJOR DOS", matched_name="SOLO ES MEJOR DOS", match=0.76)
     res_partial = tier_single_entity("SOLO ES MEJOR", partial_vessel, query_type="organisation")

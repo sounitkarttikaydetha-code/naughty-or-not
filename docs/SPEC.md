@@ -1,6 +1,6 @@
-# Clearance Check — Product & Technical Specification (v1.2.15-rc4)
+# Niti — Product & Technical Specification (v1.2.17)
 
-**Application Name:** Clearance Check  
+**Application Name:** Niti  
 **Main Screen Title:** Sanction checK  
 **Version:** 1.2.0  
 **Status:** Pilot — test version  
@@ -10,7 +10,7 @@
 
 ## 1. Purpose & Scope
 
-Clearance Check is a unified desktop sanctions screening and beneficial ownership analysis engine (Status: Pilot — test version). It provides compliance officers with a single interface to evaluate individuals, corporate entities, aircraft, vessels, countries, and complex multi-tier ownership structures against official global sanctions lists, export controls, and regulatory registers.
+Niti is a unified desktop sanctions screening and beneficial ownership analysis engine (Status: Pilot — test version). It provides compliance officers with a single interface to evaluate individuals, corporate entities, aircraft, vessels, countries, and complex multi-tier ownership structures against official global sanctions lists, export controls, and regulatory registers.
 
 All entity matching, phonetic expansion, corporate hierarchy traversal, and report generation execute locally on the analyst's machine with no outbound network calls during screening. Network interactions are strictly restricted to user-initiated list updates, background source freshness checking (with identifying User-Agent `ClearanceCheck/1.1.1 (+compliance contact)` and conditional HTTP requests), and user-assisted manual imports.
 
