@@ -55,9 +55,13 @@ def migrate_existing_data_to_ftm(
         # 1. Migrate screening logs / searches
         src_search_keys: List[str] = []
         mig_search_keys: List[str] = []
-        for tbl in ("searches", "screening_logs"):
+        _SEARCH_SQL = {
+            "searches": "SELECT rowid AS _rid, * FROM searches",
+            "screening_logs": "SELECT rowid AS _rid, * FROM screening_logs",
+        }
+        for tbl, sql_q in _SEARCH_SQL.items():
             if tbl in tables:
-                rows = conn.execute(f"SELECT rowid AS _rid, * FROM {tbl}").fetchall()
+                rows = conn.execute(sql_q).fetchall()
                 summary["source_counts"]["searches"] += len(rows)
                 for row in rows:
                     d = dict(row)
@@ -71,9 +75,13 @@ def migrate_existing_data_to_ftm(
         # 2. Migrate profiles / history
         src_prof_keys: List[str] = []
         mig_prof_keys: List[str] = []
-        for tbl in ("profiles", "consolidated_profiles"):
+        _PROFILE_SQL = {
+            "profiles": "SELECT rowid AS _rid, * FROM profiles",
+            "consolidated_profiles": "SELECT rowid AS _rid, * FROM consolidated_profiles",
+        }
+        for tbl, sql_q in _PROFILE_SQL.items():
             if tbl in tables:
-                rows = conn.execute(f"SELECT rowid AS _rid, * FROM {tbl}").fetchall()
+                rows = conn.execute(sql_q).fetchall()
                 summary["source_counts"]["profiles"] += len(rows)
                 for row in rows:
                     d = dict(row)
