@@ -136,10 +136,23 @@ def get_cached_source_states() -> Dict[str, Any]:
     return sm.get_all_source_states(), sm.registry
 
 
-if "self_test_results" not in st.session_state:
-    get_cached_engine()
-    from modules.common.self_test import run_full_self_test
-    st.session_state.self_test_results = run_full_self_test()
+@st.cache_data(show_spinner=False, ttl=300)
+def get_cached_record(source_id: str, record_id: str) -> Optional[Dict[str, Any]]:
+    return get_record(source_id, record_id)
+
+
+@st.cache_data(show_spinner=False, ttl=120)
+def get_cached_ownership_panel(entity_name: str, entity_type: str, source_id: str, record_id: str) -> Optional[Dict[str, Any]]:
+    from modules.ownership.panel import build_ownership_panel_data
+    rec = get_cached_record(source_id, record_id)
+    return build_ownership_panel_data(
+        entity_name=entity_name,
+        entity_type=entity_type or "organisation",
+        source_id=source_id,
+        record_id=str(record_id),
+        record=rec,
+    )
+
 
 st.set_page_config(
     page_title=f"{APP_NAME} — {MAIN_TITLE}",
@@ -147,6 +160,12 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+if "self_test_results" not in st.session_state:
+    with st.spinner("Loading screening lists…"):
+        get_cached_engine()
+        from modules.common.self_test import run_full_self_test
+        st.session_state.self_test_results = run_full_self_test()
 
 # Modern UI Theme
 _theme_css_text = get_cached_theme_css()
@@ -1762,17 +1781,18 @@ with tab_screened:
                         except (OSError, subprocess.SubprocessError) as exc:
                             _logger.debug("Clipboard copy failed: %s", exc)
                         st.toast(f"Copied reference: {rec_id}")
+                # Cached record read once per hit card
+                _cached_rec = get_cached_record(src_id, rec_id) if (is_org_hit and rec_id) else None
                 if is_org_hit:
                     with btn_cols[3]:
                         if st.button("Run ownership check", key=f"own_btn_{src_id}_{rec_id}_{len(matched_name)}"):
                             from modules.ownership.examples import build_prefill_from_hit
                             from modules.ownership.ui import _apply_structure_to_state
-                            rec_obj = get_record(src_id, rec_id)
                             prefill = build_prefill_from_hit(
                                 name=primary_name,
                                 source_id=src_id,
                                 record_id=str(rec_id),
-                                record=rec_obj,
+                                record=_cached_rec,
                                 country=str(countries or ""),
                             )
                             _apply_structure_to_state(prefill)
@@ -1782,22 +1802,19 @@ with tab_screened:
 
                 # Full record expander
                 with st.expander("Show full record", expanded=False):
-                    rec = get_record(src_id, rec_id)
+                    rec = _cached_rec if _cached_rec is not None else get_cached_record(src_id, rec_id)
                     if rec:
                         render_full_record_details(src_id, rec_id, rec, h, auth_name, direct_verify_url, key_prefix="scr")
                     else:
                         st.info("Full details are not available on this computer. Use the official link above to verify.")
 
-                # Part 3: Offline Ownership structure panel (organisations only)
+                # Part 3: Offline Ownership structure panel (organisations only, cached)
                 if is_org_hit:
-                    from modules.ownership.panel import build_ownership_panel_data
-                    _rec_panel = get_record(src_id, rec_id)
-                    _panel_data = build_ownership_panel_data(
-                        entity_name=primary_name,
-                        entity_type=raw_etype or "organisation",
-                        source_id=src_id,
-                        record_id=str(rec_id),
-                        record=_rec_panel,
+                    _panel_data = get_cached_ownership_panel(
+                        primary_name,
+                        raw_etype or "organisation",
+                        src_id,
+                        str(rec_id),
                     )
                     if _panel_data is not None:
                         _own_lbl = "Ownership structure"
@@ -1831,7 +1848,7 @@ with tab_screened:
                                     name=primary_name,
                                     source_id=src_id,
                                     record_id=str(rec_id),
-                                    record=_rec_panel,
+                                    record=_cached_rec,
                                     country=str(countries or ""),
                                 )
                                 _apply_structure_to_state(_prefill)
