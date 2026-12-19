@@ -1,7 +1,7 @@
-# Privacy Notice: Registry Corroboration & Sanctions Screening (Clearance Check)
+# Privacy Notice: Registry Corroboration & Sanctions Screening (Niti)
 
 ## 1. Scope
-This notice describes how Clearance Check handles entity and personal data when performing sanctions screening and corporate ownership corroboration.
+This notice describes how Niti (previously Clearance Check) handles entity and personal data when performing sanctions screening and corporate ownership corroboration.
 
 ## 2. Categories of Data Processed
 - **Indian Statutory Corporate Data (MCA Company Master Data, NSE/BSE Reg 31, SEBI Enforcement Orders):** Public statutory corporate disclosures published under Indian law (e.g., Companies Act, 2013; SEBI Regulations).

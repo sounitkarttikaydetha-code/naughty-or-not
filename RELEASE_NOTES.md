@@ -1,4 +1,21 @@
-# Clearance Check — Release Notes
+# Niti — Release Notes
+
+*(Previously Clearance Check)*
+
+## v1.2.17 (19 Dec 2026)
+Introduces the **Niti** display name, real-life illustrative ownership structures, plain-language screens, an offline ownership structure panel under organisation hits, and security audit fixes.
+
+New & Improved
+- **Real-life ownership examples:** Replaced the hypothetical Alpha Ground Services preload in the Ownership check tab with two illustrative public-information structures: **Sheremetyevo International Airport (Moscow)** (including undisclosed trust-split ranges and optional Domodedovo note) and the **Mahan Air network** (with linked general sales agents, OFAC reference numbers, and a `50.0%` vs `49.9%` what-if control).
+- **Run ownership check from any hit:** Every organisation hit in Name check now includes a **Run ownership check** button that opens the Ownership tab pre-filled with the counterparty and any linked parties stated in the list record.
+- **Plain language everywhere:** Centralised all source names, match labels, reason sentences, entity types, and statuses in `config/user_text.yaml`. Unknown codes show "Details unavailable" instead of raw codes. Technical details (source codes, numeric scores, record references) are tucked under collapsed **Technical details (for IT)** panels.
+- **Product rename:** Display name updated to **Niti** (with `legacy_name: Clearance Check` and a "previously Clearance Check" line in About and the user guide). Your local data folder (`%LOCALAPPDATA%\ClearanceCheck`) is unchanged.
+- **Offline ownership structure panel:** Organisation hits now include an **Ownership structure** expander showing linked parties from local list records, relationship stores, loaded registries, and saved checks (for information only; never changes match grades).
+- **Security hardening:** Resolved all Bandit High/Medium findings in the local relationship store and migration helper (`B324` and `B608`).
+
+Checksums: see `SHA256.txt` in the release assets.
+
+---
 
 ## v1.2.15-rc4 (18 Dec 2026)
 Upgrades the FollowTheMoney open-standard data layer from `3.5.9` to `4.13.0` with zero screening or profile-quality differences from `v1.2.15-rc3`.

@@ -23,15 +23,15 @@ Niti is a standalone Windows desktop application for screening individuals, comp
 
 ## Install from the Latest Release
 1. Open the **Releases** page on GitHub and download the latest release (`v1.2.17` or newer):
-   - `ClearanceCheck_Setup_v1.2.17.exe` (Windows installer), or `ClearanceCheck_v1.2.17_Portable.zip` (portable folder)
+   - `Niti_Setup_v1.2.17.exe` (Windows installer), or `Niti_v1.2.17_Portable.zip` (portable folder)
    - `SHA256.txt`
 2. Before running the installer, check its SHA-256 checksum in PowerShell:
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\ClearanceCheck_Setup_v1.2.17.exe
+   Get-FileHash -Algorithm SHA256 .\Niti_Setup_v1.2.17.exe
    ```
    Confirm the hash matches the value in `SHA256.txt`.
 3. **Company laptops:** Obtain IT approval before installing if your organization restricts unsigned or newly downloaded executables.
-4. Double-click `ClearanceCheck_Setup_v1.2.17.exe` and follow the setup wizard.
+4. Double-click `Niti_Setup_v1.2.17.exe` and follow the setup wizard.
 
 ---
 
