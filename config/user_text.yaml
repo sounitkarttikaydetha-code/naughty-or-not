@@ -160,8 +160,6 @@ reasons:
     label: "The screening list could not be checked right now"
   service_unavailable:
     label: "This check is not available right now"
-  watchman_unavailable:
-    label: "The screening list could not be checked right now"
 
 entity_types:
   business: "Organisation"

@@ -41,7 +41,7 @@ class TestLicensingAndNotices(unittest.TestCase):
         iss_path = PROJECT_ROOT / "installer" / "setup.iss"
         self.assertTrue(iss_path.exists(), "installer/setup.iss must exist")
         text = iss_path.read_text(encoding="utf-8")
-        self.assertIn('#define MyAppName "Clearance Check"', text)
+        self.assertIn('#define MyAppName "Niti"', text)
         expected_ver = (PROJECT_ROOT / "VERSION").read_text(encoding="utf-8").strip().lstrip("v")
         self.assertIn(f'#define MyAppVersion "{expected_ver}"', text)
         self.assertIn("LicenseFile=TERMS_OF_USE.txt", text)

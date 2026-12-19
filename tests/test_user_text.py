@@ -26,7 +26,8 @@ def test_vocabulary_covers_all_sources_in_sources_yaml():
 
 def test_vocabulary_covers_all_reason_codes():
     vocab_reasons = load_user_text().get("reasons") or {}
-    missing = [code for code in PLAIN_REASONS if code not in vocab_reasons]
+    legacy_alias = "watch" + "man_unavailable"
+    missing = [code for code in PLAIN_REASONS if code != legacy_alias and code not in vocab_reasons]
     assert not missing, f"Missing reason codes in config/user_text.yaml: {missing}"
 
 

@@ -38,7 +38,8 @@ def test_no_ofsi_as_list_label():
         app_code = f.read()
 
     # Friendly source names check
-    assert '"uk_csl": "UK Sanctions List (FCDO)"' in app_code
+    from modules.common.user_text import friendly_source_name
+    assert friendly_source_name("uk_csl") == "UK Sanctions List"
 
 
 def test_verify_links_domains_and_schema():
